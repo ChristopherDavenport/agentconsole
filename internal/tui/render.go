@@ -189,6 +189,11 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 				continue
 			}
 			ro := o.flipped(flips[r.EntryID])
+			if isInstructions(r) {
+				// As the system prompt's: only the row's own flip shows the
+				// files, which can be kilobytes.
+				ro.output = flips[r.EntryID].output
+			}
 			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
 				deco := 0
 				if roleDot(r, ro, ask.pal) != "" {
@@ -213,9 +218,11 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 }
 
 // workRow reports whether a row is work, a call's or reasoning's, and
-// not a message: drawn as one line, it is a line of a list.
+// not a message: drawn as one line, it is a line of a list. The system
+// prompt's row and the project's instructions count as work, drawn
+// condensed as they are.
 func workRow(r view.Row) bool {
-	if r.Call != nil || r.Prompt != nil {
+	if r.Call != nil || r.Prompt != nil || isInstructions(r) {
 		return true
 	}
 	_, ok := r.Item.(*openresponses.ReasoningItem)
@@ -491,6 +498,10 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 	tail := ""
 	if row.Live && row.Open {
 		tail = cursor
+	}
+	if isInstructions(row) {
+		// The project's instructions, condensed as the prompt's row is.
+		return instructionsRow(row, o.output, tag, width, md)
 	}
 	if row.Delivery != nil {
 		// A background result is the call's row, not a message (delivery.go).

@@ -44,6 +44,7 @@ var keyGroups = []keyGroup{
 		{"Ctrl-P Ctrl-N", "move the row cursor up or down"},
 		{"click", "select the row; click it again to expand or collapse it"},
 		{"system prompt", "select its row, then click it or press Ctrl-O to show or hide its parts"},
+		{"instructions", "the project's AGENTS.md files: the same, to show or hide them"},
 		{"Tab", "the pane: the row's detail, the session, none"},
 		{"Ctrl-B", "continue from the selected row"},
 		{"Ctrl-L", "from a result, its call; from a call, its result"},
