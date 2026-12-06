@@ -35,8 +35,8 @@ func firstCtrlCArms(t *testing.T, a *app) {
 	}
 }
 
-// With a run going the first ctrl+c aborts it and does not quit; the
-// second exits, whether a key or a signal.
+// With a run going the first ctrl+c drops the agent's queue, aborts the
+// run and does not quit; the second exits, whether a key or a signal.
 func TestTheFirstCtrlCCancelsARunAndTheSecondExits(t *testing.T) {
 	for _, signal := range []bool{false, true} {
 		src := &handSource{}
@@ -45,12 +45,15 @@ func TestTheFirstCtrlCCancelsARunAndTheSecondExits(t *testing.T) {
 		src.emit(&agentturn.RunStart{RunID: "run1"})
 		a.waitFor("the run going", has("waiting"))
 		firstCtrlCArms(t, a)
-		if _, ok := ctl.next(t, 1).(client.Abort); !ok {
-			t.Fatalf("the first ctrl+c sent %#v, want an abort", ctl.next(t, 1))
+		if _, ok := ctl.next(t, 1).(client.Drop); !ok {
+			t.Fatalf("the first ctrl+c sent %#v first, want a drop", ctl.next(t, 1))
+		}
+		if _, ok := ctl.next(t, 2).(client.Abort); !ok {
+			t.Fatalf("the first ctrl+c sent %#v second, want an abort", ctl.next(t, 2))
 		}
 		secondCtrlCExits(t, a, signal)
-		if n := ctl.count(); n != 1 {
-			t.Errorf("%d intents sent, want the one abort", n)
+		if n := ctl.count(); n != 2 {
+			t.Errorf("%d intents sent, want the drop and the abort", n)
 		}
 	}
 }
@@ -80,14 +83,17 @@ func TestTheFirstCtrlCCancelsAPromptNotStartedYet(t *testing.T) {
 		t.Fatalf("intent 1 is not the prompt")
 	}
 	firstCtrlCArms(t, a)
-	if _, ok := ctl.next(t, 2).(client.Abort); !ok {
-		t.Fatalf("intent 2 is %#v, want an abort", ctl.next(t, 2))
+	if _, ok := ctl.next(t, 2).(client.Drop); !ok {
+		t.Fatalf("intent 2 is %#v, want a drop", ctl.next(t, 2))
+	}
+	if _, ok := ctl.next(t, 3).(client.Abort); !ok {
+		t.Fatalf("intent 3 is %#v, want an abort", ctl.next(t, 3))
 	}
 	secondCtrlCExits(t, a, false)
 }
 
-// With only an input queued and no run, the first ctrl+c arms and the
-// second exits.
+// With only an input queued and no run, the first ctrl+c drops it and
+// arms, and the second exits.
 func TestTheFirstCtrlCWithOnlyAQueuedInputArms(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, "ok")))
 	if err := a.ctl.Queue(context.Background(), agentturn.QueueSteer, openresponses.UserText("later")); err != nil {
@@ -95,6 +101,49 @@ func TestTheFirstCtrlCWithOnlyAQueuedInputArms(t *testing.T) {
 	}
 	a.waitFor("the input queued", has("queued for the next run: later", "idle"))
 	firstCtrlCArms(t, a)
+	a.waitFor("the queue dropped", lacks("queued", "later"))
+	secondCtrlCExits(t, a, false)
+}
+
+// A steer queued on a real agent behind a running run is dropped by the
+// first ctrl+c with the run: the queued list clears, and the next run
+// does not take it.
+func TestTheFirstCtrlCDropsASteerQueuedOnTheAgent(t *testing.T) {
+	g := newGates()
+	a := newApp(t, cfgWith(say(g, map[int]string{0: "mid"}, "first"), say(nil, nil, "second")))
+	t.Cleanup(func() { g.release("mid") })
+	a.submit("go")
+	g.arrive(t, "mid")
+	if err := a.ctl.Queue(context.Background(), agentturn.QueueSteer, openresponses.UserText("later")); err != nil {
+		t.Fatal(err)
+	}
+	a.waitFor("the steer queued", has("queued", "later"))
+	firstCtrlCArms(t, a)
+	a.waitFor("the run aborted and the queue dropped", all(has("idle"), lacks("queued", "later")))
+	a.submit("again")
+	s := a.waitFor("the next run", has("second", "idle"))
+	if strings.Contains(s, "later") {
+		t.Errorf("the dropped steer reached the next run:\n%s", s)
+	}
+}
+
+// noDrop is a control that offers no drop of queued input.
+type noDrop struct{ agentturn.Control }
+
+// A controller whose control cannot drop still cancels the run on the
+// first ctrl+c, and shows no error for the drop.
+func TestTheFirstCtrlCCancelsWithoutADropper(t *testing.T) {
+	g := newGates()
+	a := newAppWith(t, cfgWith(say(g, map[int]string{0: "mid"}, "first")), nil,
+		func(c agentturn.Control) agentturn.Control { return noDrop{c} })
+	t.Cleanup(func() { g.release("mid") })
+	a.submit("go")
+	g.arrive(t, "mid")
+	firstCtrlCArms(t, a)
+	s := a.waitFor("the run aborted", has("idle"))
+	if strings.Contains(s, "drop:") {
+		t.Errorf("the drop showed an error:\n%s", s)
+	}
 	secondCtrlCExits(t, a, false)
 }
 

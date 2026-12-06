@@ -855,7 +855,12 @@ func (v *View) setSession(s *agentsession.Session, leaf string) {
 	// line: the line runs on through the bookkeeping behind its item,
 	// and a queued entry there may belong to an item further on.
 	v.queued = nil
-	for _, q := range agentsession.Queued(s.Path(leaf)) {
+	path := s.Path(leaf)
+	withdrawn := droppedQueued(path)
+	for _, q := range agentsession.Queued(path) {
+		if withdrawn[q.ID] {
+			continue
+		}
 		hidden, words, prov := queuedMarks(q)
 		if hidden {
 			if !v.showHidden {
@@ -1582,6 +1587,32 @@ const (
 	interimTrust            = "agentturn:trust"
 	interimInstructionsPart = "agentturn:instructions_part"
 )
+
+// droppedQueued is the queued entries the agentturn:dropped entries
+// (agentturn/session's DroppedNS) on path withdraw: input a cancel took
+// out of the agent's queues, which no run will take, so the view no
+// longer lists it as waiting. A drop entry that does not decode
+// withdraws nothing.
+func droppedQueued(path []agentsession.Entry) map[string]bool {
+	var gone map[string]bool
+	for _, e := range path {
+		c, ok := e.(*agentsession.CustomEntry)
+		if !ok || c.NS != session.DroppedNS {
+			continue
+		}
+		var d session.Dropped
+		if json.Unmarshal(c.Data, &d) != nil {
+			continue
+		}
+		for _, id := range d.Queued {
+			if gone == nil {
+				gone = map[string]bool{}
+			}
+			gone[id] = true
+		}
+	}
+	return gone
+}
 
 // queuedMarks reads a queued entry's marks as agentturn/session reads
 // them back: format 0.21's visible, trust and instructions_part, and,

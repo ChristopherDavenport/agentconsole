@@ -229,9 +229,12 @@ func TestTheViewSendsIntentsAndHoldsNoControl(t *testing.T) {
 		t.Fatalf("intent = %#v, want a steer", in)
 	}
 
-	// The abort key: Abort, and the view goes idle when the run's end
-	// says so, not before.
+	// The abort key: Drop, then Abort, and the view goes idle when the
+	// run's end says so, not before.
 	a.key("ctrl+c")
+	if _, ok := next().(client.Drop); !ok {
+		t.Fatalf("intent %d is not a drop", n)
+	}
 	if _, ok := next().(client.Abort); !ok {
 		t.Fatalf("intent %d is not an abort", n)
 	}

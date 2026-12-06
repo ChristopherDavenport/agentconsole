@@ -85,11 +85,16 @@ versions may break the API.
   on the status line stays on the rows it started in.
 - Ctrl-C cancels before it exits. With anything in flight (a run going
   or about to start, an abort, calls or a question waiting, an input
-  queued) the first one aborts the run, drops the lines not yet handed
-  on and says "ctrl+c again to exit"; a second one exits, until the
+  queued) the first one drops the input queued on the agent (a new
+  intent, `client.Drop`, which `client.Direct` answers with the
+  control's `DropQueued` when it is an `agentturn.Dropper`, and with nil
+  otherwise), aborts the run, drops the lines not yet handed on and
+  says "ctrl+c again to exit"; a second one exits, until the
   cancel has ended and three seconds more, or another key. A signal does
   the same. Before, a prompt sent and not yet started, or a queued
-  input, quit at the first.
+  input, quit at the first, and the input queued on the agent stayed
+  for the next run to take. The queued list leaves out what an
+  `agentturn:dropped` entry withdrew.
 
 ## v0.0.25 - 2026-11-27
 
