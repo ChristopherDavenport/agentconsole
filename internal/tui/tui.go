@@ -115,6 +115,11 @@ type Model struct {
 	// next one exits (interrupt.go); armGen tells its disarm ticks apart.
 	quitArmed bool
 	armGen    int
+	// armedFor is how long the armed exit lasts (WithArmedFor).
+	armedFor time.Duration
+	// cancels counts the ctrl+c presses that cancelled work: a line
+	// submitted before one is not handed on (submit.go).
+	cancels int
 	// runErr is the last run's error the view reported, shown once.
 	runErr error
 	// err is the last run's error, cleared by the next action. feedErr is
@@ -204,6 +209,10 @@ type Model struct {
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
 	callTimeout func(view.Call) time.Duration
+	// pal is the palette the rows are drawn in (WithPalette); origin
+	// classifies a call's tool by name (WithToolOrigin).
+	pal    Palette
+	origin func(name string) toolview.Origin
 	// exec suspends the program for the editor (editor.go).
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	// The mouse selection (select.go): pressed is whether the left
@@ -214,14 +223,18 @@ type Model struct {
 	// copier is where a copy goes; nil draws but never copies.
 	// copyKeys and pasteKeys are the copy and paste chords (chords.go).
 	copyKeys, pasteKeys []string
-	pressed             bool
-	dragging            bool
-	pressArea           area
-	pressX, pressY      int
-	sel                 *selection
-	lines               []string
-	content             []string
-	copier              func(string)
+	// kitty is whether the terminal answered the kitty keyboard protocol
+	// (tea.KeyboardEnhancementsMsg): when it did not, the keys screen says
+	// what Ctrl-C does with Ctrl-Shift-C.
+	kitty          bool
+	pressed        bool
+	dragging       bool
+	pressArea      area
+	pressX, pressY int
+	sel            *selection
+	lines          []string
+	content        []string
+	copier         func(string)
 	// treeLines is the content line of each item of the tree, for a click.
 	treeLines []int
 	// inputY is the screen line the input's first row was last drawn on,
@@ -262,6 +275,10 @@ func WithExec(fn func(*exec.Cmd, tea.ExecCallback) tea.Cmd) Option {
 // WithPanelSettle sets how long a permission or question panel takes
 // no answer after it opens (defaultPanelSettle).
 func WithPanelSettle(d time.Duration) Option { return func(m *Model) { m.panelSettle = d } }
+
+// WithArmedFor sets how long a second ctrl+c still exits once what the
+// first one cancelled has ended (defaultArmedFor).
+func WithArmedFor(d time.Duration) Option { return func(m *Model) { m.armedFor = d } }
 
 // WithGrantOffer asks fn, for each permission out, what grant the host
 // offers with an approval: the rule it would grant and whether it can
@@ -343,6 +360,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		inputY:      -1,
 		exec:        tea.ExecProcess,
 		now:         time.Now,
+		armedFor:    defaultArmedFor,
 
 		panelSettle: defaultPanelSettle,
 	}
@@ -600,6 +618,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.kind == modeKind {
 			return m, m.modeDone(msg.err)
 		}
+		if msg.kind == "drop" {
+			m.dropAnswered(msg.err)
+		}
 		if msg.err == nil {
 			return m, nil
 		}
@@ -628,16 +649,23 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.md.profile = msg.Profile
 		m.relayout()
 		return m, nil
+	case tea.KeyboardEnhancementsMsg:
+		m.kitty = msg.SupportsKeyDisambiguation()
+		return m, nil
 	case tea.BackgroundColorMsg:
 		m.in.SetStyles(inputStyles(msg.IsDark()))
 		m.md.setDark(msg.IsDark())
 		m.relayout()
 		return m, nil
 	case tea.MouseMsg:
-		if _, ok := msg.(tea.MouseClickMsg); ok && m.saving != "" {
-			// A click goes on to other things: the confirmation goes.
-			m.saving = ""
-			m.relayout()
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			// A press goes on to other things, as a key does: the
+			// confirmation goes, and so does the armed exit.
+			if m.saving != "" {
+				m.saving = ""
+				m.relayout()
+			}
+			m.disarmQuit()
 		}
 		return m, m.mouse(msg)
 	case InterruptMsg:
@@ -874,6 +902,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.moveCursor(1)
 	case "ctrl+b":
 		return m, m.continueFrom(m.cursorEntry())
+	case "ctrl+l":
+		return m, m.jumpResult()
 	}
 	if m.frozen != nil {
 		switch msg.String() {
@@ -1159,7 +1189,7 @@ func (m *Model) relayout() {
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if m.screen == screenKeys {
-		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys), max(m.width, 10)))
+		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys, m.kitty), max(m.width, 10)))
 		if m.drawn != m.screen {
 			m.vp.GotoTop()
 		}
@@ -1177,6 +1207,7 @@ func (m *Model) relayout() {
 	}
 	ask := asksOf(m.shown(), m.offers)
 	ask.now, ask.timeout = m.now(), m.callTimeout
+	ask.pal, ask.origin = m.pal, m.origin
 	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
 	m.setContent(content)
 	m.spans = spans
@@ -1413,7 +1444,7 @@ func (m *Model) frame() string {
 		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
 	}
 	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(state, runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.width))
+	parts = append(parts, "", runLine(m.pal, state, runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.width))
 	// What waits to join the conversation sits under the run it waits
 	// on, over the input it was typed in.
 	parts = append(parts, m.queuedLines()...)

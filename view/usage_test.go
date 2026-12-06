@@ -161,3 +161,22 @@ func TestCacheIsTheLastResponseAndWhetherAnyCached(t *testing.T) {
 		t.Errorf("a cache read: %+v", got)
 	}
 }
+
+// The cache counts from the request's start: the response's timestamp,
+// the write, less its latency_ms. A response with no latency, an older
+// record's, counts from its timestamp.
+func TestCacheIsTheRequestsStart(t *testing.T) {
+	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	timed := []agentsession.Entry{&agentsession.ResponseEntry{
+		EntryBase: agentsession.EntryBase{Timestamp: t0.Add(90 * time.Second)}, ResponseID: "a", LatencyMS: 90_000,
+	}}
+	if got := cacheOf(timed); !got.Refreshed.Equal(t0) {
+		t.Errorf("a 90s request ending at 90s: refreshed %v, want the request's start %v", got.Refreshed, t0)
+	}
+	untimed := []agentsession.Entry{&agentsession.ResponseEntry{
+		EntryBase: agentsession.EntryBase{Timestamp: t0.Add(90 * time.Second)}, ResponseID: "b",
+	}}
+	if got := cacheOf(untimed); !got.Refreshed.Equal(t0.Add(90 * time.Second)) {
+		t.Errorf("no latency: refreshed %v, want the response's timestamp", got.Refreshed)
+	}
+}

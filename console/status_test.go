@@ -119,6 +119,9 @@ func TestAStatusLineItCannotDrawIsRefusedAtRun(t *testing.T) {
 func TestTheCacheCountsDownFromTheLastResponse(t *testing.T) {
 	var asked sync.Map
 	cachedSay := func(_ context.Context, em *openresponses.Emitter) error {
+		// Cache reads: the tokens segment names them and the cache
+		// segment splits them, which together overrun the rig's 80
+		// columns; the countdown must still show.
 		em.Response().Usage = &openresponses.Usage{InputTokens: 1000, OutputTokens: 5, TotalTokens: 1005,
 			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 900}}
 		w, err := em.Message(openresponses.PhaseFinalAnswer)

@@ -272,10 +272,14 @@ func lastCall(path []agentsession.Entry) ModelCall {
 // (Anthropic's five minutes, or an hour) can tell when the next prompt
 // resends the whole context.
 type Cache struct {
-	// Refreshed is when the line's last model response was written, zero
-	// before one: each request reads or writes the cache, and its
-	// response entry lands as it ends. A response that reports no cache
-	// figures counts too, since a provider may cache and not say.
+	// Refreshed is when the line's last model request was sent, zero
+	// before one: a provider's cache window runs from when it processed
+	// the request, not from when the response ended. The record holds the
+	// start as the response entry's timestamp less its latency_ms, which
+	// agentturn measures from the request's (last attempt's) start to the
+	// entry's write; a response with no latency is taken at its
+	// timestamp. A response that reports no cache figures counts too,
+	// since a provider may cache and not say.
 	Refreshed time.Time
 	// Used says a response on the line reported cached input tokens or
 	// tokens written to the cache: caching happened. Without it a client
@@ -291,7 +295,7 @@ func cacheOf(path []agentsession.Entry) Cache {
 		if !ok {
 			continue
 		}
-		c.Refreshed = r.Timestamp
+		c.Refreshed = requestStart(r)
 		if u := r.Usage; u != nil {
 			written, _ := u.InputTokensDetails.CacheWriteTokens()
 			if u.InputTokensDetails.CachedTokens > 0 || written > 0 {
@@ -300,4 +304,14 @@ func cacheOf(path []agentsession.Entry) Cache {
 		}
 	}
 	return c
+}
+
+// requestStart is when the request a response entry answers was sent:
+// its timestamp, the response's write, less its latency when the record
+// holds one. Zero for a response with no timestamp.
+func requestStart(r *agentsession.ResponseEntry) time.Time {
+	if r.Timestamp.IsZero() || r.LatencyMS <= 0 {
+		return r.Timestamp
+	}
+	return r.Timestamp.Add(-time.Duration(r.LatencyMS) * time.Millisecond)
 }

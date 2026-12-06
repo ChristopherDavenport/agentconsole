@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/ChristopherDavenport/openresponses"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -137,9 +139,11 @@ func (c StatusConfig) Check() error {
 	return errors.Join(errs...)
 }
 
-// piece is a segment as drawn: its name, text and color.
+// piece is a segment as drawn: its name, text and color. short is the
+// text with its detail shed, "" when it has none to shed; a narrow line
+// takes it in place of the text before it drops the segment.
 type piece struct {
-	name, text, color string
+	name, text, color, short string
 }
 
 // statusIn is what the built-in segments are read from.
@@ -169,11 +173,14 @@ func (c StatusConfig) pieces(in statusIn) []piece {
 			}
 		} else {
 			text, value, known := c.builtin(name, in)
-			p = piece{name: name, text: text, color: c.color(name, value, known)}
+			p = piece{name: name, text: text, color: c.color(name, value, known), short: shortText(name, in)}
 		}
 		// The model's name, a model unpriced, and a host segment's text
 		// may come from a provider or the record.
 		if p.text = view.CleanLine(p.text); p.text != "" {
+			if p.short = view.CleanLine(p.short); p.short == p.text {
+				p.short = ""
+			}
 			ps = append(ps, p)
 		}
 	}
@@ -214,7 +221,7 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		return "time " + elapsed(in.worked), in.worked.Seconds(), true
 	case "tokens":
 		if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return fmt.Sprintf("tokens %s in, %s out", compactTokens(u.InputTokens), compactTokens(u.OutputTokens)), float64(u.InputTokens + u.OutputTokens), true
+			return tokensText(u, true), float64(u.InputTokens + u.OutputTokens), true
 		}
 	case "cost":
 		if in.cost == nil || (u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0) {
@@ -268,6 +275,32 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		}
 	}
 	return "", 0, false
+}
+
+// tokensText is the tokens segment's text. The input the provider served
+// from its cache is named apart, once any was, in the full form only: the
+// sum the thresholds read is the same either way.
+func tokensText(u openresponses.Usage, withCache bool) string {
+	in := compactTokens(u.InputTokens) + " in"
+	if c := u.InputTokensDetails.CachedTokens; withCache && c > 0 {
+		in += fmt.Sprintf(" (%s cached)", compactTokens(c))
+	}
+	return fmt.Sprintf("tokens %s, %s out", in, compactTokens(u.OutputTokens))
+}
+
+// shortText is a built-in segment's text with its detail shed, "" when it
+// has none: the tokens segment's cached parenthetical, the cache segment's
+// split. The text is the same as [StatusConfig.builtin]'s when it is "".
+func shortText(name string, in statusIn) string {
+	switch name {
+	case "tokens":
+		if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
+			return tokensText(u, false)
+		}
+	case "cache":
+		return in.cache.short()
+	}
+	return ""
 }
 
 // recorded is the model the record and the events say: the turn's, or
@@ -422,8 +455,9 @@ func luminance(r, g, b uint8) float64 {
 // stopped feed, the client's note) share the line's row; at the bottom
 // they take a row of their own just over the line, while there are any,
 // so the conversation's first row never moves as they come and go. A
-// line wider than the terminal loses whole segments from the right, never
-// wraps, and is cut only when the notices alone are too wide.
+// line wider than the terminal sheds detail, then whole segments, from
+// the right (see [Model.drawLine]); it never wraps, and is cut only when
+// the notices alone are too wide.
 func (m *Model) statusRows(state runState, now time.Time) (top, bottom string) {
 	c := m.status
 	d, working := sessionWorked(m.view, state, now)
@@ -475,8 +509,13 @@ func (m *Model) statusRowsUsed() int {
 	return 1
 }
 
-// drawLine draws one status row: pre, the pieces and post, cut to the
-// width at a piece and filled to it.
+// drawLine draws one status row: pre, the pieces and post, fitted to the
+// width and filled to it. A row too wide sheds detail first, then whole
+// segments: the rightmost piece that still has a short form takes it, one
+// piece at a time, and only when none is left does the last piece go. So
+// on a narrow line the cache countdown outlasts its split, and the
+// tokens' cached count goes before the countdown does. Cut at the width
+// only when the notices alone are too wide.
 func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	// The notices carry errors and a viewed session's title, which may
 	// name a peer's address.
@@ -486,15 +525,33 @@ func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	if m.status.Powerline {
 		draw = m.drawPowerline
 	}
-	for n := len(ps); ; n-- {
-		s, width := draw(pre, ps[:n], post)
-		if width <= w || n == 0 {
-			if width > w {
-				s, width = ansi.Truncate(s, w, ""), w
+	ps = slices.Clone(ps)
+	for {
+		s, width := draw(pre, ps, post)
+		if width > w {
+			if i := rightmostShort(ps); i >= 0 {
+				ps[i].text, ps[i].short = ps[i].short, ""
+				continue
 			}
-			return s + statusFill(m.status.Powerline, w-width)
+			if len(ps) > 0 {
+				ps = ps[:len(ps)-1]
+				continue
+			}
+			s, width = ansi.Truncate(s, w, ""), w
+		}
+		return s + statusFill(m.status.Powerline, w-width)
+	}
+}
+
+// rightmostShort is the index of the rightmost piece with a short form,
+// -1 when none has one.
+func rightmostShort(ps []piece) int {
+	for i := len(ps) - 1; i >= 0; i-- {
+		if ps[i].short != "" {
+			return i
 		}
 	}
+	return -1
 }
 
 // statusFill fills the row past the line: reversed spaces on the plain

@@ -27,6 +27,10 @@ type Prompt struct {
 	// Added, Changed and Removed name the parts the change added,
 	// rewrote (text or source) and dropped, by ID, in order.
 	Added, Changed, Removed []string
+	// Reordered is set on a change that only put the same parts in a new
+	// order: the instructions the model is sent differ, though no part
+	// was added, rewritten or dropped.
+	Reordered bool
 }
 
 // PromptPart is one part of a [Prompt].
@@ -67,6 +71,11 @@ func promptOf(prev, next agentsession.Settings) *Prompt {
 		if !now[p.ID] {
 			after.Removed = append(after.Removed, p.ID)
 		}
+	}
+	if len(after.Added)+len(after.Changed)+len(after.Removed) == 0 {
+		// The same parts, unchanged, in another order: the lengths match,
+		// so the IDs compare position by position.
+		after.Reordered = !slices.EqualFunc(before.Parts, after.Parts, func(a, b PromptPart) bool { return a.ID == b.ID })
 	}
 	return &after
 }

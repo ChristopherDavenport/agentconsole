@@ -50,6 +50,24 @@ func TestStatusTextShowsRunningCost(t *testing.T) {
 	}
 }
 
+// The tokens segment names the input the provider served from its cache,
+// once any was; without cached input it reads as before.
+func TestStatusTextNamesTheCachedInput(t *testing.T) {
+	cached := view.Model{
+		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500,
+			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 41_000}},
+	}
+	if s := drawnLine(cached, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in (41.0k cached), 1.3k out") {
+		t.Errorf("status lacks the cached input:\n%s", s)
+	}
+	plain := view.Model{
+		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500},
+	}
+	if s := drawnLine(plain, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in, 1.3k out") || strings.Contains(s, "cached") {
+		t.Errorf("status with no cached input:\n%s", s)
+	}
+}
+
 func TestStatusTextNamesUnpricedModels(t *testing.T) {
 	m := view.Model{
 		Usage: openresponses.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
@@ -129,21 +147,21 @@ func TestTheRunLineIsOneLineAtAnyWidth(t *testing.T) {
 		30: "⠹ running mcp__github__search_",     // too little room: the figures go
 		8:  "⠹ runnin",
 	} {
-		got := ansi.Strip(runLine(stateRunning, phase, figures, "⠹", width))
+		got := ansi.Strip(runLine(Palette{}, stateRunning, phase, figures, "⠹", width))
 		if got != want || lipgloss.Width(got) > width {
 			t.Errorf("at %d: %q, want %q", width, got, want)
 		}
 	}
-	if got := ansi.Strip(runLine(stateRunning, "", "", "⠹", 40)); got != "⠹ running" {
+	if got := ansi.Strip(runLine(Palette{}, stateRunning, "", "", "⠹", 40)); got != "⠹ running" {
 		t.Errorf("with no phase or figures: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateAborting, "writing", figures, "⠹", 40)); got != "⠹ "+figures+" aborting" {
+	if got := ansi.Strip(runLine(Palette{}, stateAborting, "writing", figures, "⠹", 40)); got != "⠹ "+figures+" aborting" {
 		t.Errorf("aborting: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateRequiresAction, "", figures, "", 40)); got != "◆ requires action "+figures {
+	if got := ansi.Strip(runLine(Palette{}, stateRequiresAction, "", figures, "", 40)); got != "◆ requires action "+figures {
 		t.Errorf("requires action: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateRequiresAction, "", figures, "", 30)); got != "◆ requires action" {
+	if got := ansi.Strip(runLine(Palette{}, stateRequiresAction, "", figures, "", 30)); got != "◆ requires action" {
 		t.Errorf("requires action, too narrow, the figures go first: %q", got)
 	}
 }
@@ -226,6 +244,39 @@ func TestAWideStatusLineIsCutAtASegment(t *testing.T) {
 	m := &Model{width: 10}
 	if got := ansi.Strip(m.drawLine(strings.Repeat("n", 30), ps, "")); lipgloss.Width(got) != 10 {
 		t.Errorf("notices cut to %d columns: %q", lipgloss.Width(got), got)
+	}
+}
+
+// TestANarrowLineShedsDetailBeforeSegments: a line too wide sheds the
+// rightmost short form first (the cache split), then the next one (the
+// tokens' cached count), and drops a segment only when no short form is
+// left, so the countdown outlasts both details.
+func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
+	tokens := piece{name: "tokens", text: "tokens 48.2k in (41.0k cached), 1.3k out", short: "tokens 48.2k in, 1.3k out"}
+	cache := piece{name: "cache", text: "cache 4m12s · 41.0k cached, 7.2k new", short: "cache 4m12s"}
+	ps := []piece{tokens, cache}
+	const sep = len(" | ")
+	tf, ts := lipgloss.Width(tokens.text), lipgloss.Width(tokens.short)
+	cf, cs := lipgloss.Width(cache.text), lipgloss.Width(cache.short)
+	full := tokens.text + " | " + cache.text
+	splitShed := tokens.text + " | " + cache.short
+	bothShed := tokens.short + " | " + cache.short
+	countdown := tokens.short + " | " + cache.short
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{tf + sep + cf, full},
+		{tf + sep + cs, splitShed},
+		{tf + sep + cs - 1, bothShed},
+		{ts + sep + cs, countdown},
+		{ts + sep + cs - 1, tokens.short},
+	} {
+		m := &Model{width: tc.width}
+		got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " ")
+		if got != tc.want {
+			t.Errorf("at %d columns: %q, want %q", tc.width, got, tc.want)
+		}
 	}
 }
 

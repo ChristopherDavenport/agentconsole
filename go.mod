@@ -12,9 +12,9 @@ require (
 	github.com/ChristopherDavenport/agentpolicy v0.0.21
 	github.com/ChristopherDavenport/agentsession v0.0.43
 	github.com/ChristopherDavenport/agenttool v0.0.32
-	github.com/ChristopherDavenport/agentturn v0.0.45
-	github.com/ChristopherDavenport/agentturn/session v0.0.45
-	github.com/ChristopherDavenport/openresponses v0.0.22
+	github.com/ChristopherDavenport/agentturn v0.0.46
+	github.com/ChristopherDavenport/agentturn/session v0.0.46
+	github.com/ChristopherDavenport/openresponses v0.0.23
 	github.com/alecthomas/chroma/v2 v2.14.0
 	github.com/atotto/clipboard v0.1.4
 	github.com/charmbracelet/colorprofile v0.4.3

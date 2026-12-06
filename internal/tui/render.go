@@ -24,13 +24,9 @@ import (
 // styles are the few the views use. Colors degrade with the terminal:
 // with none, the markers and labels carry the meaning.
 var (
-	userStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
-	userDotStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	agentDotStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	assistantStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	toolStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
-	runStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
 	warnStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	errStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	emphStyle      = lipgloss.NewStyle().Bold(true)
@@ -183,7 +179,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		case itemTurn:
 			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0)
 		case itemQuiet:
-			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it, 0)
+			add(quietLine(m, it.quiet, it.open, gp.sums, ask, w), it.stop, it, 0)
 		default:
 			r := m.Rows[it.row]
 			if r.Prompt != nil {
@@ -195,7 +191,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			ro := o.flipped(flips[r.EntryID])
 			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
 				deco := 0
-				if roleDot(r, ro) != "" {
+				if roleDot(r, ro, ask.pal) != "" {
 					deco = 2 // dotted's dot and space, or its indent
 				}
 				add(b, it.stop, it, deco)
@@ -249,8 +245,14 @@ type outlineState struct {
 
 // quietLine is a quiet run's line: the dot, what ran, and the key that
 // opens it, or closes it when it is open.
-func quietLine(m view.Model, q *view.QuietRun, open bool, sums toolview.Summarizers, width int) string {
-	return foldLine(summaryOf(m, q.Calls, q.Tools, sums), open, width)
+func quietLine(m view.Model, q *view.QuietRun, open bool, sums toolview.Summarizers, a asks, width int) string {
+	// The mark is the origin's color of the run's tool; a run of several
+	// tools has none, and takes the unclassified color.
+	style := a.pal.toolStyle(toolview.Unknown)
+	if len(q.Tools) == 1 {
+		style = a.toolStyle(q.Tools[0].Name)
+	}
+	return foldLine(summaryOf(m, q.Calls, q.Tools, sums), open, style, width)
 }
 
 // loudOf reports the calls whose tool's renderer is [toolview.Loud], or
@@ -285,9 +287,9 @@ func isLoud(r toolview.Renderer) (loud bool) {
 
 // foldLine is a quiet run's line: one line, cut to width, so a long
 // summary never wraps.
-func foldLine(text string, open bool, width int) string {
+func foldLine(text string, open bool, style lipgloss.Style, width int) string {
 	text = strings.ReplaceAll(text, "\n", " ")
-	hint, mark := " (ctrl+o to expand)", toolStyle.Render("○ ")
+	hint, mark := " (ctrl+o to expand)", style.Render("○ ")
 	if open {
 		hint, mark = " (ctrl+o to collapse)", dimStyle.Render("▾ ")
 	}
@@ -363,6 +365,15 @@ type asks struct {
 	// every call row the way the asks do.
 	now     time.Time
 	timeout func(view.Call) time.Duration
+	// pal is the palette the rows are drawn in, and origin classifies a
+	// call's tool by name (WithToolOrigin); both ride here as the rest do.
+	pal    Palette
+	origin func(name string) toolview.Origin
+	// calls are the calls on the drawn rows by call ID, and results the
+	// call IDs a delivered result on the drawn rows answers: a result's
+	// row names its call, and the call's row says its result came back.
+	calls   map[string]view.Call
+	results map[string]bool
 }
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
@@ -376,6 +387,15 @@ func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
 	}
 	for _, q := range m.Questions {
 		a.questions[q.CallID] = append(a.questions[q.CallID], q)
+	}
+	a.calls, a.results = map[string]view.Call{}, map[string]bool{}
+	for _, row := range m.Rows {
+		if row.Call != nil && row.Call.CallID != "" {
+			a.calls[row.Call.CallID] = *row.Call
+		}
+		if row.ResultOf != "" {
+			a.results[row.ResultOf] = true
+		}
 	}
 	return a
 }
@@ -417,6 +437,25 @@ func (a asks) asked(c view.Call) []string {
 }
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
+	s := renderBody(row, o, tools, spin, width, md, ask)
+	if personal(row) {
+		return bandLines(s, width, ask.pal.or().UserBackground)
+	}
+	return s
+}
+
+// personal is whether row is the person's own message: a user message
+// whose record says its words are the person's. A message the host or a
+// program composed (a delivered background result, a reminder) is not,
+// and gets no band, nor do the agent's messages and the calls.
+func personal(row view.Row) bool {
+	it, ok := row.Item.(*openresponses.Message)
+	return ok && row.Prompt == nil && it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson
+}
+
+// renderBody is the row as drawn, before the band of the person's own
+// messages (renderRow).
+func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
 	if row.Prompt != nil {
 		return promptRow(row.Prompt, false)
 	}
@@ -453,13 +492,17 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	if row.Live && row.Open {
 		tail = cursor
 	}
+	if row.Delivery != nil {
+		// A background result is the call's row, not a message (delivery.go).
+		return renderDelivery(row, o, tag, width, md, ask)
+	}
 	switch it := row.Item.(type) {
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
 		// user typed is shown as typed.
 		var label string
 		body := view.Clean(it.Text())
-		dot := roleDot(row, o)
+		dot := roleDot(row, o, ask.pal)
 		if dot != "" && it.Role == openresponses.RoleUser {
 			tag = trustTag(row.Provenance) + tag
 		}
@@ -479,11 +522,11 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		}
 		switch {
 		case it.Role == openresponses.RoleUser:
-			label = wordsLabel(row.Words, row.Provenance)
+			label = wordsLabel(row.Words, row.Provenance, ask.pal)
 		case row.Provenance != nil:
 			label = dimStyle.Render(provenanceText(row.Provenance))
 		case it.Role == openresponses.RoleAssistant:
-			label = assistantStyle.Render("agent")
+			label = ask.pal.agent().Bold(true).Render("agent")
 			body = md.render(body, width)
 		default:
 			// A role this client does not know is the record's string.
@@ -512,13 +555,23 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("▾ reasoning"+tail) + tag + "\n" + dimStyle.Render(text)
 	case *openresponses.FunctionCall:
 		if row.Call != nil {
+			if ask.results[row.Call.CallID] {
+				tag += dimStyle.Render(resultBelowMark)
+			}
 			return renderCall(*row.Call, o, tools, tag, 0, spin, ask, width, md)
 		}
-		return toolStyle.Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)
+		return ask.toolStyle(it.Name).Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)
 	case *openresponses.FunctionCallOutput:
-		return toolStyle.Render("↳ result "+view.CleanLine(it.CallID)) + tag + "\n" + clip(view.Clean(it.Output.String()), o.output)
+		// A result whose call is not on the record has no tool to name.
+		return ask.pal.toolStyle(toolview.Unknown).Render("↳ result "+view.CleanLine(it.CallID)) + tag + "\n" + clip(view.Clean(it.Output.String()), o.output)
 	case *openresponses.Compaction:
 		return dimStyle.Render("[compaction]") + tag
+	}
+	if row.Item == nil {
+		// A row with neither an item nor a prompt, fold or call says
+		// nothing of its own; the type switch above is safe on nil, the
+		// ItemType call below is not.
+		return dimStyle.Render("[empty row]") + tag
 	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
 }
@@ -527,15 +580,15 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 // no message or keeps its label line. The person's words and the agent's
 // answer are marked by a dot inline; any other message keeps its label
 // line, which says where it came from.
-func roleDot(row view.Row, o opts) string {
+func roleDot(row view.Row, o opts, p Palette) string {
 	it, ok := row.Item.(*openresponses.Message)
 	switch {
 	case !ok || o.labels:
 		return ""
 	case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
-		return userDotStyle.Render("●")
+		return p.user().Render("●")
 	case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
-		return agentDotStyle.Render("●")
+		return p.agent().Render("●")
 	}
 	return ""
 }
@@ -681,13 +734,15 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	raw := c
 	c.Name = view.CleanLine(c.Name)
 	c.Reason, c.Withdrawn, c.Verdict = view.CleanLine(c.Reason), view.CleanLine(c.Withdrawn), view.CleanLine(c.Verdict)
-	// The dot, in the style of the call's state, and the name after it.
-	dotCh, style, state := "○", toolStyle, " ["+c.State.String()+"]"
+	// The dot, the state and the name are the call's origin's color in
+	// every state, in motion too: the spinner says it moves, the color
+	// says whose tool it is.
+	dotCh, style, state := "○", ask.toolStyle(raw.Name), " ["+c.State.String()+"]"
 	switch {
 	case moving(c):
-		dotCh, style, state = dot(spin), runStyle, runStyle.Render(state)
+		dotCh, state = dot(spin), style.Render(state)
 	case c.State == view.CallDeferred && !c.HeldBeside:
-		dotCh, style = "◆", warnStyle
+		dotCh = "◆"
 	}
 	name := style.Render(dotCh + " " + c.Name)
 	r := tools[raw.Name]
@@ -1229,9 +1284,10 @@ func turnState(m view.Model, busy, aborting bool) runState {
 // to the room the figures leave it, and below minPhase columns the
 // figures go first; the state's words are cut only when the figures are
 // gone.
-func runLine(s runState, phase, figures, spin string, width int) string {
+func runLine(pal Palette, s runState, phase, figures, spin string, width int) string {
+	pal = pal.or()
 	var word string
-	style := runStyle
+	style := pal.style(pal.Running)
 	switch s {
 	case stateIdle:
 		word, style = "○ idle", dimStyle
@@ -1347,7 +1403,7 @@ func runFigures(m view.Model, s runState, now time.Time) string {
 	if end.IsZero() {
 		end = now
 	}
-	return "(" + elapsed(end.Sub(r.Started)) + " · " + tokens + ")"
+	return "(" + elapsed(max(end.Sub(r.Started), 0)) + " · " + tokens + ")"
 }
 
 // currentRun is the record's last run on the line when it is the current
@@ -1400,16 +1456,19 @@ func elapsed(d time.Duration) string {
 }
 
 // clockOf is how long a running call has run, " · 12s", and the
-// host's timeout for it after a slash, " · 12s / 2m", dim, in the warn
-// color past four fifths of the timeout. It is "" for a call not
+// host's timeout for it after a slash, " · 12s / 2m", in the call's
+// origin's color, and in the warn color past four fifths of the timeout
+// (a warning, not a state). It is "" for a call not
 // running or when its start or the time now is not known.
 func clockOf(c view.Call, a asks) string {
 	if c.State != view.CallRunning || c.Started.IsZero() || a.now.IsZero() {
 		return ""
 	}
-	d := a.now.Sub(c.Started)
+	// The start and the time now are two clocks (an event's time from
+	// another host can be later than now): a negative span is none.
+	d := max(a.now.Sub(c.Started), 0)
 	s := " · " + elapsed(d)
-	style := dimStyle
+	style := a.toolStyle(c.Name)
 	if a.timeout != nil {
 		if t := a.timeout(c); t > 0 {
 			s += " / " + span(t)
@@ -1477,10 +1536,10 @@ func compactTokens(n int) string {
 // composed, never shown as the person's words; and "user (unclaimed)",
 // dimmed, for one whose record makes no claim either way, which is not
 // shown as the person's words either.
-func wordsLabel(words agentsession.Words, p *view.Provenance) string {
+func wordsLabel(words agentsession.Words, p *view.Provenance, pal Palette) string {
 	switch words {
 	case agentsession.WordsPerson:
-		return userStyle.Render("user") + trustTag(p)
+		return pal.user().Bold(true).Render("user") + trustTag(p)
 	case agentsession.WordsComposed:
 		return dimStyle.Render(provenanceText(p))
 	}

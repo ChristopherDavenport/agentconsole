@@ -5,6 +5,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
 // cacheState is how the provider's prompt cache stands, for the cache
@@ -26,19 +28,21 @@ const (
 
 // cacheReading is the cache segment's state at one moment: left is the
 // time before it expires and refreshed when it was last refreshed, both
-// set while idle.
+// set while idle; split is the last request's input split, set only
+// while idle with time left, since a cold cache's next request is all
+// new and a warm one has no request to split.
 type cacheReading struct {
 	state     cacheState
 	left      time.Duration
 	refreshed time.Time
+	split     string
 }
 
 // cacheClock is what the model keeps for the cache segment: whether its
-// ticks are coming, when it last saw a run going, the refresh whose
-// expiry it noted, and the note it showed for it.
+// ticks are coming, the refresh whose expiry it noted, and the note it
+// showed for it.
 type cacheClock struct {
 	ticking bool
-	busyAt  time.Time
 	noted   time.Time
 	note    string
 }
@@ -47,20 +51,40 @@ type cacheClock struct {
 type cacheTickMsg struct{}
 
 // text is the segment's text, and its seconds left for the thresholds:
-// "cache warm" while a run goes, "cache 4m12s" idle, "cache cold" once
-// it expired.
+// "cache warm" while a run goes, "cache 4m12s · 41.0k cached, 7.2k new"
+// idle, "cache cold" once it expired.
 func (r cacheReading) text() (string, float64, bool) {
 	switch r.state {
 	case cacheWarm:
 		return "cache warm", 0, false
 	case cacheLeft:
-		// Rounded up, so the countdown reads 0s only when it is cold.
-		left := (r.left + time.Second - 1).Truncate(time.Second)
-		return "cache " + elapsed(left), left.Seconds(), true
+		s := r.countdown()
+		if r.split != "" {
+			s += " · " + r.split
+		}
+		return s, r.seconds().Seconds(), true
 	case cacheCold:
 		return "cache cold", 0, true
 	}
 	return "", 0, false
+}
+
+// short is the segment's text with its split shed: "cache 4m12s", and ""
+// when there is no split to shed.
+func (r cacheReading) short() string {
+	if r.state != cacheLeft || r.split == "" {
+		return ""
+	}
+	return r.countdown()
+}
+
+// countdown is "cache 4m12s" for the time left while idle.
+func (r cacheReading) countdown() string { return "cache " + elapsed(r.seconds()) }
+
+// seconds is the time left, rounded up, so the countdown reads 0s only
+// when it is cold.
+func (r cacheReading) seconds() time.Duration {
+	return (r.left + time.Second - 1).Truncate(time.Second)
 }
 
 // showsCache is whether the cache segment is on the line: without it
@@ -91,10 +115,14 @@ func (m *Model) cacheBusy() bool {
 	return true
 }
 
-// cacheNow reads the cache at m's clock. It is refreshed by the last
-// response the record holds; while a run's end has not landed after it,
-// by the last moment the client saw the run going too, since the
-// response that ended it may land after the live end.
+// cacheNow reads the cache at m's clock. It counts from the start of the
+// last request the record holds (Cache.Refreshed). While a run's end has
+// not landed after that, the run may be settling: its last request may
+// be in flight with its response not yet written, and the live end may
+// beat the response's entry. Then the count starts from the run's start
+// when that is later. Both are no later than the in-flight request's
+// start (it is sent after the run started and after the last response
+// was written), so the count does not start after the cache was written.
 func (m *Model) cacheNow() cacheReading {
 	c := m.status
 	if c.CacheTTL == nil || !c.showsCache() || !m.view.Cache.Used {
@@ -108,16 +136,31 @@ func (m *Model) cacheNow() cacheReading {
 		return cacheReading{state: cacheWarm}
 	}
 	at := m.view.Cache.Refreshed
-	if r := m.view.Run; r.ID != "" && r.Ended.IsZero() && m.cc.busyAt.After(at) {
-		at = m.cc.busyAt
+	if r := m.view.Run; r.ID != "" && r.Ended.IsZero() && r.Started.After(at) {
+		at = r.Started
 	}
 	if at.IsZero() {
 		return cacheReading{state: cacheHidden}
 	}
 	if left := at.Add(ttl).Sub(m.now()); left > 0 {
-		return cacheReading{state: cacheLeft, left: left, refreshed: at}
+		return cacheReading{state: cacheLeft, left: left, refreshed: at, split: lastSplit(m.view.LastCall)}
 	}
 	return cacheReading{state: cacheCold, refreshed: at}
+}
+
+// lastSplit is the last request's input as the cache segment shows it,
+// "41.0k cached, 7.2k new": the input the provider served from the cache
+// and the rest. Cache writes are counted in input and are not cached, so
+// they are new. "" when the last call read nothing from the cache (its
+// whole input is new, as the segment's bare countdown already says) or
+// reported no input.
+func lastSplit(c view.ModelCall) string {
+	in := c.Usage.InputTokens
+	cached := min(max(c.Usage.InputTokensDetails.CachedTokens, 0), in)
+	if in <= 0 || cached == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s cached, %s new", compactTokens(cached), compactTokens(in-cached))
 }
 
 // cacheStep runs after every message: it marks a run going, takes the
@@ -130,7 +173,6 @@ func (m *Model) cacheStep() tea.Cmd {
 		return nil
 	}
 	if m.cacheBusy() {
-		m.cc.busyAt = m.now()
 		if m.cc.note != "" && m.note == m.cc.note {
 			m.setNote("")
 		}
