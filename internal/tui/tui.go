@@ -219,14 +219,18 @@ type Model struct {
 	// copier is where a copy goes; nil draws but never copies.
 	// copyKeys and pasteKeys are the copy and paste chords (chords.go).
 	copyKeys, pasteKeys []string
-	pressed             bool
-	dragging            bool
-	pressArea           area
-	pressX, pressY      int
-	sel                 *selection
-	lines               []string
-	content             []string
-	copier              func(string)
+	// kitty is whether the terminal answered the kitty keyboard protocol
+	// (tea.KeyboardEnhancementsMsg): when it did not, the keys screen says
+	// what Ctrl-C does with Ctrl-Shift-C.
+	kitty          bool
+	pressed        bool
+	dragging       bool
+	pressArea      area
+	pressX, pressY int
+	sel            *selection
+	lines          []string
+	content        []string
+	copier         func(string)
 	// treeLines is the content line of each item of the tree, for a click.
 	treeLines []int
 	// inputY is the screen line the input's first row was last drawn on,
@@ -640,6 +644,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ColorProfileMsg:
 		m.md.profile = msg.Profile
 		m.relayout()
+		return m, nil
+	case tea.KeyboardEnhancementsMsg:
+		m.kitty = msg.SupportsKeyDisambiguation()
 		return m, nil
 	case tea.BackgroundColorMsg:
 		m.in.SetStyles(inputStyles(msg.IsDark()))
@@ -1176,7 +1183,7 @@ func (m *Model) relayout() {
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if m.screen == screenKeys {
-		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys), max(m.width, 10)))
+		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys, m.kitty), max(m.width, 10)))
 		if m.drawn != m.screen {
 			m.vp.GotoTop()
 		}

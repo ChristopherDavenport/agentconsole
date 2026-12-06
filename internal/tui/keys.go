@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -74,9 +75,15 @@ const (
 	pasteRow = "\x00paste"
 )
 
+// ctrlShiftCaveat is what the copy row adds for a terminal that did not
+// answer the kitty keyboard protocol: it sends Ctrl-Shift-C as Ctrl-C.
+const ctrlShiftCaveat = "Without the kitty keyboard protocol this terminal sends Ctrl-Shift-C as Ctrl-C: with nothing selected, that cancels or quits."
+
 // renderKeys is the keys screen's content, with copy and paste the
-// chords copying and pasting.
-func renderKeys(copyKeys, pasteKeys []string) string {
+// chords copying and pasting. kitty is whether the terminal answered the
+// kitty keyboard protocol; when it did not, a copy chord of Ctrl-Shift-C
+// says what Ctrl-C does instead.
+func renderKeys(copyKeys, pasteKeys []string, kitty bool) string {
 	groups := make([]keyGroup, len(keyGroups))
 	for i, g := range keyGroups {
 		groups[i] = keyGroup{g.title, append([][2]string(nil), g.keys...)}
@@ -84,6 +91,9 @@ func renderKeys(copyKeys, pasteKeys []string) string {
 			switch k[0] {
 			case copyRow:
 				groups[i].keys[j][0] = chordNames(copyKeys)
+				if !kitty && slices.Contains(copyKeys, "ctrl+shift+c") {
+					groups[i].keys[j][1] += ". " + ctrlShiftCaveat
+				}
 			case pasteRow:
 				groups[i].keys[j][0] = chordNames(pasteKeys)
 			}

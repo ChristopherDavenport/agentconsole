@@ -15,6 +15,10 @@ versions may break the API.
   agent may still run them. Nothing held is handed on in between.
 - A mouse press cancels the "ctrl+c again to exit" arming, as a key
   does, so the next ctrl+c cancels again rather than exiting.
+- The keys screen says that, on a terminal that did not answer the kitty
+  keyboard protocol, Ctrl-Shift-C arrives as Ctrl-C: with nothing
+  selected it cancels or quits. The line is left out when the protocol
+  was answered.
 
 ## v0.0.26 - 2026-12-05
 
