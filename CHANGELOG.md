@@ -26,6 +26,13 @@ versions may break the API.
   in the input selects the input's text alone (typing replaces it,
   ctrl+c copies it without the prompt); a drag in the conversation or
   on the status line stays on the rows it started in.
+- Ctrl-C cancels before it exits. With anything in flight (a run going
+  or about to start, an abort, calls or a question waiting, an input
+  queued) the first one aborts the run, drops the lines not yet handed
+  on and says "ctrl+c again to exit"; a second one exits, until the
+  cancel has ended and three seconds more, or another key. A signal does
+  the same. Before, a prompt sent and not yet started, or a queued
+  input, quit at the first.
 
 ## v0.0.25 - 2026-11-27
 

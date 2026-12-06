@@ -23,7 +23,7 @@ var keyGroups = []keyGroup{
 	{"Conversation", [][2]string{
 		{"Enter", "send a prompt or steer the run; Shift-Enter, Alt-Enter, Ctrl-J: new line"},
 		{"Ctrl-G", "edit the input in $VISUAL or $EDITOR; what is saved comes back unsent"},
-		{"Ctrl-C", "copy the selection when one is drawn; otherwise abort the run, quit when idle (a second one quits at once)"},
+		{"Ctrl-C", "copy the selection when one is drawn; otherwise cancel what is in flight (the run, input not sent yet) and a second one exits; idle, quit"},
 		{copyRow, "copy the selection, where the terminal passes the chord on"},
 		{pasteRow, "paste the clipboard into the input; Ctrl-V too"},
 		{"PgUp PgDn", "scroll a page"},

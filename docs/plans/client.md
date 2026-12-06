@@ -716,6 +716,17 @@ selects itself.
   `console.WithCopyKeys` and `console.WithPasteKeys` (and the tui
   options of the same names) take other chords in Bubble Tea's key
   names; none keeps the OS's.
+- **Later: ctrl+c cancels, the second exits.** Ctrl-C aborted only
+  when the view said a run went, so with a prompt sent and its run not
+  started, an input queued, calls waiting on an answer or an abort under
+  way it quit at once. Now anything in flight makes the first ctrl+c (or
+  `InterruptMsg`) the cancel: an Abort when a run goes or is about to,
+  the submit lines and steers the client has not handed on dropped, and
+  the note "ctrl+c again to exit". The second exits while armed, which
+  lasts until no run or abort goes and three seconds more; any other key
+  disarms it. Idle with nothing in flight it quits, as before. Inputs
+  the agent has already queued stay queued: `agentturn.Control` has no
+  way to drop them, and the record lists them for the next run.
 - **Later: the mouse acts in the area it starts in.** The wheel went to
   the conversation wherever the pointer was, so a wheel over a long
   input scrolled the conversation, and a drag selected in reading order

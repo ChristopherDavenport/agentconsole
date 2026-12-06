@@ -109,6 +109,10 @@ type Model struct {
 	sentFrom string
 	moving   bool
 	aborting bool
+	// quitArmed is set by a ctrl+c that cancelled work in flight, so the
+	// next one exits (interrupt.go); armGen tells its disarm ticks apart.
+	quitArmed bool
+	armGen    int
 	// runErr is the last run's error the view reported, shown once.
 	runErr error
 	// err is the last run's error, cleared by the next action. feedErr is
@@ -540,6 +544,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.relayout()
 		return m, nil
+	case disarmMsg:
+		return m, m.disarmLater(msg)
 	case steerDoneMsg:
 		if msg.err != nil {
 			m.err = "steer: " + msg.err.Error()
@@ -625,6 +631,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.clearSelection()
+		if msg.String() != "ctrl+c" {
+			m.disarmQuit()
+		}
 		return m.key(msg)
 	}
 	return m, m.updateInput(msg)
@@ -714,18 +723,6 @@ func (m *Model) askOffers() tea.Cmd {
 // instead, since bubbletea's ends the program with an error and no
 // abort.
 type InterruptMsg struct{}
-
-// interrupt aborts a running run, and quits when idle or when an abort
-// has not ended the run.
-func (m *Model) interrupt() (tea.Model, tea.Cmd) {
-	if m.running() && !m.aborting {
-		m.aborting = true
-		cmd := m.intend("abort", client.Abort{})
-		m.relayout()
-		return m, cmd
-	}
-	return m, tea.Quit
-}
 
 // Settle waits until the controller has answered every intent the model
 // sent, or timeout, and reports whether it did. A host calls it after

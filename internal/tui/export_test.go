@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Reads is how many times the model's inspector read the session, for a
 // test that the panes are computed only when asked for.
@@ -37,3 +41,7 @@ var (
 	DefaultCopyKeys  = defaultCopyKeys
 	DefaultPasteKeys = defaultPasteKeys
 )
+
+// The armed exit lasts a moment in the tests, whose cleanup waits for
+// every command, the disarm's tick included.
+func init() { armedFor = 500 * time.Millisecond }
