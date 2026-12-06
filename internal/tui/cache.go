@@ -58,17 +58,33 @@ func (r cacheReading) text() (string, float64, bool) {
 	case cacheWarm:
 		return "cache warm", 0, false
 	case cacheLeft:
-		// Rounded up, so the countdown reads 0s only when it is cold.
-		left := (r.left + time.Second - 1).Truncate(time.Second)
-		s := "cache " + elapsed(left)
+		s := r.countdown()
 		if r.split != "" {
 			s += " · " + r.split
 		}
-		return s, left.Seconds(), true
+		return s, r.seconds().Seconds(), true
 	case cacheCold:
 		return "cache cold", 0, true
 	}
 	return "", 0, false
+}
+
+// short is the segment's text with its split shed: "cache 4m12s", and ""
+// when there is no split to shed.
+func (r cacheReading) short() string {
+	if r.state != cacheLeft || r.split == "" {
+		return ""
+	}
+	return r.countdown()
+}
+
+// countdown is "cache 4m12s" for the time left while idle.
+func (r cacheReading) countdown() string { return "cache " + elapsed(r.seconds()) }
+
+// seconds is the time left, rounded up, so the countdown reads 0s only
+// when it is cold.
+func (r cacheReading) seconds() time.Duration {
+	return (r.left + time.Second - 1).Truncate(time.Second)
 }
 
 // showsCache is whether the cache segment is on the line: without it

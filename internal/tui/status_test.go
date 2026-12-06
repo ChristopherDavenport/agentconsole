@@ -247,6 +247,39 @@ func TestAWideStatusLineIsCutAtASegment(t *testing.T) {
 	}
 }
 
+// TestANarrowLineShedsDetailBeforeSegments: a line too wide sheds the
+// rightmost short form first (the cache split), then the next one (the
+// tokens' cached count), and drops a segment only when no short form is
+// left, so the countdown outlasts both details.
+func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
+	tokens := piece{name: "tokens", text: "tokens 48.2k in (41.0k cached), 1.3k out", short: "tokens 48.2k in, 1.3k out"}
+	cache := piece{name: "cache", text: "cache 4m12s · 41.0k cached, 7.2k new", short: "cache 4m12s"}
+	ps := []piece{tokens, cache}
+	const sep = len(" | ")
+	tf, ts := lipgloss.Width(tokens.text), lipgloss.Width(tokens.short)
+	cf, cs := lipgloss.Width(cache.text), lipgloss.Width(cache.short)
+	full := tokens.text + " | " + cache.text
+	splitShed := tokens.text + " | " + cache.short
+	bothShed := tokens.short + " | " + cache.short
+	countdown := tokens.short + " | " + cache.short
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{tf + sep + cf, full},
+		{tf + sep + cs, splitShed},
+		{tf + sep + cs - 1, bothShed},
+		{ts + sep + cs, countdown},
+		{ts + sep + cs - 1, tokens.short},
+	} {
+		m := &Model{width: tc.width}
+		got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " ")
+		if got != tc.want {
+			t.Errorf("at %d columns: %q, want %q", tc.width, got, tc.want)
+		}
+	}
+}
+
 // TestTheContextSegmentColorsAsItFills: the context is the last call's
 // input of the host's window for the model, green, yellow from half and
 // red from four fifths, "-- ctx" before a call; a configured color or

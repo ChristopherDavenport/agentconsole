@@ -20,6 +20,10 @@ versions may break the API.
   segment, idle with time left, shows the last request's split after the
   countdown: "cache 4m12s · 41.0k cached, 7.2k new", cache writes counted
   as new. Warm or cold, no split.
+- On a line too wide for the terminal, detail goes before segments: the
+  cache split first, then the tokens' cached count, and only then whole
+  segments from the right. On an 80-column terminal with cached input the
+  cache countdown no longer drops off the line.
 
 ## v0.0.26 - 2026-12-05
 

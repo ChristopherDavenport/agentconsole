@@ -99,7 +99,9 @@ type StatusLine struct {
 	//     "cache warm" while a run goes, then the time left, "cache
 	//     4m12s", yellow in its last minute, with the last request's input
 	//     split after it when the provider served some from its cache,
-	//     "cache 4m12s · 41.0k cached, 7.2k new", and "cache cold" (dim)
+	//     "cache 4m12s · 41.0k cached, 7.2k new" (the split goes first on
+	//     a line too wide for the terminal, the countdown stays), and
+	//     "cache cold" (dim)
 	//     once it expired, when the next prompt resends the whole context;
 	//     its number is the seconds left. Hidden without a TTL, or while no
 	//     response on the line reported caching

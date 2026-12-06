@@ -1672,7 +1672,12 @@ bottom.
   (no request to split), none cold (the next request is all new), so
   the split never reads stale. The `tokens` segment names the cached
   input the same way, "tokens 48.2k in (41.0k cached), 1.3k out", once
-  any was; its threshold number is unchanged. A countdown ticks the
+  any was; its threshold number is unchanged. On a line too wide for
+  the terminal, detail is shed before segments: the rightmost piece
+  with a short form takes it first (the cache split, then the tokens'
+  cached count), and only then does the line drop whole segments from
+  the right, so the countdown outlasts the split. An 80-column terminal
+  keeps "cache 4m12s" with cached input. A countdown ticks the
   program once a second, timed to the second it shows, only while the
   segment shows time left: warm, cold or hidden, nothing ticks. The
   tick that finds it cold notes it once per refresh ("prompt cache
