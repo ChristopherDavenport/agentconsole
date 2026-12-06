@@ -2447,3 +2447,26 @@ raw lines of the report among the calls it made, prose and data mixed.
   color is `Palette.Running`.
 - **A quiet run's mark** is the origin color of its one tool; a run of
   several tools takes the Unknown color.
+
+## Decided in implementation, delivered results
+
+- **A delivered result is a row linked to its call.** The session hands a
+  background sub-agent answer and a background process exit back as a user
+  message under the trigger that names the call (agentturn callee trigger
+  Ref; a process exit carries the trigger member call). The view reads the
+  call and the framing and says so on the row. view.Row.ResultOf is the
+  call ID, set whether or not the text has the framing. view.Row.Delivery,
+  a *view.Delivery (Kind DeliverySubAgent or DeliveryProcess, ID, Name,
+  Outcome, Took, Command, Payload), is set when the text has the dax
+  framing and a header of a known shape. Otherwise the row is a message,
+  as it was.
+- **The framing is parsed in the view.** The header and the markers are
+  the dax session's (dax agent/deliver.go); one unexported function reads
+  them, and a result it does not recognise keeps its message rendering.
+  Provenance.Source keeps the trigger member call and no other harness
+  member.
+- **The call's side is resolved by the TUI from the rows it draws.** A
+  result's reference (name, args) and a call's result-below mark are looked
+  up among the conversation rows; the view carries only the IDs. A call is
+  always above its result in the line, so it is on the path whenever its
+  result is.

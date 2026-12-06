@@ -9,6 +9,12 @@ versions may break the API.
 
 ### Added
 
+- `view.Row.ResultOf` and `view.Row.Delivery` (`*view.Delivery`): a
+  background sub-agent's answer or process's exit, delivered back into the
+  conversation, names the call that started it, and its framed result is
+  read apart from the framing (kind, id, outcome, command, payload). A
+  client can draw it as the call's own row, linked to it, rather than as a
+  message; a result whose text is not recognised is still a message.
 - `view.Prompt.Reordered`: a config entry that lists the same system
   prompt parts in another order is a change row, and the row says
   `system prompt changed (parts reordered)` where it said an empty

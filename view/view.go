@@ -263,6 +263,18 @@ type Row struct {
 	// for the person's words with a trust label. nil for the person's
 	// words, and for an unclaimed message the record says nothing of.
 	Provenance *Provenance
+	// ResultOf is the call a delivered result answers: the call that
+	// started the background sub-agent or process whose result this
+	// message carries (its callee trigger's Ref, or the trigger's "call"
+	// member). "" for any other row. It is set whether or not the text
+	// has the delivery framing, so a link to the call holds for a result
+	// the client draws as a message. A client draws the call's row in
+	// turn as the call with its result below it.
+	ResultOf string
+	// Delivery is the framed result of a delivered result (ResultOf set)
+	// whose text has the framing and a recognised header. nil otherwise:
+	// the row is then a message, as before.
+	Delivery *Delivery
 	// Call is set on the row of a function call.
 	Call *Call
 	// Fold is set on the row of a compaction entry: the point where the
@@ -1503,6 +1515,7 @@ func (v *View) Model() Model {
 			}
 			row := Row{EntryID: x.ID, ResponseID: x.ResponseID, Item: x.Item, LeftOut: leftOut[x.ID], Hidden: !x.IsVisible()}
 			row.Words, row.Provenance = itemMarks(x)
+			row.settleResult()
 			if row.Hidden {
 				row.Words = hostWords(row.Words, x.Item)
 			}
@@ -1533,6 +1546,7 @@ func (v *View) Model() Model {
 			continue
 		}
 		row := Row{Live: true, Open: !o.done, ResponseID: o.responseID, Item: client.CloneItem(o.item), Words: o.marks.words, Provenance: o.marks.prov.clone()}
+		row.settleResult()
 		if fc, ok := o.item.(*openresponses.FunctionCall); ok {
 			row.Call = v.callView(fc, nil)
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)
@@ -1573,6 +1587,11 @@ func provenanceOf(words agentsession.Words, layers []agentsession.LayerRef, sour
 	if source != nil {
 		src := *source
 		src.Unknown = nil
+		if raw, ok := source.Unknown["call"]; ok {
+			// The call a delivered result answers (see resultOf); the
+			// trigger's other members are the harness's own.
+			src.Unknown = map[string]json.RawMessage{"call": raw}
+		}
 		p.Source = &src
 	}
 	return p
