@@ -127,6 +127,19 @@ type Summarizer interface {
 // line.
 type Summarizers map[string]Summarizer
 
+// Origin is where a tool acts, which the client colors the calls of the
+// tool by (console.WithToolOrigin). A workspace tool acts on the
+// workspace (bash, read, write, edit...); a harness tool is the agent's
+// own machinery (sub-agents, memory, skills, background...). Unknown is
+// a tool the host did not classify, and the zero value.
+type Origin int
+
+const (
+	Unknown Origin = iota
+	Workspace
+	Harness
+)
+
 // Role is what a span of a line is, which the client draws in its own
 // way.
 type Role int

@@ -209,6 +209,10 @@ type Model struct {
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
 	callTimeout func(view.Call) time.Duration
+	// pal is the palette the rows are drawn in (WithPalette); origin
+	// classifies a call's tool by name (WithToolOrigin).
+	pal    Palette
+	origin func(name string) toolview.Origin
 	// exec suspends the program for the editor (editor.go).
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	// The mouse selection (select.go): pressed is whether the left
@@ -898,6 +902,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.moveCursor(1)
 	case "ctrl+b":
 		return m, m.continueFrom(m.cursorEntry())
+	case "ctrl+l":
+		return m, m.jumpResult()
 	}
 	if m.frozen != nil {
 		switch msg.String() {
@@ -1201,6 +1207,7 @@ func (m *Model) relayout() {
 	}
 	ask := asksOf(m.shown(), m.offers)
 	ask.now, ask.timeout = m.now(), m.callTimeout
+	ask.pal, ask.origin = m.pal, m.origin
 	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
 	m.setContent(content)
 	m.spans = spans
@@ -1437,7 +1444,7 @@ func (m *Model) frame() string {
 		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
 	}
 	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(state, runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.width))
+	parts = append(parts, "", runLine(m.pal, state, runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.width))
 	// What waits to join the conversation sits under the run it waits
 	// on, over the input it was typed in.
 	parts = append(parts, m.queuedLines()...)

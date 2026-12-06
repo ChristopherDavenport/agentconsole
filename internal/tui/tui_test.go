@@ -739,7 +739,7 @@ func TestTheInputSitsBetweenTwoBarsUnderTheRunLineAndTheScreenStillFits(t *testi
 
 func TestCtrlSlashOrF1ShowsTheKeysAndTakesNoInput(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, "hi")))
-	a.resize(100, 48) // the whole list, which outgrew the default (and the copy row's caveat)
+	a.resize(100, 50) // the whole list, which outgrew the default (the copy row's caveat and the Ctrl-L line)
 	a.exchange("hello", "hi")
 	if s := a.screen(); !strings.Contains(s, "ctrl+/ for keys") {
 		t.Fatalf("the input does not say how to get the keys:\n%s", s)

@@ -28,8 +28,13 @@ func promptRow(p *view.Prompt, open bool) string {
 				ds = append(ds, set.mark+partName(id))
 			}
 		}
-		if len(ds) > 0 {
+		switch {
+		case len(ds) > 0:
 			head += " (" + strings.Join(ds, ", ") + ")"
+		case p.Reordered:
+			// The same parts in another order still change the text the
+			// model is sent; say so rather than an empty change.
+			head += " (parts reordered)"
 		}
 	}
 	n := len([]rune(p.Text))

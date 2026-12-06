@@ -2400,6 +2400,11 @@ conversation showed none of it.
   skips them, so the cursor never stops on them.
 - **Exported names added:** `view.Prompt`, `view.PromptPart`,
   `view.Row.Prompt`, `console.WithoutSystemPrompt`.
+- **A reorder is a change, and says so.** The instructions the model is
+  sent differ when the same parts come in another order, so a reorder
+  keeps its row; with no part added, rewritten or dropped, `view.Prompt.Reordered`
+  is set and the head reads `system prompt changed (parts reordered)`.
+  An empty list of changes is not drawn. Added name: `view.Prompt.Reordered`.
 
 ## Open questions
 
@@ -2430,3 +2435,80 @@ raw lines of the report among the calls it made, prose and data mixed.
   each, under `… N earlier calls`. A call with an answer and no calls
   has the block and no count; a renderer that is no Answerer draws as
   before.
+
+## Decided in implementation, the tool colors
+
+- **Origin is the host's classification, on the console, not a
+  Renderer method.** `console.WithToolOrigin(func(name string)
+  toolview.Origin)`: the origin of a call is a property of the tool's
+  name that only the embedder knows (bash and read act on the workspace,
+  sub-agents and memory are the agent's machinery). A Renderer sees one
+  call and exists only for tools that have a renderer, so an origin on it
+  would leave most harness tools (no renderer) unclassified. The host's
+  function is called per row layout, so it is quick and pure.
+- **`toolview.Origin`** is `Unknown` (the zero value), `Workspace`,
+  `Harness`. An embedder's tool the function does not name is Unknown.
+- **`console.Palette`** is a struct of ANSI color strings (the status
+  line's colors); `console.WithPalette` converts it to the tui's Palette,
+  identical in shape. An empty field keeps its default, and the defaults
+  are Solarized's accents as hex (a terminal without truecolor degrades
+  them): User "#268bd2" (blue), Agent "#2aa198" (cyan), Workspace
+  "#b58900" (yellow), Harness "#cb4b16" (orange), Unknown "#6c71c4"
+  (violet), Running "#d33682" (magenta), UserBackground "#073642" (base02,
+  the band; "none" for no band). Any color string overrides its field.
+  The defaults are documented on the type.
+- **Role dots and labels** take User and Agent; the person's label is
+  bold in the user color, the agent's bold in the agent color.
+- **A call is its origin's color in every state**, the spinner, the
+  `[running]` state and the clock included; motion is the spinner's
+  glyph alone. Two places are decided, not left to the brief: the
+  deferred glyph `◆` takes the origin color too (it was the warn color;
+  the glyph says the state), and the elapsed clock is the origin color
+  rather than dim, with the warn color kept past four fifths of the
+  timeout because it is a warning. `runStyle` is gone: the run line's
+  color is `Palette.Running`.
+- **A quiet run's mark** is the origin color of its one tool; a run of
+  several tools takes the Unknown color.
+
+## Decided in implementation, delivered results
+
+- **A delivered result is a row linked to its call.** The session hands a
+  background sub-agent answer and a background process exit back as a user
+  message under the trigger that names the call (agentturn callee trigger
+  Ref; a process exit carries the trigger member call). The view reads the
+  call and the framing and says so on the row. view.Row.ResultOf is the
+  call ID, set whether or not the text has the framing. view.Row.Delivery,
+  a *view.Delivery (Kind DeliverySubAgent or DeliveryProcess, ID, Name,
+  Outcome, Took, Command, Payload), is set when the text has the dax
+  framing and a header of a known shape. Otherwise the row is a message,
+  as it was.
+- **The framing is parsed in the view.** The header and the markers are
+  the dax session's (dax agent/deliver.go); one unexported function reads
+  them, and a result it does not recognise keeps its message rendering.
+  Provenance.Source keeps the trigger member call and no other harness
+  member.
+- **The call's side is resolved by the TUI from the rows it draws.** A
+  result's reference (name, args) and a call's result-below mark are looked
+  up among the conversation rows; the view carries only the IDs. A call is
+  always above its result in the line, so it is on the path whenever its
+  result is.
+- **The TUI draws a result as its call's tool row.** `renderDelivery`
+  (internal/tui/delivery.go): the mark `↩`, the name in the call's origin's
+  color (the call's tool name when the call is drawn, else the header's, else
+  "process"), the header's words, `(call above)` when the call is drawn, and
+  the trust tags with `· not your words`. Collapsed, that line and the
+  payload's size (`· N lines (ctrl+o)`); expanded, the payload under it, a
+  sub-agent's answer as markdown (answerBlock), a process's output as plain
+  text. The command is cut to 60 runes; the framing is never drawn.
+- **A call with a result is never in a quiet run.** Its `→ result below`
+  mark and its link must show, and a run's summary line hides both: the
+  outline's loud predicate keeps such calls out (layout's loudWithResults).
+- **No toolview hook for delivered results.** The default rendering is the
+  call's own row; there is no `Delivered` optional interface on toolview
+  yet. An embedder whose tool's result needs its own styling adds one when a
+  renderer asks for it.
+- **The jump is a key, not a click.** Ctrl-L moves the row cursor from a
+  result to its call and back. A click on the reference does nothing new:
+  a click selects the row, as on any row. Ctrl-L, not g: g would be typed
+  into the input while the cursor is on a row. When the other end is not
+  drawn, or sits in a folded turn, the cursor stays and a note says so.
