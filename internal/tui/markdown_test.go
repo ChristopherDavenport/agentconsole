@@ -120,7 +120,7 @@ func TestMarkdownExpandsTabs(t *testing.T) {
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func TestMarkdownLinesFitAndCloseWhatTheyOpen(t *testing.T) {
-	src := "# A heading long enough to wrap\n\nText with **bold that runs on**, a [link that wraps](https://example.com) and `some code`.\n\n- a list item that wraps\n\n> a quote that wraps over a few lines at the narrow widths\n\n| col | other |\n|--|--|\n| cell text | more cell text |\n\n```go\nfunc main() { println(\"long\") }\n```"
+	src := "# A heading long enough to wrap\n\nText with **bold that runs on**, a [link that wraps](https://example.com) and `some code`.\n\n- a list item that wraps with **bold words that run on** and `code`\n  - a nested item that wraps as well\n\n10. a tenth item that wraps\n\n> a quote that wraps over a few lines at the narrow widths\n\n| col | other |\n|--|--|\n| cell text | more cell text |\n\n```go\nfunc main() { println(\"long\") }\n```"
 	for width := 12; width <= 60; width++ {
 		for i, l := range strings.Split(newMarkdown().render(src, width), "\n") {
 			if w := lipgloss.Width(l); w > width {
@@ -137,6 +137,88 @@ func TestMarkdownLinesFitAndCloseWhatTheyOpen(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMarkdownListItemsWrapUnderTheirText(t *testing.T) {
+	for _, tc := range []struct {
+		name, src, want string
+		// same: the rendering is glamour's, untouched.
+		same bool
+	}{{
+		name: "bullet",
+		src:  "- first item with quite a lot of text so that it wraps onto another line",
+		want: "• first item with quite a lot of text so\n  that it wraps onto another line",
+	}, {
+		name: "nested bullet",
+		src:  "- parent\n  - nested item that also carries enough words to wrap around\n- next",
+		want: "• parent\n  • nested item that also carries enough\n    words to wrap around\n• next",
+	}, {
+		name: "numbered",
+		src:  "1. numbered item with enough words to wrap around the width\n2. short",
+		want: "1. numbered item with enough words to\n   wrap around the width\n2. short",
+	}, {
+		name: "two-digit number",
+		src:  "10. tenth item with enough words to wrap around the width",
+		want: "10. tenth item with enough words to wrap\n    around the width",
+	}, {
+		name: "task",
+		src:  "- [ ] a task with enough words to wrap around the width",
+		want: "[ ] a task with enough words to wrap\n    around the width",
+	}, {
+		name: "inline code and bold",
+		src:  "- **bold start** item with `code` and enough **bold words** to wrap around",
+		want: "• bold start item with \u00a0code\u00a0 and enough\n  bold words to wrap around",
+	}, {
+		name: "soft break",
+		src:  "- one line\n  and the next",
+		want: "• one line and the next",
+	}, {
+		name: "quote",
+		src:  "> a quote with enough words to wrap around the width here",
+		want: "▎a quote with enough words to wrap\n▎around the width here",
+		same: true,
+	}, {
+		name: "paragraph",
+		src:  "Here the first line is filled up to the 1. and then more words follow on the next line ok",
+		want: "Here the first line is filled up to the\n1. and then more words follow on the\nnext line ok",
+		same: true,
+	}, {
+		name: "code block",
+		src:  "```\n- a code line that is long enough to wrap\n1. and another code line long enough to wrap\n```",
+		same: true,
+	}, {
+		name: "table",
+		src:  "| a | b |\n|---|---|\n| 1. x | - y |\n| 2. z | w |",
+		same: true,
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			const width = 40
+			md := newMarkdown()
+			out := md.render(tc.src, width)
+			got := plain(out)
+			if tc.want != "" && got != tc.want {
+				t.Errorf("rendered\n%s\nwant\n%s", got, tc.want)
+			}
+			if tc.same {
+				tr, err := md.renderer(width)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, err := tr.Render(tc.src)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if raw = trimBlankLines(raw); out != raw {
+					t.Errorf("rendered\n%q\nglamour's own\n%q", out, raw)
+				}
+			}
+			for i, l := range strings.Split(out, "\n") {
+				if w := ansi.StringWidth(l); w > width {
+					t.Errorf("line %d is %d wide: %q", i, w, l)
+				}
+			}
+		})
 	}
 }
 
