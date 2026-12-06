@@ -25,6 +25,8 @@ import (
 // with none, the markers and labels carry the meaning.
 var (
 	userStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
+	userDotStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
+	agentDotStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	assistantStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	toolStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
@@ -58,11 +60,15 @@ const partialLines = 5
 type opts struct {
 	reasoning bool // reasoning rows expanded
 	output    bool // tool arguments and output in full
+	// labels draws a message under a label line ("user", "agent"), where
+	// the default is a colored dot inline with its first line
+	// (WithRoleLabels). The host's, never flipped by a key.
+	labels bool
 }
 
 // flipped is o with the switches set in f the other way round.
 func (o opts) flipped(f opts) opts {
-	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output}
+	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output, labels: o.labels}
 }
 
 // rowSpan is where a selectable row's block sits in the rendered
@@ -111,21 +117,22 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	var out strings.Builder
 	at := 0
 	// What was drawn last: nothing yet, a header, or a block, with its
-	// height, the header it is under and whether it is a line of work (a
-	// call's row or a quiet run's line).
+	// height and whether it is a line of work (a call's row, a quiet
+	// run's line or a reasoning row).
 	var prev struct {
 		any, header, work bool
-		height, group     int
+		height            int
 	}
 	// add lays one drawn block out: wrapped, with the gutter's marker
 	// when it is the selected one, and a span for entry if it has one.
 	// A blank line goes between blocks, but none between a header and
-	// what is under it, nor between two one-line lines of work under one
-	// header: a call that draws a body (a diff, an excerpt) stands apart,
-	// and a list of calls that only say what ran reads as a list.
+	// what is under it, nor between two lines of work that are one line
+	// each, collapsed: a list of calls and thoughts that only say what
+	// ran reads as a list, while a message, a call that draws a body (a
+	// diff, an excerpt) and reasoning shown stand apart.
 	add := func(b, entry string, it item) {
 		header := it.kind == itemTurn
-		work := it.kind == itemQuiet || (it.kind == itemRow && m.Rows[it.row].Call != nil)
+		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
 		b = wrap(b, w)
 		if sel != "" {
 			mark := "  "
@@ -149,7 +156,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			gap = ""
 		case prev.header && !header:
 			gap = "\n"
-		case work && prev.work && h == 1 && prev.height == 1 && it.group != 0 && it.group == prev.group:
+		case work && prev.work && h == 1 && prev.height == 1:
 			gap = "\n"
 		}
 		if gap == "\n\n" {
@@ -160,7 +167,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		}
 		out.WriteString(gap + b)
 		at += h
-		prev.any, prev.header, prev.work, prev.height, prev.group = true, header, work, h, it.group
+		prev.any, prev.header, prev.work, prev.height = true, header, work, h
 	}
 	for _, it := range layout(m, gp) {
 		switch it.kind {
@@ -187,6 +194,16 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	}
 	md.sweep()
 	return out.String(), spans
+}
+
+// workRow reports whether a row is work, a call's or reasoning's, and
+// not a message: drawn as one line, it is a line of a list.
+func workRow(r view.Row) bool {
+	if r.Call != nil {
+		return true
+	}
+	_, ok := r.Item.(*openresponses.ReasoningItem)
+	return ok
 }
 
 // outlineState is how the conversation draws the outline: which of its
@@ -318,6 +335,12 @@ type asks struct {
 	// rules are the rules the host offers to grant, by call
 	// (WithGrantOffer).
 	rules map[string]string
+	// now is the time a running call's elapsed is drawn against, zero
+	// to draw none; timeout is the host's limit on a call
+	// (WithCallTimeout), nil for none. They ride here because they reach
+	// every call row the way the asks do.
+	now     time.Time
+	timeout func(view.Call) time.Duration
 }
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
@@ -409,8 +432,33 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
 		// user typed is shown as typed.
-		var label string
+		var label, dot string
 		body := view.Clean(it.Text())
+		if !o.labels {
+			// The person's words and the agent's answer are marked by a
+			// dot inline; any other message keeps its label line below,
+			// which says where it came from.
+			switch {
+			case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
+				dot, tag = userDotStyle.Render("●"), trustTag(row.Provenance)+tag
+			case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
+				dot = agentDotStyle.Render("●")
+			}
+		}
+		if dot != "" {
+			if it.Role == openresponses.RoleAssistant {
+				body = md.render(body, max(width-2, 1))
+			} else {
+				body = ansi.Wrap(body, max(width-2, 1), "")
+			}
+			if r := view.Clean(refusals(it)); r != "" {
+				if body != "" {
+					body += "\n"
+				}
+				body += warnStyle.Render("refusal:") + " " + r
+			}
+			return dotted(dot, body+tail, tag)
+		}
 		switch {
 		case it.Role == openresponses.RoleUser:
 			label = wordsLabel(row.Words, row.Provenance)
@@ -455,6 +503,33 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("[compaction]") + tag
 	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
+}
+
+// WithRoleLabels draws each message under a label line, "user" or
+// "agent", as before the dots: for a host whose people read the words
+// better than the colors, or copy a message with its label.
+func WithRoleLabels() Option { return func(m *Model) { m.o.labels = true } }
+
+// WithCallTimeout gives the time a call may run, which a running call
+// shows after its elapsed time; 0 for a call whose limit is not known.
+func WithCallTimeout(f func(view.Call) time.Duration) Option {
+	return func(m *Model) { m.callTimeout = f }
+}
+
+// dotted is a message's body with its role's dot inline: the dot and a
+// space before the first line and two spaces before each line after it,
+// so the body keeps its own wrapping and indent at two columns less,
+// and the row's tags at the end of the first line.
+func dotted(dot, body, tag string) string {
+	lines := strings.Split(body, "\n")
+	for i, l := range lines {
+		if i == 0 {
+			lines[i] = dot + " " + trimPadding(l) + tag
+			continue
+		}
+		lines[i] = "  " + l
+	}
+	return strings.Join(lines, "\n")
 }
 
 // refusals is the text of a message's refusal parts, joined by
@@ -607,7 +682,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		if custom {
 			line += " " + drawLine(rhead)
 		}
-		line += state + tag
+		line += state + clockOf(raw, ask) + tag
 		if hasBody && c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
 		}
@@ -629,7 +704,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 			line += " " + compactArgs(c.Args)
 		}
 		if c.State != view.CallEnded {
-			line += state
+			line += state + clockOf(raw, ask)
 		}
 		if c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
@@ -1178,6 +1253,40 @@ func elapsed(d time.Duration) string {
 		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
 	}
 	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// clockOf is how long a running call has run, " · 12s", and the
+// host's timeout for it after a slash, " · 12s / 2m", dim, in the warn
+// color past four fifths of the timeout. It is "" for a call not
+// running or when its start or the time now is not known.
+func clockOf(c view.Call, a asks) string {
+	if c.State != view.CallRunning || c.Started.IsZero() || a.now.IsZero() {
+		return ""
+	}
+	d := a.now.Sub(c.Started)
+	s := " · " + elapsed(d)
+	style := dimStyle
+	if a.timeout != nil {
+		if t := a.timeout(c); t > 0 {
+			s += " / " + span(t)
+			if d*5 > t*4 {
+				style = warnStyle
+			}
+		}
+	}
+	return style.Render(s)
+}
+
+// span is a duration as elapsed writes it, without the zero units at
+// its end: 2m, 1m30s, 1h.
+func span(d time.Duration) string {
+	s := elapsed(d)
+	for _, z := range []string{"00s", "00m"} {
+		if t := strings.TrimSuffix(s, z); t != s && t != "" {
+			return t
+		}
+	}
+	return s
 }
 
 // causeText says in words what stopped a run.

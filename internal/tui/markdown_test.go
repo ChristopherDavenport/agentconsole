@@ -59,16 +59,37 @@ func TestMarkdownDrawsTheMarkupNotItsMarkers(t *testing.T) {
 	}
 }
 
-func TestMarkdownCodeIsAShadeOffTheText(t *testing.T) {
+func TestMarkdownInlineCodeIsAnAccent(t *testing.T) {
 	for _, tc := range []struct {
 		dark   bool
 		fg, bg string
-	}{{true, "38;5;250", "48;5;236"}, {false, "38;5;238", "48;5;254"}} {
+	}{{true, "38;5;222", "48;5;236"}, {false, "38;5;130", "48;5;254"}} {
 		md := newMarkdown()
 		md.setDark(tc.dark)
 		if out := md.render("`code`", 40); !strings.Contains(out, tc.fg) || !strings.Contains(out, tc.bg) {
 			t.Errorf("dark %v: inline code rendered %q, want %s on %s", tc.dark, out, tc.fg, tc.bg)
 		}
+		// The text around it is the terminal's own color.
+		if out := md.render("plain words", 40); strings.Contains(out, tc.fg) {
+			t.Errorf("dark %v: plain text rendered in the code's color: %q", tc.dark, out)
+		}
+	}
+}
+
+func TestMarkdownInlineCodeColorIsTheHosts(t *testing.T) {
+	m := &Model{md: newMarkdown()}
+	WithMarkdownCode("#00afaf", "")(m)
+	if out := m.md.render("`code`", 40); !strings.Contains(out, "38;2;0;175;175") {
+		t.Errorf("dark: inline code rendered %q, want the host's #00afaf", out)
+	}
+	m.md.setDark(false)
+	if out := m.md.render("`code`", 40); !strings.Contains(out, "38;5;130") {
+		t.Errorf("light: inline code rendered %q, want the default 130 the host left", out)
+	}
+	// A fenced block keeps its highlighting, not the inline color.
+	m.md.setDark(true)
+	if out := m.md.render("```go\nfunc main() {}\n```", 40); strings.Contains(out, "38;2;0;175;175") {
+		t.Errorf("a code block took the inline color: %q", out)
 	}
 }
 

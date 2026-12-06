@@ -190,6 +190,12 @@ type Call struct {
 	State  CallState
 	// Partial is the latest progress of a running tool.
 	Partial string
+	// Started is when the call was last handed to its tool: the
+	// record's latest dispatch entry, or, live before it lands, the
+	// view's clock at the dispatch event (WithClock). Zero when neither
+	// says, so a front shows a running call's elapsed time only when it
+	// is known.
+	Started time.Time
 	// Output is what the model sees, once the call has ended.
 	Output string
 	// Committed is set when the output is on the record, so the call is
@@ -439,6 +445,9 @@ type ovCall struct {
 	// held beside another call's question, and the part it is about.
 	held    bool
 	subject string
+	// started is the view's clock when the dispatch event came, zero
+	// without WithClock.
+	started time.Time
 }
 
 // maxSettled caps the responses remembered as over. Past it the oldest are
@@ -555,6 +564,9 @@ type View struct {
 	turn      Turn
 	// showHidden lists what the record marks hidden (WithHidden).
 	showHidden bool
+	// now is the clock that stamps a live dispatch (WithClock), nil for
+	// none.
+	now func() time.Time
 }
 
 // Option configures [New].
@@ -569,6 +581,12 @@ type Option func(*View)
 // host sent it on the person's behalf. A hidden item has no overlay:
 // client.Copy drops it, so it is listed once its entry lands.
 func WithHidden() Option { return func(v *View) { v.showHidden = true } }
+
+// WithClock stamps a call's live dispatch with now's time, as
+// Call.Started, until its dispatch entry lands: the event carries no
+// time, and the view reads no clock of its own, so its models stay a
+// function of what it was given.
+func WithClock(now func() time.Time) Option { return func(v *View) { v.now = now } }
 
 // New returns an empty view.
 func New(opts ...Option) *View {
@@ -1297,6 +1315,9 @@ func (v *View) Live(ev agentturn.Event) {
 		}
 		c := v.call(e.RunID, e.CallID)
 		c.name, c.state = e.Name, CallRunning
+		if v.now != nil {
+			c.started = v.now()
+		}
 	case *agentturn.ToolUpdate:
 		if v.landedOuts[e.CallID] {
 			return
@@ -1740,6 +1761,9 @@ func (v *View) callView(fc *openresponses.FunctionCall, rec *agentsession.Call) 
 	if rec != nil {
 		if rec.Dispatch != nil {
 			c.State = CallRunning
+			if n := len(rec.Dispatches); n > 0 {
+				c.Started = rec.Dispatches[n-1].Timestamp
+			}
 		}
 		if n := len(rec.Decisions); n > 0 {
 			d := rec.Decisions[n-1]
@@ -1780,6 +1804,9 @@ func (v *View) callView(fc *openresponses.FunctionCall, rec *agentsession.Call) 
 				c.State = o.state
 			}
 			c.Partial, c.Output, c.Failed = o.partial, o.output, o.failed
+			if c.Started.IsZero() {
+				c.Started = o.started
+			}
 			if o.withdrawn != "" && c.Withdrawn == "" {
 				c.Withdrawn = o.withdrawn
 			}
@@ -1791,7 +1818,7 @@ func (v *View) callView(fc *openresponses.FunctionCall, rec *agentsession.Call) 
 			}
 		case o.parent == fc.CallID:
 			c.Children = append(c.Children, Call{CallID: o.callID, Name: o.name, Args: o.args,
-				State: o.state, Partial: o.partial, Output: o.output})
+				State: o.state, Partial: o.partial, Output: o.output, Started: o.started})
 		}
 	}
 	for _, p := range v.perms {

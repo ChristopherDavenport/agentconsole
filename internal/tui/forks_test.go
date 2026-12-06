@@ -110,7 +110,7 @@ func TestAComposedPromptIsNotShownAsTheUsers(t *testing.T) {
 }
 
 // A user message is labelled by whose words its record says it is
-// (agentsession's WordsOf, #49): "user" under a trigger of kind human,
+// (agentsession's WordsOf, #49): the user's dot under a trigger of kind human,
 // "user (unclaimed)" with no trigger, and where it came from, not the
 // person's words, under another kind.
 func TestAMessageIsLabelledByWhoseWordsItIs(t *testing.T) {
@@ -130,8 +130,8 @@ func TestAMessageIsLabelledByWhoseWordsItIs(t *testing.T) {
 		a.waitFor("the answer "+p.answer, all(has(p.answer, "idle"), lacks("not committed")))
 	}
 	s := a.screen()
-	if !regexp.MustCompile(`(?m)^user +\ntyped at the keys`).MatchString(s) {
-		t.Errorf("the typed prompt is not labelled user:\n%s", s)
+	if !regexp.MustCompile(`(?m)^● typed at the keys`).MatchString(s) {
+		t.Errorf("the typed prompt is not dotted as the user's:\n%s", s)
 	}
 	if !regexp.MustCompile(`(?m)^user \(unclaimed\) *\nsent with no trigger`).MatchString(s) {
 		t.Errorf("the prompt with no trigger is not unclaimed:\n%s", s)

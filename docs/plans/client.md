@@ -925,7 +925,8 @@ selects itself.
   "##" before a heading (the markup glamour keeps by default: H1 is
   still its bar, H2 is underlined, the color and weight do the rest);
   inline code a gray a shade off the text (250 dark, 238 light) on
-  glamour's background rather than its red; and a quote's bar `▎`, one
+  glamour's background rather than its red (superseded: an accent, see
+  "the conversation's look"); and a quote's bar `▎`, one
   column, where glamour's `│ ` is two in the one column it sets aside
   for it, which ran a quote's lines a column over and broke them.
 - **What the client does around it.** Tabs are expanded to four-column
@@ -2221,6 +2222,61 @@ expanded or collapsed.
   collapsed to its length, as before. The outline is unchanged. dax
   sets it from its config.
 - **Exported names added:** `console.WithReasoningShown`.
+
+## Decided in implementation, the conversation's look
+
+The user, reading dax's conversation, asked for four things in one go;
+each is its own change.
+
+- **Inline code is an accent.** The grey a shade off the text read as
+  more of the text. Inline code (glamour's `Code`, not `CodeBlock`,
+  which is a fenced block and keeps chroma's colors) is now an amber,
+  222, on a dark terminal and a brown, 130, on a light one, on
+  glamour's grey cell (236, 254): warm, so it is neither a change's
+  green or red nor an error's, and readable on both cells. The host may
+  set its own: `console.WithMarkdownCode(dark, light)`, each a color as
+  lipgloss reads it, "" for the default. It is an option of its own and
+  not part of `StatusLine.Colors`: those are the status line's, and the
+  markdown's style is picked by the terminal's background, so a host
+  gives two colors, not one.
+- **Condensed rows are a list.** The work block made two one-line calls
+  under one header a list; a collapsed reasoning row between them still
+  had a blank line on each side, so a turn that thinks and then calls
+  read as three blocks. Now a line of work is a call's row, a quiet
+  run's line or a reasoning row, and two of them that are one line each
+  have no blank line between them, whatever header they are under (a
+  header always breaks the list, since it is not work). A message, a
+  call with a body under it and reasoning shown keep the blank line.
+- **A role is a dot.** The label line over each message ("user",
+  "agent") cost a line per message and said with a word what its color
+  already said. Now the person's words start with a blue `●` and the
+  agent's answer with a green one, inline with the first line, the body
+  drawn two columns narrower and indented under it, so glamour's
+  wrapping and indent hold. The row's tags (streaming, hidden, trust)
+  end the first line. Only those two are dotted: a message the host
+  composed, an unclaimed one and a role the client does not know keep
+  their dim label line, which says where the message came from.
+  `console.WithRoleLabels()` draws the labels as before; it is the
+  host's, a field of the render switches a key never flips. A selection
+  copies the dot and the indent with the text, as it is drawn: the copy
+  is cut from the frame, and keeping them out would need the frame to
+  say which cells are decoration.
+- **A running call's clock.** A running call's line ends with how
+  long it has run and, when the host knows it, the call's timeout:
+  `bash command="make check" [running] · 12s / 2m`, dim, in the warn
+  color past four fifths of the timeout. `view.Call.Started` is the
+  record's latest dispatch entry's time; live, before it lands, the
+  dispatch event carries no time, so the view stamps it on a clock the
+  embedder injects (`view.WithClock`; `console.Run` passes
+  `time.Now`), and the view itself reads none. The timeout is the
+  host's, `console.WithCallTimeout(func(view.Call) time.Duration)`, 0
+  for unknown, which shows the elapsed time alone. The time it is drawn
+  against is the TUI's clock at layout, and the spinner's ticks lay a
+  moving call out again, so it advances with them. An ended call shows
+  nothing new.
+- **Exported names added:** `console.WithMarkdownCode`,
+  `console.WithRoleLabels`, `console.WithCallTimeout`,
+  `view.WithClock`, `view.Call.Started`.
 
 ## Open questions
 

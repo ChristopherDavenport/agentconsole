@@ -159,7 +159,8 @@ func TestADragInTheConversationStaysOnTheConversation(t *testing.T) {
 	}
 	a.key("ctrl+c")
 	got := a.copied()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "hello world") {
+	// The answer's first line carries its role dot, which a copy keeps.
+	if len(got) != 1 || !strings.HasPrefix(strings.TrimPrefix(got[0], "● "), "hello world") {
 		t.Fatalf("copied %q, want the answer first", got)
 	}
 	for _, not := range []string{"typed", "> ", "─", "idle"} {

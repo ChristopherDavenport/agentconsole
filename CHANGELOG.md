@@ -15,9 +15,33 @@ versions may break the API.
   keys screen names the chords and the modifier-drag that gives the
   terminal its own selection. `console.WithCopyKeys` and
   `console.WithPasteKeys` set other chords.
+- `console.WithMarkdownCode(dark, light)`: the host sets the color of
+  inline code in the agent's markdown, on a dark terminal and on a light
+  one; an empty color keeps the default.
+- `console.WithRoleLabels()`: each message is drawn under a "user" or
+  "agent" label line, as before the role dots.
+- A running call shows how long it has run, and its timeout when the
+  host gives one with `console.WithCallTimeout(f)`: `· 12s / 2m` after
+  `[running]`, in the warn color past four fifths of the timeout.
+  `view.Call.Started` holds when the call was handed to its tool, from
+  the record's dispatch entry or, live, a clock given with
+  `view.WithClock`.
 
 ### Changed
 
+- Inline code in the agent's markdown is an accent, an amber on a dark
+  terminal and a brown on a light one, on its grey cell, where it was a
+  grey a shade off the text and read as more of it. A fenced block keeps
+  its highlighting.
+- Collapsed reasoning is a line of the list it sits in: a reasoning
+  row of one line and the one-line calls and quiet runs' lines around it
+  have no blank line between them, under any header. A message, a call
+  with a body and reasoning shown still stand apart.
+- A message's role is a dot inline with its first line, where it was a
+  label line over it: blue for the person's words, green for the
+  agent's, the text indented under it. A message the host composed
+  keeps its label, which says where it came from. A selection copies
+  the dot with the text.
 - Dependencies: agentkit v0.0.24, agentsession v0.0.43, agentskill
   v0.0.14, agenttool v0.0.32, agentturn and agentturn/session v0.0.45,
   openresponses v0.0.22.

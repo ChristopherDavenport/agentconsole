@@ -78,11 +78,11 @@ func TestATurnHeaderIsOneLineWithNoGapUnderIt(t *testing.T) {
 	m := view.Model{Rows: []view.Row{assistantRow("m1", "r1", "hello"), assistantRow("m2", "r2", "bye")}}
 	out, spans := renderRows(m, opts{}, nil, nil, 40, "", "", newMarkdown(), asks{}, outlineState{})
 	lines := strings.Split(plain(out), "\n")
-	if !strings.HasPrefix(lines[0], "turn 1 · answer") || !strings.HasPrefix(lines[1], "agent") {
+	if !strings.HasPrefix(lines[0], "turn 1 · answer") || !strings.HasPrefix(lines[1], "● hello") {
 		t.Errorf("a gap under the header:\n%q", lines)
 	}
 	for _, sp := range spans {
-		if !strings.HasPrefix(lines[sp.start], map[string]string{"m1": "agent", "m2": "agent", "turn:r1": "turn 1", "turn:r2": "turn 2"}[sp.entry]) {
+		if !strings.HasPrefix(lines[sp.start], map[string]string{"m1": "● hello", "m2": "● bye", "turn:r1": "turn 1", "turn:r2": "turn 2"}[sp.entry]) {
 			t.Errorf("span %+v does not start on its block: %q", sp, lines[sp.start])
 		}
 	}

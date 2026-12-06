@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ChristopherDavenport/openresponses"
+
 	"github.com/ChristopherDavenport/agentconsole/toolview"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
@@ -100,8 +102,7 @@ func TestOneLineCallsAreAListAndATallerOneStandsApart(t *testing.T) {
 		}
 		want := []string{
 			"turn 1 · answer",
-			"agent",
-			"on it",
+			"● on it",
 			"",
 			"turns 2–4 · 4 calls",
 			`○ bash command="a"  · 8 lines (ctrl+o)`,
@@ -114,16 +115,15 @@ func TestOneLineCallsAreAListAndATallerOneStandsApart(t *testing.T) {
 			`○ bash command="c"  · 8 lines (ctrl+o)`,
 			"",
 			"turn 5 · answer",
-			"agent",
-			"done",
+			"● done",
 		}
 		if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("sel %q: drawn\n%s\nwant\n%s", sel, strings.Join(lines, "\n"), strings.Join(want, "\n"))
 		}
 		at := map[string][2]int{
-			"turn:r0": {0, 1}, "m0": {1, 2}, "turn:r1": {4, 1},
-			"e_a": {5, 1}, "e_b": {6, 1}, "e_e": {8, 3}, "e_c": {12, 1},
-			"turn:r4": {14, 1}, "m9": {15, 2},
+			"turn:r0": {0, 1}, "m0": {1, 1}, "turn:r1": {3, 1},
+			"e_a": {4, 1}, "e_b": {5, 1}, "e_e": {7, 3}, "e_c": {11, 1},
+			"turn:r4": {13, 1}, "m9": {14, 1},
 		}
 		if len(spans) != len(at) {
 			t.Errorf("sel %q: %d spans, want %d: %+v", sel, len(spans), len(at), spans)
@@ -216,5 +216,39 @@ func TestAddedAndRemovedLinesAreBands(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(out), "\n  - old"+strings.Repeat(" ", 33)+"\n  + new") {
 		t.Errorf("the bands are not indented under the call and run to the width:\n%q", ansi.Strip(out))
+	}
+}
+
+// reasoningRow is a committed reasoning item in response resp.
+func reasoningRow(id, resp, text string) view.Row {
+	return view.Row{EntryID: id, ResponseID: resp, Item: &openresponses.ReasoningItem{ID: id, Summary: openresponses.Contents{&openresponses.SummaryText{Text: text}}}}
+}
+
+// Collapsed reasoning and the one-line calls after it are one list, across
+// turns' rows too; a message stands apart, and so does reasoning shown.
+func TestCollapsedReasoningAndCallsAreAList(t *testing.T) {
+	m := view.Model{Rows: []view.Row{
+		reasoningRow("t1", "r1", "look first"), longRow("a", "r1"),
+		reasoningRow("t2", "r2", "then this"), longRow("b", "r2"),
+		assistantRow("m9", "r3", "done"),
+	}}
+	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	want := strings.Join([]string{
+		"turns 1–2 · 2 calls",
+		"▸ reasoning (10 chars, ctrl+r to show)",
+		`○ bash command="a"  · 8 lines (ctrl+o)`,
+		"▸ reasoning (9 chars, ctrl+r to show)",
+		`○ bash command="b"  · 8 lines (ctrl+o)`,
+		"",
+		"turn 3 · answer",
+		"● done",
+	}, "\n")
+	if got := plain(out); got != want {
+		t.Errorf("collapsed, drawn\n%s\nwant\n%s", got, want)
+	}
+	// Shown, reasoning is a block of its own, with a blank line around it.
+	out, _ = renderRows(m, opts{reasoning: true}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	if got := plain(out); !strings.Contains(got, "▾ reasoning\nlook first\n\n○ bash") || !strings.Contains(got, "(ctrl+o)\n\n▾ reasoning\nthen this") {
+		t.Errorf("shown reasoning does not stand apart:\n%s", got)
 	}
 }

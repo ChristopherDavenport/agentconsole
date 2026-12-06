@@ -29,7 +29,10 @@ type markdown struct {
 	// was told: all of them until it is.
 	profile colorprofile.Profile
 	// code draws the code in a tool's lines (see highlighter).
-	code      *highlighter
+	code *highlighter
+	// inline is the color of inline code on a dark background and on a
+	// light one (WithMarkdownCode).
+	inline    [2]string
 	renderers map[int]*glamour.TermRenderer
 	// cache is what the last layout rendered; used what this one has so
 	// far, which replaces it at the layout's end.
@@ -46,10 +49,18 @@ func newMarkdown() *markdown {
 		dark:      true,
 		profile:   colorprofile.TrueColor,
 		code:      newHighlighter(),
+		inline:    [2]string{inlineDark, inlineLight},
 		renderers: map[int]*glamour.TermRenderer{},
 		cache:     map[mdKey]string{},
 		used:      map[mdKey]string{},
 	}
+}
+
+// WithMarkdownCode sets the color of inline code in the agent's
+// markdown on a dark background and on a light one, each a color as
+// lipgloss reads it ("214", "#ffaf00"); "" keeps the default of either.
+func WithMarkdownCode(dark, light string) Option {
+	return func(m *Model) { m.md.setInline(dark, light) }
 }
 
 // tone is how the terminal draws color: on a dark background or a light
@@ -77,6 +88,20 @@ func (r *markdown) setDark(dark bool) {
 		return
 	}
 	r.dark = dark
+	r.renderers = map[int]*glamour.TermRenderer{}
+	r.cache, r.used = map[mdKey]string{}, map[mdKey]string{}
+}
+
+// setInline sets the color of inline code on a dark background and on a
+// light one; "" keeps the default of either.
+func (r *markdown) setInline(dark, light string) {
+	if dark == "" {
+		dark = r.inline[0]
+	}
+	if light == "" {
+		light = r.inline[1]
+	}
+	r.inline = [2]string{dark, light}
 	r.renderers = map[int]*glamour.TermRenderer{}
 	r.cache, r.used = map[mdKey]string{}, map[mdKey]string{}
 }
@@ -113,7 +138,7 @@ func (r *markdown) renderer(width int) (*glamour.TermRenderer, error) {
 	if tr, ok := r.renderers[width]; ok {
 		return tr, nil
 	}
-	tr, err := glamour.NewTermRenderer(glamour.WithStyles(mdStyle(r.dark)), glamour.WithWordWrap(width))
+	tr, err := glamour.NewTermRenderer(glamour.WithStyles(mdStyle(r.dark, r.inline)), glamour.WithWordWrap(width))
 	if err != nil {
 		return nil, err
 	}
@@ -124,17 +149,28 @@ func (r *markdown) renderer(width int) (*glamour.TermRenderer, error) {
 	return tr, nil
 }
 
+// The default colors of inline code: an amber on a dark background and
+// a brown on a light one, on glamour's grey cell (236, 254). The text
+// around it is the terminal's own color, so a grey read as more of it;
+// a warm accent stands apart on either background, and is not the
+// green or red of a change or an error.
+const (
+	inlineDark  = "222"
+	inlineLight = "130"
+)
+
 // mdStyle is glamour's dark or light style, fitted to the conversation:
 // no margin or blank lines around the document, which sits under its
 // row's label as any row does, in the terminal's own text color; no
 // "##" before a heading, the markup glamour otherwise keeps (the first
-// level is still a bar, the second underlined); code in a gray a shade
-// off the text rather than glamour's red; and a quote's bar one column
-// wide.
-func mdStyle(dark bool) gansi.StyleConfig {
-	s, code := styles.DarkStyleConfig, "250"
+// level is still a bar, the second underlined); inline code (glamour's
+// Code) in inline's dark or light accent rather than glamour's red; and
+// a quote's bar one column wide. A fenced block is glamour's CodeBlock,
+// highlighted by its language, and keeps its colors.
+func mdStyle(dark bool, inline [2]string) gansi.StyleConfig {
+	s, code := styles.DarkStyleConfig, inline[0]
 	if !dark {
-		s, code = styles.LightStyleConfig, "238"
+		s, code = styles.LightStyleConfig, inline[1]
 	}
 	zero := uint(0)
 	s.Document.Margin = &zero
