@@ -27,6 +27,18 @@ versions may break the API.
   path, its content rendered as Markdown; the global Ctrl-O leaves it
   condensed. The row is told by the record's marks, never by its text;
   a text not in agentsmd's shape is shown as it is.
+### Changed
+
+- The status line names cached and new input in one place, with one
+  scope. The `tokens` segment is the session's totals and splits their
+  input, "tokens 412k in = 398k cached + 14.0k new · 9.1k out" (cache
+  writes counted as new), or "tokens 412k in · 9.1k out" when nothing
+  was cached; on a narrow line it sheds the split and keeps the totals.
+  Out is now joined with " · " in place of ", ". The `cache` segment
+  says only the cache's state, "cache warm", "cache 4m12s" or "cache
+  cold": it no longer shows the last request's "41.0k cached, 7.2k new"
+  beside the countdown, which used "cached" for a different scope than
+  the tokens segment did. The expiry note is unchanged.
 
 ## v0.0.28 - 2026-12-06
 

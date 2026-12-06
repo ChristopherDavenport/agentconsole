@@ -243,12 +243,11 @@ func TestTheCacheCountsDownWhileAQuestionWaits(t *testing.T) {
 	r.want("cache 4m00s", "")
 }
 
-// Idle with time left, the cache segment shows the last request's input
-// split: the cached tokens and the rest, cache writes among the rest,
-// since they are input the cache did not serve. Warm there is no request
-// to split, and cold the next request is all new, so neither shows one;
-// a request that read nothing from the cache shows no split either.
-func TestTheCacheSplitsTheLastRequestsInput(t *testing.T) {
+// The cache segment says the cache's state and nothing of the tokens:
+// idle with time left it is the countdown alone, even when the last
+// request read from the cache and wrote to it; the split of the input
+// into cached and new is the tokens segment's, over the session.
+func TestTheCacheSegmentSaysOnlyTheCachesState(t *testing.T) {
 	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	r := newCacheRig(t, false)
 	r.now = t0.Add(2 * time.Minute)
@@ -257,8 +256,9 @@ func TestTheCacheSplitsTheLastRequestsInput(t *testing.T) {
 	written.InputTokensDetails.Extra = map[string]any{openresponses.MemberCacheWriteTokens: 5_000}
 	v := cached(t0)
 	v.LastCall = view.ModelCall{Usage: written}
+	v.Usage = written
 	r.feed(v)
-	r.want("cache 3m00s · 41.0k cached, 7.2k new", "")
+	r.want("cache 3m00s", "")
 
 	r.feed(running(v))
 	r.want("cache warm", "")
@@ -266,12 +266,6 @@ func TestTheCacheSplitsTheLastRequestsInput(t *testing.T) {
 	r.now = t0.Add(5 * time.Minute)
 	r.feed(v)
 	r.want("cache cold", "8")
-
-	r.now = t0.Add(2 * time.Minute)
-	unread := v
-	unread.LastCall = view.ModelCall{Usage: openresponses.Usage{InputTokens: 48_200}}
-	r.feed(unread)
-	r.want("cache 3m00s", "")
 }
 
 // The bell rings with the note when the host asks for it.

@@ -43,28 +43,46 @@ func TestStatusTextShowsRunningCost(t *testing.T) {
 		return (float64(u.InputTokens) + 2*float64(u.OutputTokens)) / 1000, true
 	})
 	s := drawnLine(m, stateIdle, time.Now(), true, cost)
-	for _, want := range []string{"tokens 300 in, 50 out", "$0.4000"} {
+	for _, want := range []string{"tokens 300 in · 50 out", "$0.4000"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("status lacks %q:\n%s", want, s)
 		}
 	}
 }
 
-// The tokens segment names the input the provider served from its cache,
-// once any was; without cached input it reads as before.
-func TestStatusTextNamesTheCachedInput(t *testing.T) {
-	cached := view.Model{
-		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500,
-			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 41_000}},
+// The tokens segment is the session's totals and splits their input into
+// what the provider served from its cache and the rest, cache writes among
+// the rest, once any was cached; without cached input it names no split,
+// and its short form sheds the split.
+func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
+	cached := openresponses.Usage{InputTokens: 412_000, OutputTokens: 9_100, TotalTokens: 421_100,
+		InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 398_000,
+			Extra: map[string]any{openresponses.MemberCacheWriteTokens: 5_000}}}
+	plain := openresponses.Usage{InputTokens: 412_000, OutputTokens: 9_100, TotalTokens: 421_100}
+	c := StatusConfig{Segments: []string{"tokens"}}
+	for _, tc := range []struct {
+		name        string
+		u           openresponses.Usage
+		text, short string
+	}{
+		{"with cache", cached, "tokens 412k in = 398k cached + 14.0k new · 9.1k out", "tokens 412k in · 9.1k out"},
+		{"no cache", plain, "tokens 412k in · 9.1k out", ""},
+	} {
+		ps := c.pieces(statusIn{v: view.Model{Usage: tc.u}, verified: true})
+		if len(ps) != 1 || ps[0].text != tc.text || ps[0].short != tc.short {
+			t.Errorf("%s: got %+v, want %q short %q", tc.name, ps, tc.text, tc.short)
+		}
 	}
-	if s := drawnLine(cached, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in (41.0k cached), 1.3k out") {
-		t.Errorf("status lacks the cached input:\n%s", s)
+	// The line reads the session's totals, not the last call's.
+	v := view.Model{Usage: cached, LastCall: view.ModelCall{Usage: openresponses.Usage{InputTokens: 7}}}
+	if s := drawnLine(v, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 412k in = 398k cached + 14.0k new · 9.1k out") {
+		t.Errorf("status lacks the session's split:\n%s", s)
 	}
-	plain := view.Model{
-		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500},
-	}
-	if s := drawnLine(plain, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in, 1.3k out") || strings.Contains(s, "cached") {
-		t.Errorf("status with no cached input:\n%s", s)
+	// Too narrow for the split, the line sheds it and keeps the totals.
+	m := &Model{width: len("tokens 412k in · 9.1k out") + 2}
+	ps := c.pieces(statusIn{v: view.Model{Usage: cached}, verified: true})
+	if got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " "); got != "tokens 412k in · 9.1k out" {
+		t.Errorf("the short form: %q", got)
 	}
 }
 
@@ -248,29 +266,26 @@ func TestAWideStatusLineIsCutAtASegment(t *testing.T) {
 }
 
 // TestANarrowLineShedsDetailBeforeSegments: a line too wide sheds the
-// rightmost short form first (the cache split), then the next one (the
-// tokens' cached count), and drops a segment only when no short form is
-// left, so the countdown outlasts both details.
+// rightmost short form first (the tokens' input split), and drops a
+// segment only when no short form is left, so the cache countdown
+// outlasts the split.
 func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
-	tokens := piece{name: "tokens", text: "tokens 48.2k in (41.0k cached), 1.3k out", short: "tokens 48.2k in, 1.3k out"}
-	cache := piece{name: "cache", text: "cache 4m12s · 41.0k cached, 7.2k new", short: "cache 4m12s"}
+	tokens := piece{name: "tokens", text: "tokens 48.2k in = 41.0k cached + 7.2k new · 1.3k out", short: "tokens 48.2k in · 1.3k out"}
+	cache := piece{name: "cache", text: "cache 4m12s"}
 	ps := []piece{tokens, cache}
 	const sep = len(" | ")
 	tf, ts := lipgloss.Width(tokens.text), lipgloss.Width(tokens.short)
-	cf, cs := lipgloss.Width(cache.text), lipgloss.Width(cache.short)
+	cf := lipgloss.Width(cache.text)
 	full := tokens.text + " | " + cache.text
-	splitShed := tokens.text + " | " + cache.short
-	bothShed := tokens.short + " | " + cache.short
-	countdown := tokens.short + " | " + cache.short
+	splitShed := tokens.short + " | " + cache.text
 	for _, tc := range []struct {
 		width int
 		want  string
 	}{
 		{tf + sep + cf, full},
-		{tf + sep + cs, splitShed},
-		{tf + sep + cs - 1, bothShed},
-		{ts + sep + cs, countdown},
-		{ts + sep + cs - 1, tokens.short},
+		{tf + sep + cf - 1, splitShed},
+		{ts + sep + cf, splitShed},
+		{ts + sep + cf - 1, tokens.short},
 	} {
 		m := &Model{width: tc.width}
 		got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " ")
@@ -334,7 +349,7 @@ func TestTheUnconfiguredLineIsTodays(t *testing.T) {
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0.25, true })
 	got := drawnLine(m, stateIdle, t0.Add(time.Hour), false, cost)
-	want := "time 4m05s | tokens 300 in, 50 out, $0.2500 | model m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
+	want := "time 4m05s | tokens 300 in · 50 out, $0.2500 | model m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
 	if got != want {
 		t.Errorf("status\n got %q\nwant %q", got, want)
 	}

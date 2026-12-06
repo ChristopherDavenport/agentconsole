@@ -277,28 +277,30 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 	return "", 0, false
 }
 
-// tokensText is the tokens segment's text. The input the provider served
-// from its cache is named apart, once any was, in the full form only: the
-// sum the thresholds read is the same either way.
+// tokensText is the tokens segment's text: the session's totals, every
+// model call on the line summed ([view.Usage]). Once the provider served
+// any input from its cache, the full form splits the input into the
+// cached and the rest, "tokens 412k in = 398k cached + 14k new · 9.1k
+// out"; cache writes are counted in input and are not cached, so they are
+// new. Without cached input, and in the short form, it is "tokens 412k in
+// · 9.1k out": the sum the thresholds read is the same either way.
 func tokensText(u openresponses.Usage, withCache bool) string {
 	in := compactTokens(u.InputTokens) + " in"
-	if c := u.InputTokensDetails.CachedTokens; withCache && c > 0 {
-		in += fmt.Sprintf(" (%s cached)", compactTokens(c))
+	if c := min(u.InputTokensDetails.CachedTokens, u.InputTokens); withCache && c > 0 {
+		in += fmt.Sprintf(" = %s cached + %s new", compactTokens(c), compactTokens(u.InputTokens-c))
 	}
-	return fmt.Sprintf("tokens %s, %s out", in, compactTokens(u.OutputTokens))
+	return fmt.Sprintf("tokens %s · %s out", in, compactTokens(u.OutputTokens))
 }
 
 // shortText is a built-in segment's text with its detail shed, "" when it
-// has none: the tokens segment's cached parenthetical, the cache segment's
-// split. The text is the same as [StatusConfig.builtin]'s when it is "".
+// has none: the tokens segment's input split. The text is the same as
+// [StatusConfig.builtin]'s when it is "".
 func shortText(name string, in statusIn) string {
-	switch name {
-	case "tokens":
-		if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return tokensText(u, false)
-		}
-	case "cache":
-		return in.cache.short()
+	if name != "tokens" {
+		return ""
+	}
+	if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
+		return tokensText(u, false)
 	}
 	return ""
 }
@@ -513,8 +515,8 @@ func (m *Model) statusRowsUsed() int {
 // width and filled to it. A row too wide sheds detail first, then whole
 // segments: the rightmost piece that still has a short form takes it, one
 // piece at a time, and only when none is left does the last piece go. So
-// on a narrow line the cache countdown outlasts its split, and the
-// tokens' cached count goes before the countdown does. Cut at the width
+// on a narrow line the tokens' input split goes before any segment does.
+// Cut at the width
 // only when the notices alone are too wide.
 func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	// The notices carry errors and a viewed session's title, which may
