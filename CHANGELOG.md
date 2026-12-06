@@ -5,6 +5,15 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- A copy writes a message's role dot as its word: the copied message
+  starts `user: ` or `agent: `, so pasted text says who spoke. The
+  indent under the dot is still left out, and a selection that starts
+  after the dot copies the text alone.
+
 ## v0.0.30 - 2026-12-06
 
 ### Added

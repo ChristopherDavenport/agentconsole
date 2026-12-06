@@ -162,8 +162,8 @@ func TestADragInTheConversationStaysOnTheConversation(t *testing.T) {
 	}
 	a.key("ctrl+c")
 	got := a.copied()
-	// The answer's role dot is the client's, which a copy leaves out.
-	if len(got) != 1 || !strings.HasPrefix(got[0], "hello world") {
+	// The answer's role dot is copied as its word.
+	if len(got) != 1 || !strings.HasPrefix(got[0], "agent: hello world") {
 		t.Fatalf("copied %q, want the answer first", got)
 	}
 	for _, not := range []string{"typed", "> ", "─", "idle"} {
@@ -173,10 +173,11 @@ func TestADragInTheConversationStaysOnTheConversation(t *testing.T) {
 	}
 }
 
-// A copied message reads as its text: the role's dot on its first line
-// and the indent under it on the others are left out, the person's and
-// the agent's alike.
-func TestACopyLeavesTheRoleDotOut(t *testing.T) {
+// A copied message says who spoke: the role's dot on its first line is
+// written as its word ("user: ", "agent: ") and the indent under it on
+// the others is left out, so a pasted conversation reads as a
+// transcript.
+func TestACopyWritesTheRoleDotAsItsWord(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, "First **bold** line.\n\nSecond paragraph.")))
 	long := strings.Repeat("word ", 20) + "end"
 	human := agentturn.ContextWithTrigger(a.ctx, agentturn.Trigger{Kind: agentsession.TriggerHuman, Source: "terminal"})
@@ -203,11 +204,29 @@ func TestACopyLeavesTheRoleDotOut(t *testing.T) {
 			t.Errorf("the copy kept the indent under a dot: %q", l)
 		}
 	}
-	if !strings.HasPrefix(got[0], "word word") || !strings.Contains(got[0], "end\n") {
-		t.Errorf("copied %q, want the person's message as typed first", got[0])
+	if !strings.HasPrefix(got[0], "user: word word") || !strings.Contains(got[0], "end\n") {
+		t.Errorf("copied %q, want the person's message as typed first, after \"user: \"", got[0])
 	}
-	if !strings.Contains(got[0], "First bold line.") || !strings.HasSuffix(got[0], "\nSecond paragraph.") {
-		t.Errorf("copied %q, want the answer's two lines", got[0])
+	if !strings.Contains(got[0], "\nagent: First bold line.") || !strings.HasSuffix(got[0], "\nSecond paragraph.") {
+		t.Errorf("copied %q, want the answer's two lines, after \"agent: \"", got[0])
+	}
+}
+
+// A selection that starts after the dot, in the message's text, copies
+// the text alone: the word stands for the dot, so only a selection that
+// takes the dot in writes it.
+func TestACopyFromInsideAMessageHasNoRoleWord(t *testing.T) {
+	a := newApp(t, cfgWith(say(nil, nil, "hello world")))
+	a.submit("hi")
+	s := a.waitFor("the answer", all(has("hello world", "idle"), lacks("(not committed yet)")))
+	y := lineOf(s, "● hello world")
+	if y < 0 {
+		t.Fatalf("no dotted answer on the screen:\n%s", s)
+	}
+	a.dragCells(2, y, 80, y)
+	a.key("ctrl+c")
+	if got := a.copied(); len(got) != 1 || got[0] != "hello world" {
+		t.Errorf("copied %q, want \"hello world\"", got)
 	}
 }
 
