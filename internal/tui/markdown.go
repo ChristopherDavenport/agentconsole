@@ -7,6 +7,7 @@ import (
 	"charm.land/glamour/v2"
 	gansi "charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
@@ -118,7 +119,7 @@ func (r *markdown) render(src string, width int) string {
 		s = src
 		if tr, err := r.renderer(width); err == nil {
 			if out, err := tr.Render(expandTabs(src)); err == nil {
-				s = trimBlankLines(out)
+				s = trimBlankLines(hangItems(out, width, listMarks(mdStyle(r.dark, r.inline))))
 			}
 		}
 	}
@@ -223,6 +224,141 @@ func trimPadding(l string) string {
 		l += "\x1b[m"
 	}
 	return l
+}
+
+// marks is how glamour draws the start of a list item in a style: the
+// bullets and task boxes it puts before an item's text, what follows an
+// ordinal's number, and how many columns further in a nested list sits.
+type marks struct {
+	bullets []string
+	ordinal string
+	step    int
+}
+
+func listMarks(s gansi.StyleConfig) marks {
+	m := marks{ordinal: s.Enumeration.BlockPrefix, step: int(s.List.LevelIndent)}
+	for _, b := range []string{s.Item.BlockPrefix, s.Task.Ticked, s.Task.Unticked} {
+		if b != "" {
+			m.bullets = append(m.bullets, b)
+		}
+	}
+	if m.step < 1 {
+		m.step = 1
+	}
+	return m
+}
+
+// item is where the list item that l starts does: the column of its
+// marker and the bytes of l up to its text (the indent and the marker,
+// which glamour writes unstyled); ok is false when l starts none.
+//
+// The marker has to stand in l itself after plain spaces, so a code
+// block's line, which opens with its color, is never an item, and at a
+// column a list can sit at, so a table's cell, one column in, is not.
+func (m marks) item(l string) (col, head int, ok bool) {
+	rest := strings.TrimLeft(l, " ")
+	col = len(l) - len(rest)
+	if col%m.step != 0 {
+		return 0, 0, false
+	}
+	for _, b := range m.bullets {
+		if strings.HasPrefix(rest, b) && strings.TrimSpace(ansi.Strip(rest[len(b):])) != "" {
+			return col, col + len(b), true
+		}
+	}
+	if m.ordinal == "" {
+		return 0, 0, false
+	}
+	digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
+	if digits == 0 || !strings.HasPrefix(rest[digits:], m.ordinal) {
+		return 0, 0, false
+	}
+	return col, col + digits + len(m.ordinal), true
+}
+
+// hangItems gives each list item in glamour's output s a hanging
+// indent. glamour wraps a list as one block, so an item's text that ran
+// past width went on at the list's own column, under its marker; the
+// item's lines are joined again and wrapped under its text, as glamour
+// wraps (lipgloss, at the same breakpoints), and padded to width as its
+// lines are.
+//
+// An item counts only first in s, after a blank line or among a list's
+// lines, so a paragraph's line that wrapped to start with "1. " stays as
+// it is. Its text goes on over the lines after it that sit at its column
+// and start no item; a line further in (a nested list, a code block) or
+// a blank one ends it. glamour also breaks an item's text at each line
+// break of its source; joining makes those spaces, as CommonMark has a
+// soft break be.
+func hangItems(s string, width int, m marks) string {
+	lines := strings.Split(s, "\n")
+	blank := func(l string) bool { return strings.TrimSpace(ansi.Strip(l)) == "" }
+	indent := func(l string) int {
+		p := ansi.Strip(l)
+		return len(p) - len(strings.TrimLeft(p, " "))
+	}
+	out := make([]string, 0, len(lines))
+	open, inList := true, false
+	for i := 0; i < len(lines); {
+		l := lines[i]
+		if blank(l) {
+			out = append(out, l)
+			open = true
+			i++
+			continue
+		}
+		col, head, ok := m.item(l)
+		if !ok || !open && !inList {
+			out = append(out, l)
+			if indent(l) == 0 {
+				inList = false
+			}
+			open = false
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(lines) && !blank(lines[j]) && indent(lines[j]) == col {
+			if _, _, next := m.item(lines[j]); next {
+				break
+			}
+			j++
+		}
+		out = append(out, hang(lines[i:j], col, head, width)...)
+		open, inList = false, true
+		i = j
+	}
+	return strings.Join(out, "\n")
+}
+
+// hang is one item's lines, the first starting with its marker, which
+// ends head bytes in, and the rest going on at column col, with the
+// item's text wrapped to width under itself.
+func hang(item []string, col, head, width int) []string {
+	lead := ansi.StringWidth(item[0][:head])
+	if len(item) == 1 || width-lead < 1 {
+		return item
+	}
+	parts := []string{trimPadding(item[0][head:])}
+	for _, l := range item[1:] {
+		parts = append(parts, trimPadding(ansi.TruncateLeft(l, col, "")))
+	}
+	text := lipgloss.Wrap(strings.Join(parts, " "), width-lead, " ,.;-+|")
+	under := strings.Repeat(" ", lead)
+	var out []string
+	for n, w := range strings.Split(text, "\n") {
+		w = trimPadding(w)
+		if n == 0 {
+			w = item[0][:head] + w
+		} else {
+			w = under + w
+		}
+		if pad := width - ansi.StringWidth(w); pad > 0 {
+			w += strings.Repeat(" ", pad)
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // expandTabs replaces each tab with the spaces to the next tab stop, line
