@@ -1649,6 +1649,23 @@ bottom.
   the cache is warm again, unless another note replaced it. The
   segment sits in the default line after the model (context, which
   comes before it in `BuiltinSegments`, is not in the default line).
+- **The terminal's title (`WithTitle`).** New exported names:
+  `console.WithTitle(func(Title) string)`, `Title` {`Session`, `Model`,
+  `State`} and `TitleState` with `TitleIdle`, `TitleWorking`,
+  `TitleWaiting`, `TitleStopped`, `TitleError`. The host formats the
+  title, since a multiplexer's pane (herdr, tmux) or a tab has its own
+  room and the host its own name for the agent; the client gives only
+  what it knows. Session is the ID: the view has no session title, and
+  the host that names sessions knows the name. Model is the model
+  segment's, the host's over the record's. Working is a run going;
+  waiting is a permission or a question out (the run is blocked on the
+  user); stopped and error are idle states after the last run, stopped
+  for the stopped segment's causes and a withheld reply, error for a
+  failed run (not an abort) or a stopped feed. Bubble Tea's
+  `View.WindowTitle` writes it only when it changes and resets it at
+  exit; the host's text goes through `view.CleanLine`, since an escape
+  or a BEL in it would end the title's sequence. Without the option no
+  title is written.
 - **Refused at Run.** An unknown segment name, position or style, a
   host segment with a built-in's name or no function, a color for a
   segment that is neither a built-in nor the host's, and thresholds on

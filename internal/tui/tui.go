@@ -236,6 +236,8 @@ type Model struct {
 	cc cacheClock
 	// comp is the host's completion of the input (complete.go).
 	comp completer
+	// title makes the terminal's title (title.go); nil sets none.
+	title func(Title) string
 }
 
 var _ tea.Model = (*Model)(nil)
@@ -1374,11 +1376,13 @@ func feedNote(feedErr string) string {
 func itoa(n int) string { return strconv.Itoa(n) }
 
 // View implements tea.Model. The program takes the whole screen and
-// reports the mouse, motion with a button down included, for selecting.
+// reports the mouse, motion with a button down included, for selecting,
+// and titles the window when the host makes a title.
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.frame())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	v.WindowTitle = m.windowTitle()
 	return v
 }
 

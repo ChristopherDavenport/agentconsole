@@ -87,6 +87,8 @@ type config struct {
 	// status is the status line's make-up, when statusSet.
 	status    StatusLine
 	statusSet bool
+	// title makes the terminal's title (title.go); nil sets none.
+	title func(Title) string
 }
 
 // Option configures [Run].
@@ -335,6 +337,9 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 		topts = append(topts, tui.WithReasoningShown())
 	}
 	topts = append(topts, cfg.look...)
+	if cfg.title != nil {
+		topts = append(topts, titleOption(cfg.title))
+	}
 	if cfg.offer != nil {
 		topts = append(topts, tui.WithGrantOffer(cfg.offer))
 	}

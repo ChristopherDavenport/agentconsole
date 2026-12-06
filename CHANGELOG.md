@@ -37,6 +37,11 @@ versions may break the API.
   while no response has reported caching, so an embedder that sets no
   TTL sees no change. `view.Model.Cache` (`view.Cache`) is what the
   record says of the cache.
+- `console.WithTitle` sets the terminal's window title to what the host
+  makes of a `console.Title`: the session's ID, the model and what the
+  agent is doing (`TitleIdle`, `TitleWorking`, `TitleWaiting` on a
+  permission or a question, `TitleStopped`, `TitleError`), so a
+  multiplexer's pane or a tab shows it. Without it no title is set.
 
 ### Changed
 
