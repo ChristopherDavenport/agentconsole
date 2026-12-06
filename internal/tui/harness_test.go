@@ -390,6 +390,13 @@ func (a *app) screen() string {
 	return ansi.Strip(a.m.View().Content)
 }
 
+// steerCount is how many steers the model holds and has not handed on.
+func (a *app) steerCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.m.SteerCount()
+}
+
 // copied is what the model copied to the clipboard, in order.
 func (a *app) copied() []string {
 	a.copyMu.Lock()

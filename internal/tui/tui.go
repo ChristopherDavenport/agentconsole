@@ -115,6 +115,9 @@ type Model struct {
 	// next one exits (interrupt.go); armGen tells its disarm ticks apart.
 	quitArmed bool
 	armGen    int
+	// cancels counts the ctrl+c presses that cancelled work: a line
+	// submitted before one is not handed on (submit.go).
+	cancels int
 	// runErr is the last run's error the view reported, shown once.
 	runErr error
 	// err is the last run's error, cleared by the next action. feedErr is
@@ -599,6 +602,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case intentDoneMsg:
 		if msg.kind == modeKind {
 			return m, m.modeDone(msg.err)
+		}
+		if msg.kind == "drop" {
+			m.dropAnswered(msg.err)
 		}
 		if msg.err == nil {
 			return m, nil

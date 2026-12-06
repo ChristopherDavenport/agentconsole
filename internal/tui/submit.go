@@ -48,6 +48,9 @@ type submitDoneMsg struct {
 	text string
 	s    Submission
 	err  error
+	// cancels is the model's count of cancelling ctrl+c presses when the
+	// line was taken up: a line taken up before one is not handed on.
+	cancels int
 }
 
 // errPromptAndSteer is a submission that asks for more than one of a
@@ -82,11 +85,12 @@ func (m *Model) handleNext() tea.Cmd {
 	m.waiting = m.waiting[1:]
 	m.handling, m.handled = true, text
 	fn, ctx, l := m.submit, m.ctx, Line{Text: text, Running: m.running()}
+	cancels := m.cancels
 	m.inflight.Add(1)
 	return func() tea.Msg {
 		defer m.inflight.Done()
 		s, err := fn(ctx, l)
-		return submitDoneMsg{text: text, s: s, err: err}
+		return submitDoneMsg{text: text, s: s, err: err, cancels: cancels}
 	}
 }
 
@@ -94,6 +98,12 @@ func (m *Model) handleNext() tea.Cmd {
 // the next waiting line.
 func (m *Model) submitDone(msg submitDoneMsg) (tea.Model, tea.Cmd) {
 	m.handling, m.handled = false, ""
+	if msg.cancels != m.cancels {
+		// A ctrl+c cancelled while this line was with the submit function:
+		// it is dropped, not handed on, and the lines behind it go on.
+		m.relayout()
+		return m, m.handleNext()
+	}
 	err := msg.err
 	switch {
 	case err != nil:

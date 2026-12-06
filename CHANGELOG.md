@@ -5,6 +5,15 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- The first ctrl+c clears the steers the client holds only once the
+  drop has gone. A refused drop puts their texts back in the waiting
+  lines, shown with the drop's error, instead of losing them while the
+  agent may still run them. Nothing held is handed on in between.
+
 ## v0.0.26 - 2026-12-05
 
 ### Added

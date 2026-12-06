@@ -77,13 +77,42 @@ type intents struct {
 	mu     sync.Mutex
 	got    []client.Intent
 	refuse error
+	// dropErr refuses a Drop; block, when set, holds a Queue after it is
+	// recorded until it is closed (holdQueue).
+	dropErr error
+	block   chan struct{}
 }
 
 func (c *intents) act(_ context.Context, in client.Intent) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.got = append(c.got, in)
-	return c.refuse
+	err, block := c.refuse, c.block
+	if _, ok := in.(client.Drop); ok && c.dropErr != nil {
+		err = c.dropErr
+	}
+	c.mu.Unlock()
+	if _, ok := in.(client.Queue); ok && block != nil {
+		<-block
+	}
+	return err
+}
+
+// holdQueue holds every Queue the controller is sent after it is recorded,
+// until the returned release is called (once; a cleanup calls it too).
+func (c *intents) holdQueue() (release func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch := make(chan struct{})
+	c.block = ch
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
+}
+
+// refuseDrop makes the controller refuse every Drop with err.
+func (c *intents) refuseDrop(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dropErr = err
 }
 
 func (c *intents) setRefuse(err error) {
