@@ -569,9 +569,11 @@ func (m *Model) continueFrom(entry string) tea.Cmd {
 	}
 	act, ctx := m.act, m.ctx
 	m.moving = true // the head moves under the writer: no prompt meanwhile
-	m.inflight.Add(1)
 	return func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		return continueMsg{entry: entry, err: act(ctx, client.ContinueFrom{EntryID: entry})}
 	}
 }

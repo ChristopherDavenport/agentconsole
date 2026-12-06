@@ -81,9 +81,11 @@ func (m *Model) interrupt() (tea.Model, tea.Cmd) {
 // one command, and answers each as [Model.intend] does.
 func (m *Model) cancel(abort bool) tea.Cmd {
 	act, ctx := m.act, m.ctx
-	m.inflight.Add(1)
 	return func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		done := intentDoneMsg{kind: "drop", err: act(ctx, client.Drop{})}
 		msgs := tea.BatchMsg{func() tea.Msg { return done }}
 		if abort {

@@ -5,6 +5,25 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- Quitting with ctrl+c twice in quick succession while a run went could
+  hold the exit for the whole drain timeout, twice, and warn that a run
+  did not end. The program quit before it ran the first ctrl+c's cancel
+  command, and that command was counted as an intent still in flight,
+  so the waits at exit could never see every intent answered. An intent
+  is now counted when its command starts, and none is sent once the host
+  settles at exit. This was the flaky `TestRunLetsALateSteerLandBeforeItsAbort`.
+- The keys screen's note that the terminal may send Ctrl-Shift-C as
+  Ctrl-C no longer shows on a terminal that speaks xterm's
+  modifyOtherKeys without the kitty keyboard protocol. The client now
+  asks the terminal about modifyOtherKeys at start; an answer to that,
+  or to the kitty query, or a Ctrl-Shift-C arriving, drops the note.
+  `github.com/charmbracelet/ultraviolet` is now a direct dependency (the
+  answer arrives as its event type).
+
 ## v0.0.27 - 2026-12-06
 
 - Dependencies: agentturn v0.0.46 (its `session` module too) and
