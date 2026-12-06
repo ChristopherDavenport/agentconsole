@@ -925,7 +925,8 @@ selects itself.
   "##" before a heading (the markup glamour keeps by default: H1 is
   still its bar, H2 is underlined, the color and weight do the rest);
   inline code a gray a shade off the text (250 dark, 238 light) on
-  glamour's background rather than its red; and a quote's bar `▎`, one
+  glamour's background rather than its red (superseded: an accent, see
+  "the conversation's look"); and a quote's bar `▎`, one
   column, where glamour's `│ ` is two in the one column it sets aside
   for it, which ran a quote's lines a column over and broke them.
 - **What the client does around it.** Tabs are expanded to four-column
@@ -2221,6 +2222,24 @@ expanded or collapsed.
   collapsed to its length, as before. The outline is unchanged. dax
   sets it from its config.
 - **Exported names added:** `console.WithReasoningShown`.
+
+## Decided in implementation, the conversation's look
+
+The user, reading dax's conversation, asked for four things in one go;
+each is its own change.
+
+- **Inline code is an accent.** The grey a shade off the text read as
+  more of the text. Inline code (glamour's `Code`, not `CodeBlock`,
+  which is a fenced block and keeps chroma's colors) is now an amber,
+  222, on a dark terminal and a brown, 130, on a light one, on
+  glamour's grey cell (236, 254): warm, so it is neither a change's
+  green or red nor an error's, and readable on both cells. The host may
+  set its own: `console.WithMarkdownCode(dark, light)`, each a color as
+  lipgloss reads it, "" for the default. It is an option of its own and
+  not part of `StatusLine.Colors`: those are the status line's, and the
+  markdown's style is picked by the terminal's background, so a host
+  gives two colors, not one.
+- **Exported names added:** `console.WithMarkdownCode`.
 
 ## Open questions
 

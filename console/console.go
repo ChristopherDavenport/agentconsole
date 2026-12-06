@@ -81,6 +81,9 @@ type config struct {
 	// copyKeys and pasteKeys are the copy and paste chords; none is the
 	// OS's.
 	copyKeys, pasteKeys []string
+	// look are the TUI's options for how the conversation is drawn
+	// (look.go), passed through as they are.
+	look []tui.Option
 	// status is the status line's make-up, when statusSet.
 	status    StatusLine
 	statusSet bool
@@ -331,6 +334,7 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 	if cfg.think {
 		topts = append(topts, tui.WithReasoningShown())
 	}
+	topts = append(topts, cfg.look...)
 	if cfg.offer != nil {
 		topts = append(topts, tui.WithGrantOffer(cfg.offer))
 	}

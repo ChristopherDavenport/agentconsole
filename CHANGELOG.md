@@ -15,9 +15,16 @@ versions may break the API.
   keys screen names the chords and the modifier-drag that gives the
   terminal its own selection. `console.WithCopyKeys` and
   `console.WithPasteKeys` set other chords.
+- `console.WithMarkdownCode(dark, light)`: the host sets the color of
+  inline code in the agent's markdown, on a dark terminal and on a light
+  one; an empty color keeps the default.
 
 ### Changed
 
+- Inline code in the agent's markdown is an accent, an amber on a dark
+  terminal and a brown on a light one, on its grey cell, where it was a
+  grey a shade off the text and read as more of it. A fenced block keeps
+  its highlighting.
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
   v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
   openresponses v0.0.22.
