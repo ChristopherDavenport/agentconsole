@@ -22,7 +22,6 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -131,8 +130,8 @@ type Model struct {
 	feedErr string
 
 	// inflight counts the intents sent that the controller has not
-	// answered, for [Model.Drain].
-	inflight sync.WaitGroup
+	// answered, for [Model.Settle] and [Model.Drain] (intents.go).
+	inflight intents
 	// steers hands what is typed while a run goes to Control.Queue, in
 	// the order it was typed.
 	steers *steerQueue
@@ -406,9 +405,11 @@ func (m *Model) intend(kind string, in client.Intent) tea.Cmd {
 	if run {
 		m.sent, m.sentFrom = true, m.view.Turn.RunID
 	}
-	m.inflight.Add(1)
 	return func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		return intentDoneMsg{kind: kind, run: run, err: act(ctx, in)}
 	}
 }
@@ -783,11 +784,14 @@ type InterruptMsg struct{}
 // sent, or timeout, and reports whether it did. A host calls it after
 // the program ends and before its abort at exit, so an intent still in
 // flight (a steer typed just before the quit) lands first and the abort
-// reaches the run it starts. An intent whose command the program never
-// ran is not answered: the timeout bounds the wait for it.
+// reaches the run it starts. Only intents whose commands started are
+// waited for: a command the program never ran (one it dropped as it
+// quit) sends nothing, and from this call on no command sends anything.
+// The timeout bounds the wait for a controller slow to answer.
 func (m *Model) Settle(timeout time.Duration) bool {
+	m.inflight.close()
 	done := make(chan struct{})
-	go func() { m.inflight.Wait(); close(done) }()
+	go func() { m.inflight.wait(); close(done) }()
 	select {
 	case <-done:
 		return true
@@ -1111,9 +1115,11 @@ func (m *Model) reply(q agentturn.Question, r agenttool.Answer) (tea.Model, tea.
 	m.err = ""
 	m.relayout()
 	act, ctx := m.act, m.ctx
-	m.inflight.Add(1)
 	return m, func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		return replyDoneMsg{id: q.ID, err: act(ctx, client.Reply{ID: q.ID, Answer: r})}
 	}
 }

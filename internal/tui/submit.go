@@ -86,9 +86,11 @@ func (m *Model) handleNext() tea.Cmd {
 	m.handling, m.handled = true, text
 	fn, ctx, l := m.submit, m.ctx, Line{Text: text, Running: m.running()}
 	cancels := m.cancels
-	m.inflight.Add(1)
 	return func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		s, err := fn(ctx, l)
 		return submitDoneMsg{text: text, s: s, err: err, cancels: cancels}
 	}

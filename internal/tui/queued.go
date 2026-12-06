@@ -54,9 +54,11 @@ func (m *Model) steer(text string, mode agentturn.QueueMode, items ...openrespon
 	q.mu.Lock()
 	q.items = append(q.items, steerItem{text: text, mode: mode, items: items})
 	q.mu.Unlock()
-	m.inflight.Add(1)
 	return func() tea.Msg {
-		defer m.inflight.Done()
+		if !m.inflight.begin() {
+			return nil
+		}
+		defer m.inflight.end()
 		q.send.Lock()
 		defer q.send.Unlock()
 		q.mu.Lock()
