@@ -30,3 +30,10 @@ func (m *Model) InputValue() string { return m.in.Value() }
 // InputSelection is the text selected in the input, for tests: the
 // textarea draws it with a background the stripped screen does not show.
 func (m *Model) InputSelection() string { return m.in.SelectedText() }
+
+// DefaultCopyKeys and DefaultPasteKeys are the OS's chords, for tests
+// that name the OS.
+var (
+	DefaultCopyKeys  = defaultCopyKeys
+	DefaultPasteKeys = defaultPasteKeys
+)

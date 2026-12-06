@@ -24,11 +24,14 @@ var keyGroups = []keyGroup{
 		{"Enter", "send a prompt or steer the run; Shift-Enter, Alt-Enter, Ctrl-J: new line"},
 		{"Ctrl-G", "edit the input in $VISUAL or $EDITOR; what is saved comes back unsent"},
 		{"Ctrl-C", "copy the selection when one is drawn; otherwise abort the run, quit when idle (a second one quits at once)"},
+		{copyRow, "copy the selection, where the terminal passes the chord on"},
+		{pasteRow, "paste the clipboard into the input; Ctrl-V too"},
 		{"PgUp PgDn", "scroll a page"},
 		{"Ctrl-Up Ctrl-Down", "scroll a line; Up Down on the input's first or last line: the history"},
 		{"Ctrl-Home Ctrl-End", "scroll to the top or the bottom"},
 		{"mouse wheel", "scroll"},
-		{"mouse drag", "select text; it stays on the text as it scrolls, until the next key or press"},
+		{"mouse drag", "select in the area it starts in; it stays on the text until the next key or press"},
+		{"modifier drag", "the terminal's own selection: Shift (Linux), Option or Fn (macOS)"},
 		{"click the input", "put the cursor there, and leave the selected row"},
 		{"Ctrl-R", "show or hide reasoning: the selected row's, or every row's"},
 		{"Ctrl-O", "show tool arguments and output in full: the selected row's, or every row's"},
@@ -63,16 +66,36 @@ var keyGroups = []keyGroup{
 	}},
 }
 
-// renderKeys is the keys screen's content.
-func renderKeys() string {
+// copyRow and pasteRow stand in keyGroups for the copy and paste chords,
+// which are the host's or the OS's.
+const (
+	copyRow  = "\x00copy"
+	pasteRow = "\x00paste"
+)
+
+// renderKeys is the keys screen's content, with copy and paste the
+// chords copying and pasting.
+func renderKeys(copyKeys, pasteKeys []string) string {
+	groups := make([]keyGroup, len(keyGroups))
+	for i, g := range keyGroups {
+		groups[i] = keyGroup{g.title, append([][2]string(nil), g.keys...)}
+		for j, k := range groups[i].keys {
+			switch k[0] {
+			case copyRow:
+				groups[i].keys[j][0] = chordNames(copyKeys)
+			case pasteRow:
+				groups[i].keys[j][0] = chordNames(pasteKeys)
+			}
+		}
+	}
 	width := 0
-	for _, g := range keyGroups {
+	for _, g := range groups {
 		for _, k := range g.keys {
 			width = max(width, len(k[0]))
 		}
 	}
 	var b strings.Builder
-	for i, g := range keyGroups {
+	for i, g := range groups {
 		if i > 0 {
 			b.WriteString("\n")
 		}

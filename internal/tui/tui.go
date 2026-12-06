@@ -204,14 +204,16 @@ type Model struct {
 	// sel the region being dragged over off the input, lines the frame's
 	// lines and content the viewport's content's, for the copy to read.
 	// copier is where a copy goes; nil draws but never copies.
-	pressed        bool
-	dragging       bool
-	pressArea      area
-	pressX, pressY int
-	sel            *selection
-	lines          []string
-	content        []string
-	copier         func(string)
+	// copyKeys and pasteKeys are the copy and paste chords (chords.go).
+	copyKeys, pasteKeys []string
+	pressed             bool
+	dragging            bool
+	pressArea           area
+	pressX, pressY      int
+	sel                 *selection
+	lines               []string
+	content             []string
+	copier              func(string)
 	// treeLines is the content line of each item of the tree, for a click.
 	treeLines []int
 	// inputY is the screen line the input's first row was last drawn on,
@@ -334,6 +336,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 	for _, o := range options {
 		o(m)
 	}
+	m.chordKeys()
 	inspOpts := []inspect.Option{}
 	if m.cost != nil {
 		inspOpts = append(inspOpts, inspect.WithCost(m.cost))
@@ -610,12 +613,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearSelection()
 		return m, m.paste(msg)
 	case tea.KeyPressMsg:
-		// Ctrl+c with a selection drawn copies it, as a desktop's copy
-		// does, and drops it, so the next ctrl+c is the interrupt again.
-		// Any other key drops the selection.
-		if m.selected() && msg.String() == "ctrl+c" {
-			m.copySelection()
-			m.relayout()
+		// A copy chord (chords.go) copies the selection and drops it; with
+		// none drawn it does nothing. Ctrl+c with a selection drawn copies
+		// it too, as a desktop's copy does, and drops it, so the next ctrl+c
+		// is the interrupt again. Any other key drops the selection.
+		if m.isCopyKey(msg) || (m.selected() && msg.String() == "ctrl+c") {
+			if m.selected() {
+				m.copySelection()
+				m.relayout()
+			}
 			return m, nil
 		}
 		m.clearSelection()
@@ -870,7 +876,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.settling() {
 		return m, m.keyBeforeSettle(msg)
 	}
-	if msg.String() == "ctrl+v" {
+	if m.isPasteKey(msg) {
 		return m, m.readClipboard()
 	}
 	if q, _, ok := m.question(); ok {
@@ -1129,7 +1135,7 @@ func (m *Model) relayout() {
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if m.screen == screenKeys {
-		m.setContent(wrap(renderKeys(), max(m.width, 10)))
+		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys), max(m.width, 10)))
 		if m.drawn != m.screen {
 			m.vp.GotoTop()
 		}

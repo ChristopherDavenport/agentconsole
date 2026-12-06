@@ -7,6 +7,15 @@ versions may break the API.
 
 ## Unreleased
 
+### Added
+
+- Copy and paste follow the OS: Cmd-C and Cmd-V on macOS, Ctrl-Shift-C
+  and Ctrl-Shift-V elsewhere, where the terminal passes the chord on.
+  Ctrl-C with a selection drawn and Ctrl-V still copy and paste. The
+  keys screen names the chords and the modifier-drag that gives the
+  terminal its own selection. `console.WithCopyKeys` and
+  `console.WithPasteKeys` set other chords.
+
 ### Changed
 
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill

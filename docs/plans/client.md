@@ -699,6 +699,23 @@ selects itself.
   in the first moments of a run) nor a rewrap at a resize: those move
   the text and leave the selection. Holding an end by its row and a line
   within the row would cover them.
+- **Later: copy and paste follow the OS.** Ctrl-C (with a selection)
+  and Ctrl-V were the only chords, which no macOS hand reaches for.
+  The defaults are now Cmd-C and Cmd-V on macOS and Ctrl-Shift-C and
+  Ctrl-Shift-V elsewhere (`runtime.GOOS`); Ctrl-C with a selection drawn
+  and Ctrl-V stay, since every terminal passes them on. Bubble Tea
+  always asks for the kitty protocol's key disambiguation and xterm's
+  modifyOtherKeys, which report Cmd as super and Ctrl-Shift-C apart
+  from Ctrl-C; a terminal that speaks neither ignores the request, so
+  nothing more is asked (`View.KeyboardEnhancements` stays zero). Many
+  terminals keep these chords for their own copy and paste and never
+  pass them on; their own paste still arrives as a bracketed paste, and
+  a modifier-drag (Shift on most Linux terminals, Option or Fn on
+  macOS) still bypasses mouse reporting for their own selection, which
+  the keys screen says. A copy chord with nothing selected does nothing.
+  `console.WithCopyKeys` and `console.WithPasteKeys` (and the tui
+  options of the same names) take other chords in Bubble Tea's key
+  names; none keeps the OS's.
 - **Later: the mouse acts in the area it starts in.** The wheel went to
   the conversation wherever the pointer was, so a wheel over a long
   input scrolled the conversation, and a drag selected in reading order
