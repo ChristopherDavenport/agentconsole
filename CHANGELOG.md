@@ -9,6 +9,14 @@ versions may break the API.
 
 ### Added
 
+- A sub-agent's call reads as an answer: a renderer that is the new
+  `toolview.Answerer` hands back the call's answer as markdown, which is
+  drawn rendered, in a block of its own under the call's line, its
+  first lines and `… N more lines (ctrl+o)` while collapsed. The calls
+  the sub-agent made are a `· N calls` count on that line, shown one
+  line each, the newest few, while it runs, and whole, before the raw
+  arguments, when the call is expanded. A renderer that is no
+  Answerer, or declines, draws the call as before.
 - The system prompt is a condensed row at the top of the conversation,
   `▸ system prompt · 3 parts, 12.3k chars`, and a config entry that
   changes it adds a row naming the parts it added, rewrote and dropped.

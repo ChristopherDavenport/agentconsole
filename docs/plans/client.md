@@ -2363,3 +2363,25 @@ conversation showed none of it.
   ACP shape. It shows only on native backends until ACP has one.
 - **The repository's name.** `agentconsole` is a working name. It is
   fixed before the first push, since it is the module path.
+
+## Decided in implementation, a sub-agent's answer
+
+A sub-agent's call (dax's explore, task) was drawn as its renderer's
+raw lines of the report among the calls it made, prose and data mixed.
+
+- **`toolview.Answerer`, an optional interface of a renderer,** as
+  `Bare` and `Loud` are: `Answer(view.Call) (markdown string, ok
+  bool)`, asked only of an ended call. The smallest addition: no role
+  for markdown in a `Line` (a span is one line, markdown is a block),
+  and the renderer's other methods are unchanged. An answer replaces
+  the body; ok false (a failure, which the body reports) draws the call
+  as any renderer's.
+- **The layout.** Ended and collapsed: the head and a dim `· N calls`,
+  the calls hidden, a blank line, then the answer through the same
+  markdown renderer as the agent's messages (cleaned first), at the
+  call's indent, cut to 6 rendered lines with `… N more lines
+  (ctrl+o)`. Expanded: the whole answer, the calls in full, the raw
+  arguments last. Running: the count and the newest 4 calls one line
+  each, under `… N earlier calls`. A call with an answer and no calls
+  has the block and no count; a renderer that is no Answerer draws as
+  before.
