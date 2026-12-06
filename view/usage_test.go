@@ -126,3 +126,38 @@ func TestACutResponseCountsOnlyUnderAStop(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheIsTheLastResponseAndWhetherAnyCached(t *testing.T) {
+	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	at := func(s int) agentsession.EntryBase {
+		return agentsession.EntryBase{Timestamp: t0.Add(time.Duration(s) * time.Second)}
+	}
+	if got := cacheOf(nil); got.Used || !got.Refreshed.IsZero() {
+		t.Errorf("no response on the line: %+v", got)
+	}
+	path := []agentsession.Entry{
+		&agentsession.ResponseEntry{EntryBase: at(1), ResponseID: "a", Usage: &openresponses.Usage{InputTokens: 100}},
+	}
+	if got := cacheOf(path); got.Used || !got.Refreshed.Equal(t0.Add(time.Second)) {
+		t.Errorf("a response that cached nothing: %+v", got)
+	}
+	written := &openresponses.Usage{InputTokens: 100}
+	written.InputTokensDetails.Extra = map[string]any{openresponses.MemberCacheWriteTokens: 90}
+	path = append(path, &agentsession.ResponseEntry{EntryBase: at(5), ResponseID: "b", Usage: written})
+	if got := cacheOf(path); !got.Used || !got.Refreshed.Equal(t0.Add(5*time.Second)) {
+		t.Errorf("a cache write: %+v", got)
+	}
+	// A later response that reports no cache figures still refreshed it,
+	// and the caching seen before stands.
+	path = append(path,
+		&agentsession.ResponseEntry{EntryBase: at(9), ResponseID: "c"},
+		&agentsession.RunEntry{EntryBase: at(10), RunID: "r", Phase: agentsession.RunEnd})
+	if got := cacheOf(path); !got.Used || !got.Refreshed.Equal(t0.Add(9*time.Second)) {
+		t.Errorf("a response with no usage after: %+v", got)
+	}
+	read := []agentsession.Entry{&agentsession.ResponseEntry{EntryBase: at(2), ResponseID: "d",
+		Usage: &openresponses.Usage{InputTokens: 100, InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 80}}}}
+	if got := cacheOf(read); !got.Used {
+		t.Errorf("a cache read: %+v", got)
+	}
+}

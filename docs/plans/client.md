@@ -1621,6 +1621,34 @@ bottom.
   the client's note "mode: ..." (where the mode is), not on the error
   line, and a mode taken later clears it. Shift-Tab works on every
   screen, as Ctrl-C does.
+- **The prompt cache (`cache`).** New exported names:
+  `StatusLine.CacheTTL func(model string) time.Duration` and
+  `StatusLine.CacheBell`; in `view`, `Model.Cache` and its type `Cache`
+  {`Refreshed`, `Used`}. The TTL is the host's (dax knows whether it
+  asked for five minutes or an hour), asked for the model the context
+  segment's window is; 0 or nil hides the segment, as does a line where
+  no response reported cached input or cache-write tokens, so the
+  segment says nothing of a provider that does not cache. The cache's
+  last refresh is the line's last response entry, written as the
+  response ends; one that reports no cache figures still counts, since
+  every request reads or writes the cache. While the record has no end
+  for the run after it, the last moment the client saw the run going
+  counts too, so a live end that beats the response's entry does not
+  read an older refresh. While a run goes and waits on no question the
+  segment says "cache warm"; idle (a permission or a question waiting
+  is idle: no request goes) it counts down, rounded up to the second,
+  yellow from one minute left, and "cache cold" in dim gray after. Its
+  number for thresholds is the seconds left. A countdown ticks the
+  program once a second, timed to the second it shows, only while the
+  segment shows time left: warm, cold or hidden, nothing ticks. The
+  tick that finds it cold notes it once per refresh ("prompt cache
+  expired: the next prompt resends the whole context (≈41.0k
+  tokens)", the size the last call's input, left out after a
+  compaction), with the bell if `CacheBell` asks; a session opened
+  after its cache expired shows cold with no note. The note goes when
+  the cache is warm again, unless another note replaced it. The
+  segment sits in the default line after the model (context, which
+  comes before it in `BuiltinSegments`, is not in the default line).
 - **Refused at Run.** An unknown segment name, position or style, a
   host segment with a built-in's name or no function, a color for a
   segment that is neither a built-in nor the host's, and thresholds on

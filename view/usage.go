@@ -264,3 +264,40 @@ func lastCall(path []agentsession.Entry) ModelCall {
 	}
 	return last
 }
+
+// Cache is what the record says of a provider's prompt cache on a line:
+// when it was last refreshed, and whether the provider caches at all. A
+// provider that caches a prompt keeps it for a while after the last
+// request that read or wrote it, so a client that knows that while
+// (Anthropic's five minutes, or an hour) can tell when the next prompt
+// resends the whole context.
+type Cache struct {
+	// Refreshed is when the line's last model response was written, zero
+	// before one: each request reads or writes the cache, and its
+	// response entry lands as it ends. A response that reports no cache
+	// figures counts too, since a provider may cache and not say.
+	Refreshed time.Time
+	// Used says a response on the line reported cached input tokens or
+	// tokens written to the cache: caching happened. Without it a client
+	// says nothing of a cache.
+	Used bool
+}
+
+// cacheOf is the prompt cache's state on path, by its responses.
+func cacheOf(path []agentsession.Entry) Cache {
+	var c Cache
+	for _, e := range path {
+		r, ok := e.(*agentsession.ResponseEntry)
+		if !ok {
+			continue
+		}
+		c.Refreshed = r.Timestamp
+		if u := r.Usage; u != nil {
+			written, _ := u.InputTokensDetails.CacheWriteTokens()
+			if u.InputTokensDetails.CachedTokens > 0 || written > 0 {
+				c.Used = true
+			}
+		}
+	}
+	return c
+}

@@ -232,6 +232,8 @@ type Model struct {
 	note string
 	// status is the status line's make-up (status.go).
 	status StatusConfig
+	// cc is the cache segment's clock (cache.go).
+	cc cacheClock
 	// comp is the host's completion of the input (complete.go).
 	comp completer
 }
@@ -266,7 +268,8 @@ func WithGrantOffer(fn func(context.Context, view.Permission) client.GrantOffer)
 	return func(m *Model) { m.offer = fn }
 }
 
-// WithClock sets the clock the panel's settle is measured on.
+// WithClock sets the clock the panel's settle and the prompt cache's
+// countdown are measured on.
 func WithClock(now func() time.Time) Option { return func(m *Model) { m.now = now } }
 
 // WithHistory gives the input a history to walk with Up and Down: past,
@@ -446,8 +449,26 @@ func (m *Model) pending() (view.Permission, int, bool) {
 	return view.Permission{}, 0, false
 }
 
-// Update implements tea.Model.
+// Update implements tea.Model. After every message the cache segment's
+// clock takes a step (cache.go): its countdown ticks only while it shows
+// time left.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var (
+		next tea.Model = m
+		cmd  tea.Cmd
+	)
+	if _, ok := msg.(cacheTickMsg); ok {
+		cmd = m.cacheTicked()
+	} else {
+		next, cmd = m.update(msg)
+	}
+	if c := m.cacheStep(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
+	return next, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		// A program whose output is not a terminal and was given no size
