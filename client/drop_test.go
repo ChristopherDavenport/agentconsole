@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ChristopherDavenport/agentturn"
-	"github.com/ChristopherDavenport/agentturn/front/control"
 	"github.com/ChristopherDavenport/openresponses"
 )
 
@@ -34,7 +33,7 @@ func TestDirectDrop(t *testing.T) {
 	if err := Direct(d)(ctx, Drop{}); err != nil || d.calls != 1 {
 		t.Errorf("drop: err %v, %d calls, want nil and 1", err, d.calls)
 	}
-	d = &dropper{err: fmt.Errorf("%w: POST drop: 501", control.ErrNoDrop)}
+	d = &dropper{err: fmt.Errorf("%w: POST drop: 501", agentturn.ErrNoDrop)}
 	if err := Direct(d)(ctx, Drop{}); err != nil {
 		t.Errorf("a server without the drop refused it: %v", err)
 	}
