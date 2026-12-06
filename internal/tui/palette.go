@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/lipgloss/v2"
 
 	"github.com/ChristopherDavenport/agentconsole/toolview"
@@ -107,4 +109,30 @@ func WithPalette(p Palette) Option { return func(m *Model) { m.pal = p.or() } }
 // Unknown color.
 func WithToolOrigin(f func(name string) toolview.Origin) Option {
 	return func(m *Model) { m.origin = f }
+}
+
+// bandLines is s with each of its lines padded with spaces to width, in
+// the background color bg, so the band reads as a block across the width.
+// A reset inside a line (a dot's, a label's) would end the background at
+// its column, so each is followed by the background again. The padding is
+// spaces at the line's end, which a copy trims. "none" or "" is no band.
+func bandLines(s string, width int, bg string) string {
+	if bg == "" || bg == "none" {
+		return s
+	}
+	open := lipgloss.NewStyle().Background(lipgloss.Color(bg)).Render("x")
+	open = open[:strings.Index(open, "x")]
+	reset := ""
+	if open != "" {
+		reset = "\x1b[0m"
+	}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		if open != "" {
+			l = strings.ReplaceAll(strings.ReplaceAll(l, reset, reset+open), "\x1b[m", "\x1b[m"+open)
+		}
+		pad := max(width-lipgloss.Width(l), 0)
+		lines[i] = open + l + strings.Repeat(" ", pad) + reset
+	}
+	return strings.Join(lines, "\n")
 }

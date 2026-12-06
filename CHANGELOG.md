@@ -27,6 +27,11 @@ versions may break the API.
   past four fifths of it stays). A quiet run of one tool marks its line
   in that tool's color. `Palette.Running` (default "12") replaces the
   run line's blue and is the only color the run line takes.
+- The person's own messages are banded: every line of one is drawn on
+  `Palette.UserBackground` (default "236"), padded to the width, so it
+  reads apart from the automated rows. Delivered results, reminders and
+  the agent's and the calls' rows get no band; `"none"` turns it off.
+  Copy still yields the plain text.
 
 ### Fixed
 

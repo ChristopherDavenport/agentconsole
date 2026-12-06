@@ -423,6 +423,25 @@ func (a asks) asked(c view.Call) []string {
 }
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
+	s := renderBody(row, o, tools, spin, width, md, ask)
+	if personal(row) {
+		return bandLines(s, width, ask.pal.or().UserBackground)
+	}
+	return s
+}
+
+// personal is whether row is the person's own message: a user message
+// whose record says its words are the person's. A message the host or a
+// program composed (a delivered background result, a reminder) is not,
+// and gets no band, nor do the agent's messages and the calls.
+func personal(row view.Row) bool {
+	it, ok := row.Item.(*openresponses.Message)
+	return ok && row.Prompt == nil && it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson
+}
+
+// renderBody is the row as drawn, before the band of the person's own
+// messages (renderRow).
+func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
 	if row.Prompt != nil {
 		return promptRow(row.Prompt, false)
 	}

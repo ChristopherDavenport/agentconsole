@@ -34,6 +34,9 @@ func TestPaletteColorsTheRoleDots(t *testing.T) {
 		{"agent dot keeps its default", Palette{User: "1"}, agent, colored("2", "●")},
 		{"agent dot takes the palette", Palette{Agent: "208"}, agent, colored("208", "●")},
 	} {
+		// The person's band is drawn before the dot; it has its own tests
+		// (band_test.go), so these look at the dot with no band.
+		tc.pal.UserBackground = "none"
 		got := renderRow(tc.row, opts{}, nil, "", 40, newMarkdown(), asks{pal: tc.pal})
 		if !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%s: the row does not start with its dot\n%q\nwant prefix\n%q", tc.name, got, tc.want)
@@ -46,7 +49,7 @@ func TestPaletteColorsTheRoleDots(t *testing.T) {
 func TestPaletteColorsTheRoleLabels(t *testing.T) {
 	user := view.Row{EntryID: "u1", Words: agentsession.WordsPerson, Item: &openresponses.Message{Role: openresponses.RoleUser, Content: openresponses.Contents{&openresponses.InputText{Text: "hi"}}}}
 	agent := assistantRow("m1", "r1", "hello")
-	pal := asks{pal: Palette{User: "1", Agent: "6"}}
+	pal := asks{pal: Palette{User: "1", Agent: "6", UserBackground: "none"}}
 	o := opts{labels: true}
 
 	if got, want := renderRow(user, o, nil, "", 40, newMarkdown(), pal), lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true).Render("user"); !strings.HasPrefix(got, want) {
