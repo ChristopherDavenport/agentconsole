@@ -1674,20 +1674,23 @@ bottom.
   segment says "cache warm"; idle (a permission or a question waiting
   is idle: no request goes) it counts down, rounded up to the second,
   yellow from one minute left, and "cache cold" in dim gray after. Its
-  number for thresholds is the seconds left. Idle with time left, it
-  also shows the last request's input split after the countdown, "cache
-  4m12s · 41.0k cached, 7.2k new": the cached input and the rest, cache
-  writes counted in the rest, from `view.Model.LastCall` (no new name).
-  No split when the last call read nothing from the cache; none warm
-  (no request to split), none cold (the next request is all new), so
-  the split never reads stale. The `tokens` segment names the cached
-  input the same way, "tokens 48.2k in (41.0k cached), 1.3k out", once
-  any was; its threshold number is unchanged. On a line too wide for
-  the terminal, detail is shed before segments: the rightmost piece
-  with a short form takes it first (the cache split, then the tokens'
-  cached count), and only then does the line drop whole segments from
-  the right, so the countdown outlasts the split. An 80-column terminal
-  keeps "cache 4m12s" with cached input. A countdown ticks the
+  number for thresholds is the seconds left. The segment says the
+  cache's state only, no token figures: "cache warm", "cache 4m12s",
+  "cache cold". The input split is the `tokens` segment's, over the
+  session's totals (`view.Usage` over the line, the same sum the cost
+  prices): "tokens 412k in = 398k cached + 14.0k new · 9.1k out", the
+  input the provider served from its cache and the rest, cache writes
+  counted in the rest; "tokens 412k in · 9.1k out" when nothing was
+  cached. One word, one scope: "cached" and "new" are the session's,
+  and the cache segment, which reads the last request, names no tokens.
+  (Until v0.0.28 the cache segment carried the last request's split
+  beside the countdown and the tokens segment the session's cached
+  count in parentheses, so "cached" meant two scopes on one line.) Its
+  threshold number is unchanged. On a line too wide for the terminal,
+  detail is shed before segments: the rightmost piece with a short form
+  takes it first (the tokens' split, leaving "tokens 412k in · 9.1k
+  out"), and only then does the line drop whole segments from the
+  right. A countdown ticks the
   program once a second, timed to the second it shows, only while the
   segment shows time left: warm, cold or hidden, nothing ticks. The
   tick that finds it cold notes it once per refresh ("prompt cache
@@ -2415,6 +2418,25 @@ conversation showed none of it.
   keeps its row; with no part added, rewritten or dropped, `view.Prompt.Reordered`
   is set and the head reads `system prompt changed (parts reordered)`.
   An empty list of changes is not drawn. Added name: `view.Prompt.Reordered`.
+- **The project's instructions are condensed the same way.** A host
+  such as dax sends the AGENTS.md files as a user message (a preamble
+  and agentsmd's `Render`: one `project_instructions` element per file
+  inside `project_context`), its record marked with an
+  `instructions_part` per file. A user message whose
+  `Row.Provenance.Layers` are all of source `agentsmd` (compared as a
+  string; agentsmd is not imported) is drawn
+  `▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (2.1k chars, click
+  to show)`, the paths the layers' IDs, cut to the width with `+K more`,
+  plus its trust tag and the row's tags (live, hidden). It is told by
+  the marks, never the text, so a live row (its marks come from the
+  event's provenance) draws the same before its entry lands. Only the
+  row's own flip shows it, as the prompt's: each file under a dim
+  `path · N chars` line, its content rendered as Markdown. That is the
+  one user-role text rendered as Markdown: the files are Markdown their
+  authors wrote to be read, not words the person typed. A text not in
+  agentsmd's shape is shown plain and whole. `WithoutSystemPrompt` does
+  not hide the row: the message is in the conversation, not the
+  prompt. No exported name added.
 
 ## Open questions
 

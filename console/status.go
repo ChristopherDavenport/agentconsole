@@ -81,9 +81,12 @@ type StatusLine struct {
 	// ([BuiltinSegments]) is derived from the record and the events:
 	//
 	//   - time: the session's time working, "time 4m05s"
-	//   - tokens: its token use, "tokens 1.3M in, 534k out"; the input the
-	//     provider served from its cache is named apart once any was,
-	//     "tokens 48.2k in (41.0k cached), 1.3k out"
+	//   - tokens: its token use, every model call on the line summed,
+	//     "tokens 1.3M in · 534k out"; once the provider served any input
+	//     from its cache, the input is split into the cached and the rest
+	//     (cache writes among the rest), "tokens 412k in = 398k cached +
+	//     14.0k new · 9.1k out" (the split goes first on a line too wide
+	//     for the terminal, the totals stay)
 	//   - cost: its cost, "$0.4000", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", ")
@@ -97,14 +100,11 @@ type StatusLine struct {
 	//   - cache: the provider's prompt cache, by the time
 	//     [StatusLine.CacheTTL] gives since the last model response:
 	//     "cache warm" while a run goes, then the time left, "cache
-	//     4m12s", yellow in its last minute, with the last request's input
-	//     split after it when the provider served some from its cache,
-	//     "cache 4m12s · 41.0k cached, 7.2k new" (the split goes first on
-	//     a line too wide for the terminal, the countdown stays), and
-	//     "cache cold" (dim)
-	//     once it expired, when the next prompt resends the whole context;
-	//     its number is the seconds left. Hidden without a TTL, or while no
-	//     response on the line reported caching
+	//     4m12s", yellow in its last minute, and "cache cold" (dim) once
+	//     it expired, when the next prompt resends the whole context; its
+	//     number is the seconds left. It says the cache's state only; the
+	//     cached and new input is the tokens segment's. Hidden without a
+	//     TTL, or while no response on the line reported caching
 	//   - retry, turn: the attempt being retried, the turn of the run
 	//   - session: the session's ID, cut to 12 characters
 	//   - verified: "unverified" for a record that is not the agent's own

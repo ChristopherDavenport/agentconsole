@@ -5,6 +5,43 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- The project's instructions a host composes into a user message (a
+  message whose record names its instruction layers, every one an
+  `agentsmd` file) are a condensed row like the system prompt's:
+  `▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (2.1k chars, click
+  to show)`, dim, one line, the paths cut to the width with `+K more`.
+  Selected, a click or Ctrl-O shows each file under a dim line with its
+  path, its content rendered as Markdown; the global Ctrl-O leaves it
+  condensed. The row is told by the record's marks, never by its text;
+  a text not in agentsmd's shape is shown as it is.
+
+### Changed
+
+- The status line names cached and new input in one place, with one
+  scope. The `tokens` segment is the session's totals and splits their
+  input, "tokens 412k in = 398k cached + 14.0k new · 9.1k out" (cache
+  writes counted as new), or "tokens 412k in · 9.1k out" when nothing
+  was cached; on a narrow line it sheds the split and keeps the totals.
+  Out is now joined with " · " in place of ", ". The `cache` segment
+  says only the cache's state, "cache warm", "cache 4m12s" or "cache
+  cold": it no longer shows the last request's "41.0k cached, 7.2k new"
+  beside the countdown, which used "cached" for a different scope than
+  the tokens segment did. The expiry note is unchanged.
+
+### Fixed
+
+- A list item in the agent's markdown that runs past the width now goes
+  on under its own text, not back at the list's column under its bullet
+  or number; a nested item's lines stay at its own level. glamour wraps
+  a list as one block, so the client wraps each item's lines again
+  after it. A line break inside an item's source now reads as a space,
+  as CommonMark has it; paragraphs, quotes, code blocks and tables are
+  drawn as before.
+
 ## v0.0.28 - 2026-12-06
 
 ### Fixed
