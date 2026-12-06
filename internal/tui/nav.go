@@ -178,7 +178,7 @@ func (m *Model) cursorEntry() string {
 // outlineState is how the conversation draws the outline now: what the
 // person expanded and folded, and the embedder's summarizers.
 func (m *Model) outlineState() outlineState {
-	return outlineState{quiet: m.quietOpen, folded: m.turnsFolded, sums: m.sums, loud: loudOf(m.tools)}
+	return outlineState{quiet: m.quietOpen, folded: m.turnsFolded, sums: m.sums, loud: loudOf(m.tools), noPrompt: m.noPrompt}
 }
 
 // moveCursor moves the row cursor by delta, starting from the last row
@@ -276,7 +276,7 @@ func (m *Model) click(x, y int) tea.Cmd {
 // clickRow is a click on line of the conversation's content.
 func (m *Model) clickRow(line int) tea.Cmd {
 	for _, sp := range m.spans {
-		if line < sp.start || line >= sp.start+sp.height {
+		if sp.entry == "" || line < sp.start || line >= sp.start+sp.height {
 			continue
 		}
 		if sp.entry != m.curEntry {

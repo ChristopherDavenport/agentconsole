@@ -286,10 +286,26 @@ func (m *Model) selectedText() string {
 	}
 	var rows []string
 	for _, r := range region(x0, y0, x1, y1, 0, len(lines)-1) {
+		if m.sel.onContent() {
+			// The role's dot and the indent under it are the client's,
+			// not the message's: a copied message reads as its text.
+			r.from = max(r.from, m.decoAt(r.line))
+		}
 		_, mid, _ := cutLine(lines[r.line], r.from, r.to)
 		rows = append(rows, strings.TrimRight(ansi.Strip(mid), " "))
 	}
 	return strings.Join(rows, "\n")
+}
+
+// decoAt is how many columns at the start of line of the conversation's
+// content are decoration a copy leaves out (rowSpan's deco).
+func (m *Model) decoAt(line int) int {
+	for _, sp := range m.spans {
+		if line >= sp.start && line < sp.start+sp.height {
+			return sp.deco
+		}
+	}
+	return 0
 }
 
 // markSelection renders the frame's lines with the selected region

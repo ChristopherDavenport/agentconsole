@@ -2323,6 +2323,39 @@ each is its own change.
   `console.WithRoleLabels`, `console.WithCallTimeout`,
   `view.WithClock`, `view.Call.Started`.
 
+## Decided in implementation, the system prompt
+
+The record holds what the model was told (a config entry's
+`instructions_parts`, or one `instructions` string) and the
+conversation showed none of it.
+
+- **A row where it is set and where it changes.** The view folds the
+  path's config entries with agentsession's own `Settings.Apply`, so a
+  delta that names an unchanged part by its hash or a keep reads as the
+  text in force, and compares the instructions in force before and
+  after each entry. Where they differ, the entry is a row with
+  `Row.Prompt` set and no item: the first is the prompt, a later one a
+  change, with the parts it added, rewrote and dropped by ID. An entry
+  that changes only the model adds no row. The view copies the parts'
+  IDs, sources and texts out of the settings; it keeps nothing of the
+  session.
+- **Condensed like reasoning.** `▸ system prompt · 3 parts, 12.3k
+  chars (click to show)`, dim, one line, a line of work for the
+  condensed-row spacing; a change says `▸ system prompt changed
+  (+memory, ~agents, -skills)`. Shown, each part is a dim line
+  `id · source · N chars` and its text, plain and cleaned, not
+  markdown: it is the host's prompt, not the agent's answer. A part
+  whose text the path cannot rebuild says so; omitted parts are listed
+  by ID.
+- **No new key.** The row expands as any row does: selected, a click
+  or Ctrl-O flips it. The global Ctrl-O does not expand it, since a
+  prompt of many kilobytes would come with every tool's output; the
+  keys screen names it under Rows.
+- **`console.WithoutSystemPrompt()`** leaves the rows out: the layout
+  skips them, so the cursor never stops on them.
+- **Exported names added:** `view.Prompt`, `view.PromptPart`,
+  `view.Row.Prompt`, `console.WithoutSystemPrompt`.
+
 ## Open questions
 
 - **Edit-and-allow over ACP.** ACP's permission is allow once or reject
@@ -2330,3 +2363,25 @@ each is its own change.
   ACP shape. It shows only on native backends until ACP has one.
 - **The repository's name.** `agentconsole` is a working name. It is
   fixed before the first push, since it is the module path.
+
+## Decided in implementation, a sub-agent's answer
+
+A sub-agent's call (dax's explore, task) was drawn as its renderer's
+raw lines of the report among the calls it made, prose and data mixed.
+
+- **`toolview.Answerer`, an optional interface of a renderer,** as
+  `Bare` and `Loud` are: `Answer(view.Call) (markdown string, ok
+  bool)`, asked only of an ended call. The smallest addition: no role
+  for markdown in a `Line` (a span is one line, markdown is a block),
+  and the renderer's other methods are unchanged. An answer replaces
+  the body; ok false (a failure, which the body reports) draws the call
+  as any renderer's.
+- **The layout.** Ended and collapsed: the head and a dim `· N calls`,
+  the calls hidden, a blank line, then the answer through the same
+  markdown renderer as the agent's messages (cleaned first), at the
+  call's indent, cut to 6 rendered lines with `… N more lines
+  (ctrl+o)`. Expanded: the whole answer, the calls in full, the raw
+  arguments last. Running: the count and the newest 4 calls one line
+  each, under `… N earlier calls`. A call with an answer and no calls
+  has the block and no count; a renderer that is no Answerer draws as
+  before.

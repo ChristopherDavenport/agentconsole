@@ -164,3 +164,103 @@ func TestABareRendererStandsInForTheName(t *testing.T) {
 		t.Errorf("the expanded call does not keep its name:\n%s", got)
 	}
 }
+
+// subAgent draws a sub-agent's call as its brief, and gives its output as
+// the answer once it ended; its body is the raw output, which an answer
+// replaces.
+type subAgent struct{}
+
+func (subAgent) Head(c view.Call) (toolview.Line, bool) {
+	var a struct {
+		Input string `json:"input"`
+	}
+	if json.Unmarshal([]byte(c.Args), &a) != nil || a.Input == "" {
+		return nil, false
+	}
+	return toolview.Line{toolview.S(toolview.Emphasis, a.Input)}, true
+}
+func (subAgent) Body(c view.Call, _ bool) ([]toolview.Line, bool) {
+	return toolview.Text(toolview.Plain, "raw: "+c.Output), true
+}
+func (subAgent) Answer(c view.Call) (string, bool) { return c.Output, !c.Failed }
+
+func TestASubAgentsCallReadsAsAnAnswer(t *testing.T) {
+	tools := toolview.Renderers{"explore": subAgent{}, "read": fileRenderer{}}
+	kids := func(n int, st view.CallState) []view.Call {
+		var cs []view.Call
+		for i := range n {
+			p := string(rune('a'+i)) + ".go"
+			cs = append(cs, view.Call{CallID: "k" + p, Name: "read", Args: `{"path":"` + p + `"}`, State: st, Output: "x", Partial: "going\non", Committed: true})
+		}
+		return cs
+	}
+	answer := "## Found\n\nThe **loop** lives in `run.go`.\n\n- one\n- two\n- three\n- four\n- five\n- six"
+	render := func(o opts, cs ...view.Call) string {
+		var rows []view.Row
+		for i, c := range cs {
+			rows = append(rows, callRow("e"+string(rune('1'+i)), c))
+		}
+		out, _ := renderRows(view.Model{Rows: rows}, o, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{})
+		return plain(out)
+	}
+	has := func(t *testing.T, got string, wants ...string) {
+		t.Helper()
+		for _, w := range wants {
+			if !strings.Contains(got, w) {
+				t.Errorf("missing %q in:\n%s", w, got)
+			}
+		}
+	}
+	hasNot := func(t *testing.T, got string, nots ...string) {
+		t.Helper()
+		for _, w := range nots {
+			if strings.Contains(got, w) {
+				t.Errorf("%q drawn in:\n%s", w, got)
+			}
+		}
+	}
+
+	t.Run("running", func(t *testing.T) {
+		got := render(opts{}, view.Call{CallID: "c1", Name: "explore", Args: `{"input":"find the loop"}`, State: view.CallRunning, Children: kids(6, view.CallEnded)})
+		// The head, the count, then the newest calls one line each.
+		has(t, got, "● explore find the loop [running]", "· 6 calls", "  … 2 earlier calls\n  ○ read c.go  read it\n  ○ read d.go  read it\n  ○ read e.go  read it\n  ○ read f.go  read it")
+		hasNot(t, got, "read a.go", "read b.go")
+		got = render(opts{}, view.Call{CallID: "c1", Name: "explore", Args: `{"input":"find the loop"}`, State: view.CallRunning, Children: kids(1, view.CallRunning)})
+		has(t, got, "  ● read a.go [running]")
+		hasNot(t, got, "going") // a child's progress is not drawn: one line each
+	})
+
+	ended := view.Call{CallID: "c1", Name: "explore", Args: `{"input":"find the loop"}`, State: view.CallEnded, Output: answer, Committed: true, Children: kids(3, view.CallEnded)}
+	t.Run("ended collapsed", func(t *testing.T) {
+		got := render(opts{}, ended)
+		// The head and the count on one line, a blank line, the answer as
+		// markdown, cut with the hint.
+		has(t, got, "○ explore find the loop  · 3 calls\n\n", "Found", "The loop lives in ", "more line", "(ctrl+o)")
+		hasNot(t, got, "read a.go", "**loop**", "## Found", "raw:", "args:", "[ended]")
+		if strings.Contains(got, "six") {
+			t.Errorf("the collapsed answer is not cut:\n%s", got)
+		}
+	})
+	t.Run("expanded", func(t *testing.T) {
+		got := render(opts{output: true}, ended)
+		has(t, got, "○ explore find the loop [ended]  · 3 calls\n\n", "six", "○ read a.go [ended]", "○ read c.go [ended]")
+		hasNot(t, got, "raw:", "more line")
+		// The answer, then the calls, then the raw arguments last.
+		ia, ic, iarg := strings.Index(got, "six"), strings.Index(got, "read a.go"), strings.Index(got, `  args: {"input":"find the loop"}`)
+		if ia < 0 || ic < ia || iarg < ic {
+			t.Errorf("not answer, calls, arguments in that order:\n%s", got)
+		}
+	})
+	t.Run("declined", func(t *testing.T) {
+		failed := ended
+		failed.Failed, failed.Output = true, "boom"
+		// A declined answer draws as today: the body and the calls.
+		has(t, render(opts{}, failed), "  raw: boom", "  ○ read a.go  read it")
+		// No children, an answer: the answer block, no count.
+		lone := ended
+		lone.Children = nil
+		got := render(opts{}, lone)
+		has(t, got, "○ explore find the loop\n\n", "The loop lives in ")
+		hasNot(t, got, "calls")
+	})
+}

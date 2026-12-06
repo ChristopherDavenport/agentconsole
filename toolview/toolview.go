@@ -79,6 +79,27 @@ type Loud interface {
 	Loud() bool
 }
 
+// Answerer is an optional interface of a [Renderer], for a tool whose
+// output is an answer in Markdown and whose call makes calls of its own:
+// a sub-agent's, whose report would read as a mix of prose and data if
+// drawn as raw lines among the calls it made ([view.Call.Children]).
+//
+// Answer is asked only of a call that has ended. When it gives an
+// answer (ok true), the client draws it as it draws the agent's own
+// messages, rendered, in a block of its own under the call's line, and
+// the renderer's Body is not drawn: the answer stands for the output.
+// Collapsed, the call's line carries the count of the calls it made,
+// which are hidden, and the answer shows its first lines; expanded, the
+// whole answer, then the calls, then the raw arguments. While such a
+// call runs, its calls are drawn one line each under its line, the
+// newest few. ok is false (a failure the body reports, an output that is
+// no answer) to draw the call as any renderer's. The text is the
+// record's; the client cleans it ([view.Clean]). An Answer that panics
+// has declined.
+type Answerer interface {
+	Answer(c view.Call) (markdown string, ok bool)
+}
+
 // Renderers are the renderers a client uses, by tool name as the model
 // calls it, an MCP tool's prefix included. A call to a tool with no
 // renderer is shown as the client shows any tool's.

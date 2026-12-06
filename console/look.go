@@ -33,3 +33,13 @@ func WithRoleLabels() Option {
 func WithCallTimeout(f func(view.Call) time.Duration) Option {
 	return func(c *config) { c.look = append(c.look, tui.WithCallTimeout(f)) }
 }
+
+// WithoutSystemPrompt leaves the system prompt out of the conversation.
+// By default its first line is a condensed row, "▸ system prompt · 3
+// parts, 12.3k chars", that a click or Ctrl-O on the selected row
+// expands into its parts, and a config entry that changes the
+// instructions in force adds a row naming the parts it added, rewrote
+// and dropped.
+func WithoutSystemPrompt() Option {
+	return func(c *config) { c.look = append(c.look, tui.WithoutSystemPrompt()) }
+}

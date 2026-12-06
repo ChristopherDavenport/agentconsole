@@ -9,6 +9,23 @@ versions may break the API.
 
 ### Added
 
+- A sub-agent's call reads as an answer: a renderer that is the new
+  `toolview.Answerer` hands back the call's answer as markdown, which is
+  drawn rendered, in a block of its own under the call's line, its
+  first lines and `… N more lines (ctrl+o)` while collapsed. The calls
+  the sub-agent made are a `· N calls` count on that line, shown one
+  line each, the newest few, while it runs, and whole, before the raw
+  arguments, when the call is expanded. A renderer that is no
+  Answerer, or declines, draws the call as before.
+- The system prompt is a condensed row at the top of the conversation,
+  `▸ system prompt · 3 parts, 12.3k chars`, and a config entry that
+  changes it adds a row naming the parts it added, rewrote and dropped.
+  Clicking the selected row, or Ctrl-O on it, shows each part's ID,
+  source, size and text, and the parts left out. `view.Row.Prompt`
+  (`view.Prompt`, `view.PromptPart`) carries it, resolved by
+  agentsession's settings fold; `console.WithoutSystemPrompt()` hides
+  the rows.
+
 - Copy and paste follow the OS: Cmd-C and Cmd-V on macOS, Ctrl-Shift-C
   and Ctrl-Shift-V elsewhere, where the terminal passes the chord on.
   Ctrl-C with a selection drawn and Ctrl-V still copy and paste. The
@@ -56,6 +73,8 @@ versions may break the API.
 - A message's role is a dot inline with its first line, where it was a
   label line over it: blue for the person's words, green for the
   agent's, the text indented under it. A message the host composed
+  keeps its label, which says where it came from. A copy leaves the dot
+  and the indent under it out: a copied message reads as its text.
   keeps its label, which says where it came from. A selection copies
   the dot with the text.
 - Dependencies: agentkit v0.0.24, agentsession v0.0.43, agentskill

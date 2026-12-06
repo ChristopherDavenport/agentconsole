@@ -76,6 +76,12 @@ func (o opts) flipped(f opts) opts {
 type rowSpan struct {
 	entry         string
 	start, height int
+	// deco is how many columns at the start of each of the block's lines
+	// are the client's decoration, not the row's text: a message's role
+	// dot and the indent under it, with the cursor's gutter. A copy
+	// leaves them out. A block with no entry has a span only for its
+	// deco.
+	deco int
 }
 
 // hiddenOutputs are the rows whose call's row carries their output, by
@@ -130,7 +136,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	// each, collapsed: a list of calls and thoughts that only say what
 	// ran reads as a list, while a message, a call that draws a body (a
 	// diff, an excerpt) and reasoning shown stand apart.
-	add := func(b, entry string, it item) {
+	add := func(b, entry string, it item, deco int) {
 		header := it.kind == itemTurn
 		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
 		b = wrap(b, w)
@@ -162,8 +168,11 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		if gap == "\n\n" {
 			at++
 		}
-		if entry != "" {
-			spans = append(spans, rowSpan{entry: entry, start: at, height: h})
+		if deco > 0 && sel != "" {
+			deco += gutter
+		}
+		if entry != "" || deco > 0 {
+			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco})
 		}
 		out.WriteString(gap + b)
 		at += h
@@ -172,13 +181,24 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	for _, it := range layout(m, gp) {
 		switch it.kind {
 		case itemTurn:
-			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it)
+			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0)
 		case itemQuiet:
-			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it)
+			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it, 0)
 		default:
 			r := m.Rows[it.row]
-			if b := renderRow(r, o.flipped(flips[r.EntryID]), tools, spin, w, md, ask); b != "" {
-				add(b, it.stop, it)
+			if r.Prompt != nil {
+				// Only the row's own flip shows it: the whole prompt is
+				// too long to come with every row's output.
+				add(promptRow(r.Prompt, flips[r.EntryID].output), it.stop, it, 0)
+				continue
+			}
+			ro := o.flipped(flips[r.EntryID])
+			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
+				deco := 0
+				if roleDot(r, ro) != "" {
+					deco = 2 // dotted's dot and space, or its indent
+				}
+				add(b, it.stop, it, deco)
 			}
 		}
 	}
@@ -199,7 +219,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 // workRow reports whether a row is work, a call's or reasoning's, and
 // not a message: drawn as one line, it is a line of a list.
 func workRow(r view.Row) bool {
-	if r.Call != nil {
+	if r.Call != nil || r.Prompt != nil {
 		return true
 	}
 	_, ok := r.Item.(*openresponses.ReasoningItem)
@@ -223,6 +243,8 @@ type outlineState struct {
 	all bool
 	// sums are the embedder's summarizers, by tool name.
 	sums toolview.Summarizers
+	// noPrompt leaves the system prompt's rows out (WithoutSystemPrompt).
+	noPrompt bool
 }
 
 // quietLine is a quiet run's line: the dot, what ran, and the key that
@@ -395,6 +417,9 @@ func (a asks) asked(c view.Call) []string {
 }
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
+	if row.Prompt != nil {
+		return promptRow(row.Prompt, false)
+	}
 	if f := row.Fold; f != nil {
 		s := fmt.Sprintf("[compaction] context from %s on, summary %d chars", shortID(f.FirstKept), f.SummaryLen)
 		if f.Pinned > 0 {
@@ -432,18 +457,11 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
 		// user typed is shown as typed.
-		var label, dot string
+		var label string
 		body := view.Clean(it.Text())
-		if !o.labels {
-			// The person's words and the agent's answer are marked by a
-			// dot inline; any other message keeps its label line below,
-			// which says where it came from.
-			switch {
-			case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
-				dot, tag = userDotStyle.Render("●"), trustTag(row.Provenance)+tag
-			case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
-				dot = agentDotStyle.Render("●")
-			}
+		dot := roleDot(row, o)
+		if dot != "" && it.Role == openresponses.RoleUser {
+			tag = trustTag(row.Provenance) + tag
 		}
 		if dot != "" {
 			if it.Role == openresponses.RoleAssistant {
@@ -494,7 +512,7 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("▾ reasoning"+tail) + tag + "\n" + dimStyle.Render(text)
 	case *openresponses.FunctionCall:
 		if row.Call != nil {
-			return renderCall(*row.Call, o, tools, tag, 0, spin, ask, width, md.tone())
+			return renderCall(*row.Call, o, tools, tag, 0, spin, ask, width, md)
 		}
 		return toolStyle.Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)
 	case *openresponses.FunctionCallOutput:
@@ -503,6 +521,23 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("[compaction]") + tag
 	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
+}
+
+// roleDot is the dot a message's row is drawn with, "" for a row that is
+// no message or keeps its label line. The person's words and the agent's
+// answer are marked by a dot inline; any other message keeps its label
+// line, which says where it came from.
+func roleDot(row view.Row, o opts) string {
+	it, ok := row.Item.(*openresponses.Message)
+	switch {
+	case !ok || o.labels:
+		return ""
+	case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
+		return userDotStyle.Render("●")
+	case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
+		return agentDotStyle.Render("●")
+	}
+	return ""
 }
 
 // WithRoleLabels draws each message under a label line, "user" or
@@ -629,8 +664,14 @@ func anyMoving(m view.Model) bool {
 // has a renderer in tools shows the renderer's head after its name and
 // its body under the line, each where the renderer gives one; the dot,
 // the name, the state and the client's notes are the client's always.
-func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth int, spin string, ask asks, width int, tn tone) string {
+//
+// A call whose renderer is a toolview.Answerer (a sub-agent's) is laid
+// out apart: ended, its answer in a block of its own, rendered as
+// markdown, and the calls it made hidden behind their count while
+// collapsed; running, those calls one line each, the newest few.
+func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth int, spin string, ask asks, width int, md *markdown) string {
 	pad := strings.Repeat("  ", depth)
+	tn := md.tone()
 	// The renderer reads the call as recorded; what the client draws of
 	// it is cleaned (view.Clean), and the renderer's spans in drawLine.
 	// The arguments, output and progress are cleaned where they are
@@ -656,14 +697,27 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	if custom && !o.output && isBare(r) {
 		name = style.Render(dotCh)
 	}
-	body, hasBody := toolBody(r, raw, o.output)
+	// A sub-agent's call: its answer once it ended, and, while it runs
+	// collapsed, its calls one line each.
+	answer, answered := "", false
+	if c.State == view.CallEnded {
+		answer, answered = toolAnswer(r, raw)
+	}
+	brief := !answered && !o.output && moving(c) && len(c.Children) > 0 && isAnswerer(r)
+	var body []toolview.Line
+	hasBody := false
+	if !answered {
+		body, hasBody = toolBody(r, raw, o.output)
+	}
 	// Collapsed, what an ended call says in one dim line (a count, a
 	// note) goes on the call's own line, so a call that only reports how
 	// much it produced is one line. A line it would push past the width
 	// keeps it under the call, whole, so a long command does not wrap
 	// through its count.
 	trail := ""
-	if !o.output && c.State == view.CallEnded {
+	if answered || brief {
+		trail = callCount(len(c.Children))
+	} else if !o.output && c.State == view.CallEnded {
 		switch {
 		case hasBody && len(body) == 1 && allDim(body[0]):
 			trail, body = drawLineIn(body[0], tn), nil
@@ -683,11 +737,16 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 			line += " " + drawLine(rhead)
 		}
 		line += state + clockOf(raw, ask) + tag
-		if hasBody && c.State == view.CallEnded && !c.Committed {
+		if (hasBody || answered) && c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
 		}
+		if trail != "" {
+			line += "  " + trail
+		}
 		b.WriteString(pad + line)
-		if c.Args != "" {
+		// A sub-agent's raw arguments come last, after its answer and its
+		// calls: what it was asked is read after what it found.
+		if c.Args != "" && !answered {
 			b.WriteString("\n" + pad + "  args: " + view.Clean(c.Args))
 		}
 	} else {
@@ -725,6 +784,9 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 			continue
 		}
 		b.WriteString("\n" + pad + "  " + drawLineIn(l, tn))
+	}
+	if answered {
+		b.WriteString("\n\n" + answerBlock(answer, pad+"  ", width, o.output, md))
 	}
 	switch c.State {
 	case view.CallDeferred:
@@ -764,8 +826,8 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		}
 	case view.CallEnded:
 		switch {
-		case hasBody:
-			// The renderer's body stands for the output.
+		case hasBody, answered:
+			// The renderer's body or answer stands for the output.
 		case o.output:
 			out := view.Clean(c.Output)
 			if !c.Committed {
@@ -790,10 +852,92 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	if c.Verdict != "" && c.Verdict != "proceed" {
 		b.WriteString("\n" + pad + "  " + dimStyle.Render("policy: "+c.Verdict))
 	}
-	for _, ch := range c.Children {
-		b.WriteString("\n" + renderCall(ch, o, tools, "", depth+1, spin, ask, width, tn))
+	switch {
+	case answered && !o.output:
+		// The calls are behind the count on the call's line.
+	case brief:
+		// While a sub-agent runs, what it is doing: its newest calls, one
+		// line each.
+		kids := c.Children
+		if n := len(kids) - agentCalls; n > 0 {
+			b.WriteString("\n" + pad + "  " + dimStyle.Render("… "+plural(n, "earlier call")))
+			kids = kids[n:]
+		}
+		for _, ch := range kids {
+			first, _, _ := strings.Cut(renderCall(ch, o, tools, "", depth+1, spin, ask, width, md), "\n")
+			b.WriteString("\n" + first)
+		}
+	default:
+		if answered && len(c.Children) > 0 {
+			b.WriteString("\n")
+		}
+		for _, ch := range c.Children {
+			b.WriteString("\n" + renderCall(ch, o, tools, "", depth+1, spin, ask, width, md))
+		}
+	}
+	if answered && o.output && c.Args != "" {
+		b.WriteString("\n" + pad + "  args: " + view.Clean(c.Args))
 	}
 	return b.String()
+}
+
+// agentCalls is how many of a running sub-agent's calls show under it:
+// the newest, one line each.
+const agentCalls = 4
+
+// answerLines is how many rendered lines of a sub-agent's answer show
+// while its call is collapsed.
+const answerLines = 6
+
+// callCount is the dim note of how many calls a sub-agent made, "" for
+// none.
+func callCount(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return dimStyle.Render("· " + plural(n, "call"))
+}
+
+// answerBlock is a sub-agent's answer rendered as the agent's messages
+// are, at pad, the width left after it; collapsed, its first lines and
+// the count of the rest.
+func answerBlock(answer, pad string, width int, full bool, md *markdown) string {
+	w := max(width-lipgloss.Width(pad), 1)
+	src := view.Clean(answer)
+	var out string
+	if md != nil {
+		out = md.render(src, w)
+	} else {
+		out = ansi.Wrap(src, w, "")
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if more := len(lines) - answerLines; !full && more > 0 {
+		lines = append(lines[:answerLines:answerLines], dimStyle.Render("… "+plural(more, "more line")+" (ctrl+o)"))
+	}
+	return pad + strings.Join(lines, "\n"+pad)
+}
+
+// isAnswerer reports whether r draws its calls' answers. A renderer whose
+// Answer panics still is: the panic is a decline of the one call.
+func isAnswerer(r toolview.Renderer) bool {
+	_, ok := r.(toolview.Answerer)
+	return ok
+}
+
+// toolAnswer is r's answer for c, and whether r gave one. It gave none
+// when r is no toolview.Answerer, declined, gave only blanks or panicked.
+func toolAnswer(r toolview.Renderer, c view.Call) (s string, ok bool) {
+	a, is := r.(toolview.Answerer)
+	if !is {
+		return "", false
+	}
+	defer func() {
+		if recover() != nil {
+			s, ok = "", false
+		}
+	}()
+	s, ok = a.Answer(c)
+	return s, ok && strings.TrimSpace(view.Clean(s)) != ""
 }
 
 // allDim reports whether every span of a line that has text is dim.
