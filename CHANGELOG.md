@@ -7,22 +7,6 @@ versions may break the API.
 
 ## Unreleased
 
-### Fixed
-
-- A code line in the agent's markdown that runs past the width now goes
-  on at its block's indent, in its colors, not back at the column of
-  what the block sits in (the left edge, a list's column, a quote's
-  bar). glamour wraps a code block with the text around it, after
-  indenting it; the client joins each broken line again and wraps it
-  under the block, keeping the spaces the break dropped.
-- A list item's second paragraph is drawn on lines of its own under the
-  item's text, set apart by a blank line, not run into the end of the
-  first paragraph ("itemsecond paragraph") or onto the last line of a
-  code block before it.
-- A wrapped line of a list item or a code block no longer runs one
-  column past the width when it ends in a comma, a period or another
-  character glamour breaks after: lipgloss's wrap kept that character
-  on a line it did not fit on.
 ### Added
 
 - A call that starts work going on after it returns (a process left
@@ -39,6 +23,23 @@ versions may break the API.
   on an earlier stretch): the view names that call's tool from the
   record (`view.Delivery.CallTool`). Before, such a result fell back to
   the unclassified color.
+
+### Fixed
+
+- A code line in the agent's markdown that runs past the width now goes
+  on at its block's indent, in its colors, not back at the column of
+  what the block sits in (the left edge, a list's column, a quote's
+  bar). glamour wraps a code block with the text around it, after
+  indenting it; the client joins each broken line again and wraps it
+  under the block, keeping the spaces the break dropped.
+- A list item's second paragraph is drawn on lines of its own under the
+  item's text, set apart by a blank line, not run into the end of the
+  first paragraph ("itemsecond paragraph") or onto the last line of a
+  code block before it.
+- A wrapped line of a list item or a code block no longer runs one
+  column past the width when it ends in a comma, a period or another
+  character glamour breaks after: lipgloss's wrap kept that character
+  on a line it did not fit on.
 
 ## v0.0.29 - 2026-12-06
 
