@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -201,7 +202,7 @@ func TestMarkdownListItemsWrapUnderTheirText(t *testing.T) {
 				t.Errorf("rendered\n%s\nwant\n%s", got, tc.want)
 			}
 			if tc.same {
-				tr, err := md.renderer(width)
+				tr, err := glamour.NewTermRenderer(glamour.WithStyles(mdStyle(md.dark, md.inline)), glamour.WithWordWrap(width))
 				if err != nil {
 					t.Fatal(err)
 				}
