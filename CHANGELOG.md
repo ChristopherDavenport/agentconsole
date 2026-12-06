@@ -56,8 +56,8 @@ versions may break the API.
 - A message's role is a dot inline with its first line, where it was a
   label line over it: blue for the person's words, green for the
   agent's, the text indented under it. A message the host composed
-  keeps its label, which says where it came from. A selection copies
-  the dot with the text.
+  keeps its label, which says where it came from. A copy leaves the dot
+  and the indent under it out: a copied message reads as its text.
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
   v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
   openresponses v0.0.22.

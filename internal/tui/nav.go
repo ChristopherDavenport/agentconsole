@@ -276,7 +276,7 @@ func (m *Model) click(x, y int) tea.Cmd {
 // clickRow is a click on line of the conversation's content.
 func (m *Model) clickRow(line int) tea.Cmd {
 	for _, sp := range m.spans {
-		if line < sp.start || line >= sp.start+sp.height {
+		if sp.entry == "" || line < sp.start || line >= sp.start+sp.height {
 			continue
 		}
 		if sp.entry != m.curEntry {

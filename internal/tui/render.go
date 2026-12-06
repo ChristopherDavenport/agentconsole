@@ -76,6 +76,12 @@ func (o opts) flipped(f opts) opts {
 type rowSpan struct {
 	entry         string
 	start, height int
+	// deco is how many columns at the start of each of the block's lines
+	// are the client's decoration, not the row's text: a message's role
+	// dot and the indent under it, with the cursor's gutter. A copy
+	// leaves them out. A block with no entry has a span only for its
+	// deco.
+	deco int
 }
 
 // hiddenOutputs are the rows whose call's row carries their output, by
@@ -130,7 +136,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	// each, collapsed: a list of calls and thoughts that only say what
 	// ran reads as a list, while a message, a call that draws a body (a
 	// diff, an excerpt) and reasoning shown stand apart.
-	add := func(b, entry string, it item) {
+	add := func(b, entry string, it item, deco int) {
 		header := it.kind == itemTurn
 		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
 		b = wrap(b, w)
@@ -162,8 +168,11 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		if gap == "\n\n" {
 			at++
 		}
-		if entry != "" {
-			spans = append(spans, rowSpan{entry: entry, start: at, height: h})
+		if deco > 0 && sel != "" {
+			deco += gutter
+		}
+		if entry != "" || deco > 0 {
+			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco})
 		}
 		out.WriteString(gap + b)
 		at += h
@@ -172,13 +181,18 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	for _, it := range layout(m, gp) {
 		switch it.kind {
 		case itemTurn:
-			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it)
+			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0)
 		case itemQuiet:
-			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it)
+			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it, 0)
 		default:
 			r := m.Rows[it.row]
-			if b := renderRow(r, o.flipped(flips[r.EntryID]), tools, spin, w, md, ask); b != "" {
-				add(b, it.stop, it)
+			ro := o.flipped(flips[r.EntryID])
+			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
+				deco := 0
+				if roleDot(r, ro) != "" {
+					deco = 2 // dotted's dot and space, or its indent
+				}
+				add(b, it.stop, it, deco)
 			}
 		}
 	}
@@ -432,18 +446,11 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
 		// user typed is shown as typed.
-		var label, dot string
+		var label string
 		body := view.Clean(it.Text())
-		if !o.labels {
-			// The person's words and the agent's answer are marked by a
-			// dot inline; any other message keeps its label line below,
-			// which says where it came from.
-			switch {
-			case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
-				dot, tag = userDotStyle.Render("●"), trustTag(row.Provenance)+tag
-			case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
-				dot = agentDotStyle.Render("●")
-			}
+		dot := roleDot(row, o)
+		if dot != "" && it.Role == openresponses.RoleUser {
+			tag = trustTag(row.Provenance) + tag
 		}
 		if dot != "" {
 			if it.Role == openresponses.RoleAssistant {
@@ -503,6 +510,23 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("[compaction]") + tag
 	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
+}
+
+// roleDot is the dot a message's row is drawn with, "" for a row that is
+// no message or keeps its label line. The person's words and the agent's
+// answer are marked by a dot inline; any other message keeps its label
+// line, which says where it came from.
+func roleDot(row view.Row, o opts) string {
+	it, ok := row.Item.(*openresponses.Message)
+	switch {
+	case !ok || o.labels:
+		return ""
+	case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
+		return userDotStyle.Render("●")
+	case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
+		return agentDotStyle.Render("●")
+	}
+	return ""
 }
 
 // WithRoleLabels draws each message under a label line, "user" or

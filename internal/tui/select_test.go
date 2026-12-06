@@ -110,7 +110,7 @@ func TestCtrlCCopiesWholeLinesBetween(t *testing.T) {
 	ya, yw := lineOf(a.screen(), "turn 1 · answer"), lineOf(a.screen(), "hello world")
 	a.dragCells(0, ya, 13, yw)
 	a.key("ctrl+c")
-	want := "turn 1 · answer\n● hello world"
+	want := "turn 1 · answer\nhello world"
 	if got := a.copied(); len(got) != 1 || got[0] != want {
 		t.Errorf("copied %q, want [%q]", got, want)
 	}

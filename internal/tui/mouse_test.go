@@ -6,7 +6,10 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/ChristopherDavenport/agentsession"
 	"github.com/ChristopherDavenport/agenttool"
+	"github.com/ChristopherDavenport/agentturn"
+	"github.com/ChristopherDavenport/openresponses"
 )
 
 // The mouse acts where it starts: the wheel scrolls what it is over, and
@@ -159,14 +162,52 @@ func TestADragInTheConversationStaysOnTheConversation(t *testing.T) {
 	}
 	a.key("ctrl+c")
 	got := a.copied()
-	// The answer's first line carries its role dot, which a copy keeps.
-	if len(got) != 1 || !strings.HasPrefix(strings.TrimPrefix(got[0], "● "), "hello world") {
+	// The answer's role dot is the client's, which a copy leaves out.
+	if len(got) != 1 || !strings.HasPrefix(got[0], "hello world") {
 		t.Fatalf("copied %q, want the answer first", got)
 	}
 	for _, not := range []string{"typed", "> ", "─", "idle"} {
 		if strings.Contains(got[0], not) {
 			t.Errorf("the copy ran past the conversation into %q: %q", not, got[0])
 		}
+	}
+}
+
+// A copied message reads as its text: the role's dot on its first line
+// and the indent under it on the others are left out, the person's and
+// the agent's alike.
+func TestACopyLeavesTheRoleDotOut(t *testing.T) {
+	a := newApp(t, cfgWith(say(nil, nil, "First **bold** line.\n\nSecond paragraph.")))
+	long := strings.Repeat("word ", 20) + "end"
+	human := agentturn.ContextWithTrigger(a.ctx, agentturn.Trigger{Kind: agentsession.TriggerHuman, Source: "terminal"})
+	if _, err := a.ctl.Prompt(human, openresponses.UserText(long)); err != nil {
+		t.Fatal(err)
+	}
+	s := a.waitFor("the answer", all(has("Second paragraph.", "idle"), lacks("(not committed yet)")))
+	from, to := lineOf(s, "● word"), lineOf(s, "Second paragraph.")
+	if from < 0 || to < 0 {
+		t.Fatalf("no message on the screen:\n%s", s)
+	}
+	a.dragCells(0, from, 80, to)
+	a.key("ctrl+c")
+	got := a.copied()
+	if len(got) != 1 {
+		t.Fatalf("copied %q, want one copy", got)
+	}
+	t.Logf("copied:\n%s", got[0])
+	if strings.Contains(got[0], "●") {
+		t.Errorf("the copy kept a role dot: %q", got[0])
+	}
+	for _, l := range strings.Split(got[0], "\n") {
+		if strings.HasPrefix(l, " ") {
+			t.Errorf("the copy kept the indent under a dot: %q", l)
+		}
+	}
+	if !strings.HasPrefix(got[0], "word word") || !strings.Contains(got[0], "end\n") {
+		t.Errorf("copied %q, want the person's message as typed first", got[0])
+	}
+	if !strings.Contains(got[0], "First bold line.") || !strings.HasSuffix(got[0], "\nSecond paragraph.") {
+		t.Errorf("copied %q, want the answer's two lines", got[0])
 	}
 }
 
