@@ -102,8 +102,7 @@ func TestOneLineCallsAreAListAndATallerOneStandsApart(t *testing.T) {
 		}
 		want := []string{
 			"turn 1 · answer",
-			"agent",
-			"on it",
+			"● on it",
 			"",
 			"turns 2–4 · 4 calls",
 			`○ bash command="a"  · 8 lines (ctrl+o)`,
@@ -116,16 +115,15 @@ func TestOneLineCallsAreAListAndATallerOneStandsApart(t *testing.T) {
 			`○ bash command="c"  · 8 lines (ctrl+o)`,
 			"",
 			"turn 5 · answer",
-			"agent",
-			"done",
+			"● done",
 		}
 		if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("sel %q: drawn\n%s\nwant\n%s", sel, strings.Join(lines, "\n"), strings.Join(want, "\n"))
 		}
 		at := map[string][2]int{
-			"turn:r0": {0, 1}, "m0": {1, 2}, "turn:r1": {4, 1},
-			"e_a": {5, 1}, "e_b": {6, 1}, "e_e": {8, 3}, "e_c": {12, 1},
-			"turn:r4": {14, 1}, "m9": {15, 2},
+			"turn:r0": {0, 1}, "m0": {1, 1}, "turn:r1": {3, 1},
+			"e_a": {4, 1}, "e_b": {5, 1}, "e_e": {7, 3}, "e_c": {11, 1},
+			"turn:r4": {13, 1}, "m9": {14, 1},
 		}
 		if len(spans) != len(at) {
 			t.Errorf("sel %q: %d spans, want %d: %+v", sel, len(spans), len(at), spans)
@@ -243,8 +241,7 @@ func TestCollapsedReasoningAndCallsAreAList(t *testing.T) {
 		`○ bash command="b"  · 8 lines (ctrl+o)`,
 		"",
 		"turn 3 · answer",
-		"agent",
-		"done",
+		"● done",
 	}, "\n")
 	if got := plain(out); got != want {
 		t.Errorf("collapsed, drawn\n%s\nwant\n%s", got, want)

@@ -49,7 +49,7 @@ func TestCtrlCCopiesTheSelectedText(t *testing.T) {
 	a.waitFor("the answer", all(has("hello world", "idle"), prompted("hi")))
 
 	// The drag draws the selection and copies nothing on its own.
-	a.drag("hello world", 0, 11)
+	a.drag("hello world", 2, 13)
 	if !a.m.Selecting() {
 		t.Fatalf("the selection is not drawn after the release:\n%s", a.screen())
 	}
@@ -83,7 +83,7 @@ func TestCtrlCCopiesWhileARunGoes(t *testing.T) {
 	a.submit("hi")
 	g.arrive(t, "hold")
 	a.waitFor("the first chunk streaming", all(has("hel"+cursor, "writing"), prompted("hi")))
-	a.drag("hel", 0, 3)
+	a.drag("hel", 2, 5)
 	a.key("ctrl+c")
 	if got := a.copied(); len(got) != 1 || got[0] != "hel" {
 		t.Errorf("copied %q, want [\"hel\"]", got)
@@ -102,15 +102,15 @@ func TestCtrlCCopiesWhileARunGoes(t *testing.T) {
 func TestCtrlCCopiesWholeLinesBetween(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, "hello world")))
 	a.submit("hi")
-	// Committed, so the label is the committed one.
+	// Committed, so the header is the committed one.
 	a.waitFor("the answer", all(has("hello world", "idle"), lacks("(not committed yet)")))
 
-	// From the label's line to the text's: whole lines between, columns
+	// From the header's line to the text's: whole lines between, columns
 	// on the two ends.
-	ya, yw := lineOf(a.screen(), "agent"), lineOf(a.screen(), "hello world")
-	a.dragCells(0, ya, 11, yw)
+	ya, yw := lineOf(a.screen(), "turn 1 · answer"), lineOf(a.screen(), "hello world")
+	a.dragCells(0, ya, 13, yw)
 	a.key("ctrl+c")
-	want := "agent\nhello world"
+	want := "turn 1 · answer\n● hello world"
 	if got := a.copied(); len(got) != 1 || got[0] != want {
 		t.Errorf("copied %q, want [%q]", got, want)
 	}
@@ -154,7 +154,7 @@ func TestAKeyButCtrlCClearsTheSelection(t *testing.T) {
 	a.submit("hi")
 	a.waitFor("the answer", all(has("hello world", "idle")))
 
-	a.drag("hello world", 0, 11)
+	a.drag("hello world", 2, 13)
 	a.key("esc")
 	if a.m.Selecting() {
 		t.Errorf("the selection is still drawn after a key:\n%s", a.screen())
@@ -210,7 +210,7 @@ func TestTheSelectionStaysOnItsTextWhileARunStreams(t *testing.T) {
 	// selection moves its text but not the selection (see the plan).
 	a.waitFor("the first chunk streaming", all(has("first words"+cursor, "writing"), promptRow("hi")))
 	y := lineOf(a.screen(), "first words")
-	a.drag("first words", 0, 11)
+	a.drag("first words", 2, 13)
 
 	g.release("hold")
 	s := a.waitFor("the answer committed", all(has("line 40", "idle")))
@@ -237,7 +237,7 @@ func TestTheSelectionStaysOnItsTextWhenScrolled(t *testing.T) {
 	a.submit("hi")
 	a.waitFor("the answer", all(has("line 40", "idle"), lacks("(not committed yet)")))
 
-	a.drag("line 40", 0, 7)
+	a.drag("line 40", 2, 9)
 	for range 5 {
 		a.send(tea.MouseWheelMsg{X: 0, Y: 5, Button: tea.MouseWheelUp})
 	}

@@ -25,6 +25,8 @@ import (
 // with none, the markers and labels carry the meaning.
 var (
 	userStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
+	userDotStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
+	agentDotStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	assistantStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	toolStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
@@ -58,11 +60,15 @@ const partialLines = 5
 type opts struct {
 	reasoning bool // reasoning rows expanded
 	output    bool // tool arguments and output in full
+	// labels draws a message under a label line ("user", "agent"), where
+	// the default is a colored dot inline with its first line
+	// (WithRoleLabels). The host's, never flipped by a key.
+	labels bool
 }
 
 // flipped is o with the switches set in f the other way round.
 func (o opts) flipped(f opts) opts {
-	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output}
+	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output, labels: o.labels}
 }
 
 // rowSpan is where a selectable row's block sits in the rendered
@@ -420,8 +426,33 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
 		// user typed is shown as typed.
-		var label string
+		var label, dot string
 		body := view.Clean(it.Text())
+		if !o.labels {
+			// The person's words and the agent's answer are marked by a
+			// dot inline; any other message keeps its label line below,
+			// which says where it came from.
+			switch {
+			case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
+				dot, tag = userDotStyle.Render("●"), trustTag(row.Provenance)+tag
+			case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
+				dot = agentDotStyle.Render("●")
+			}
+		}
+		if dot != "" {
+			if it.Role == openresponses.RoleAssistant {
+				body = md.render(body, max(width-2, 1))
+			} else {
+				body = ansi.Wrap(body, max(width-2, 1), "")
+			}
+			if r := view.Clean(refusals(it)); r != "" {
+				if body != "" {
+					body += "\n"
+				}
+				body += warnStyle.Render("refusal:") + " " + r
+			}
+			return dotted(dot, body+tail, tag)
+		}
 		switch {
 		case it.Role == openresponses.RoleUser:
 			label = wordsLabel(row.Words, row.Provenance)
@@ -466,6 +497,27 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		return dimStyle.Render("[compaction]") + tag
 	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
+}
+
+// WithRoleLabels draws each message under a label line, "user" or
+// "agent", as before the dots: for a host whose people read the words
+// better than the colors, or copy a message with its label.
+func WithRoleLabels() Option { return func(m *Model) { m.o.labels = true } }
+
+// dotted is a message's body with its role's dot inline: the dot and a
+// space before the first line and two spaces before each line after it,
+// so the body keeps its own wrapping and indent at two columns less,
+// and the row's tags at the end of the first line.
+func dotted(dot, body, tag string) string {
+	lines := strings.Split(body, "\n")
+	for i, l := range lines {
+		if i == 0 {
+			lines[i] = dot + " " + trimPadding(l) + tag
+			continue
+		}
+		lines[i] = "  " + l
+	}
+	return strings.Join(lines, "\n")
 }
 
 // refusals is the text of a message's refusal parts, joined by

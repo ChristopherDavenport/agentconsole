@@ -222,7 +222,7 @@ func TestAForksOriginOpensReadOnly(t *testing.T) {
 	a.press("down", "enter") // the branch first, then the origin
 	s = a.waitFor("the origin opened", all(has("VIEWING origin", "origin later", "read only"), lacks("branches of session")))
 	// The cursor starts on the entry the fork was made at.
-	if l := lineWith(s, "▶"); !strings.Contains(l, "agent") {
+	if l := lineWith(s, "▶"); !strings.Contains(l, "origin answer") {
 		t.Errorf("the cursor is not on the fork point (the origin's answer): %q\n%s", l, s)
 	}
 

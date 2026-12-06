@@ -18,6 +18,8 @@ versions may break the API.
 - `console.WithMarkdownCode(dark, light)`: the host sets the color of
   inline code in the agent's markdown, on a dark terminal and on a light
   one; an empty color keeps the default.
+- `console.WithRoleLabels()`: each message is drawn under a "user" or
+  "agent" label line, as before the role dots.
 
 ### Changed
 
@@ -29,6 +31,11 @@ versions may break the API.
   row of one line and the one-line calls and quiet runs' lines around it
   have no blank line between them, under any header. A message, a call
   with a body and reasoning shown still stand apart.
+- A message's role is a dot inline with its first line, where it was a
+  label line over it: blue for the person's words, green for the
+  agent's, the text indented under it. A message the host composed
+  keeps its label, which says where it came from. A selection copies
+  the dot with the text.
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
   v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
   openresponses v0.0.22.

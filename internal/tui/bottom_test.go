@@ -35,10 +35,10 @@ func TestAtTheBottomADragCopiesTheTextUnderIt(t *testing.T) {
 	a.submit("hi")
 	a.waitFor("the answer", all(has("hello world", "idle"), lacks("(not committed yet)")))
 
-	ya, yw := lineOf(a.screen(), "agent"), lineOf(a.screen(), "hello world")
-	a.dragCells(0, ya, 11, yw)
+	ya, yw := lineOf(a.screen(), "turn 1 · answer"), lineOf(a.screen(), "hello world")
+	a.dragCells(0, ya, 13, yw)
 	a.key("ctrl+c")
-	if got, want := a.copied(), "agent\nhello world"; len(got) != 1 || got[0] != want {
+	if got, want := a.copied(), "turn 1 · answer\n● hello world"; len(got) != 1 || got[0] != want {
 		t.Errorf("copied %q, want [%q]", got, want)
 	}
 }

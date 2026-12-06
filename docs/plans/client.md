@@ -2247,7 +2247,22 @@ each is its own change.
   have no blank line between them, whatever header they are under (a
   header always breaks the list, since it is not work). A message, a
   call with a body under it and reasoning shown keep the blank line.
-- **Exported names added:** `console.WithMarkdownCode`.
+- **A role is a dot.** The label line over each message ("user",
+  "agent") cost a line per message and said with a word what its color
+  already said. Now the person's words start with a blue `●` and the
+  agent's answer with a green one, inline with the first line, the body
+  drawn two columns narrower and indented under it, so glamour's
+  wrapping and indent hold. The row's tags (streaming, hidden, trust)
+  end the first line. Only those two are dotted: a message the host
+  composed, an unclaimed one and a role the client does not know keep
+  their dim label line, which says where the message came from.
+  `console.WithRoleLabels()` draws the labels as before; it is the
+  host's, a field of the render switches a key never flips. A selection
+  copies the dot and the indent with the text, as it is drawn: the copy
+  is cut from the frame, and keeping them out would need the frame to
+  say which cells are decoration.
+- **Exported names added:** `console.WithMarkdownCode`,
+  `console.WithRoleLabels`.
 
 ## Open questions
 
