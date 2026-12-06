@@ -17,8 +17,8 @@ func TestAClockThatReadsBeforeTheStartShowsNone(t *testing.T) {
 	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	running := view.Call{CallID: "c1", Name: "bash", State: view.CallRunning, Started: start}
 	early := asks{now: start.Add(-5 * time.Second), timeout: func(view.Call) time.Duration { return 2 * time.Minute }}
-	if got := clockOf(running, early); got != dimStyle.Render(" · 0s / 2m") {
-		t.Errorf("clock %q, want the zero elapsed time, dim", got)
+	if got := clockOf(running, early); got != early.toolStyle("bash").Render(" · 0s / 2m") {
+		t.Errorf("clock %q, want the zero elapsed time, in the call's color", got)
 	}
 }
 

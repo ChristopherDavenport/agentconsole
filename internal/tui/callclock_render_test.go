@@ -26,8 +26,8 @@ func TestARunningCallShowsItsElapsedAndTimeout(t *testing.T) {
 	if got := plain(draw(running, a, opts{output: true})); !strings.HasSuffix(strings.Split(got, "\n")[0], "[running] · 12s / 2m") {
 		t.Errorf("expanded:\n%s", got)
 	}
-	if got := clockOf(running, a); got != dimStyle.Render(" · 12s / 2m") {
-		t.Errorf("early: %q, want dim", got)
+	if got := clockOf(running, a); got != a.toolStyle("bash").Render(" · 12s / 2m") {
+		t.Errorf("early: %q, want the call's color", got)
 	}
 	late := asks{now: start.Add(100 * time.Second), timeout: two}
 	if got := clockOf(running, late); got != warnStyle.Render(" · 1m40s / 2m") {

@@ -129,21 +129,21 @@ func TestTheRunLineIsOneLineAtAnyWidth(t *testing.T) {
 		30: "⠹ running mcp__github__search_",     // too little room: the figures go
 		8:  "⠹ runnin",
 	} {
-		got := ansi.Strip(runLine(stateRunning, phase, figures, "⠹", width))
+		got := ansi.Strip(runLine(Palette{}, stateRunning, phase, figures, "⠹", width))
 		if got != want || lipgloss.Width(got) > width {
 			t.Errorf("at %d: %q, want %q", width, got, want)
 		}
 	}
-	if got := ansi.Strip(runLine(stateRunning, "", "", "⠹", 40)); got != "⠹ running" {
+	if got := ansi.Strip(runLine(Palette{}, stateRunning, "", "", "⠹", 40)); got != "⠹ running" {
 		t.Errorf("with no phase or figures: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateAborting, "writing", figures, "⠹", 40)); got != "⠹ "+figures+" aborting" {
+	if got := ansi.Strip(runLine(Palette{}, stateAborting, "writing", figures, "⠹", 40)); got != "⠹ "+figures+" aborting" {
 		t.Errorf("aborting: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateRequiresAction, "", figures, "", 40)); got != "◆ requires action "+figures {
+	if got := ansi.Strip(runLine(Palette{}, stateRequiresAction, "", figures, "", 40)); got != "◆ requires action "+figures {
 		t.Errorf("requires action: %q", got)
 	}
-	if got := ansi.Strip(runLine(stateRequiresAction, "", figures, "", 30)); got != "◆ requires action" {
+	if got := ansi.Strip(runLine(Palette{}, stateRequiresAction, "", figures, "", 30)); got != "◆ requires action" {
 		t.Errorf("requires action, too narrow, the figures go first: %q", got)
 	}
 }

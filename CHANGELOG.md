@@ -21,6 +21,12 @@ versions may break the API.
   colors the conversation is drawn in (role dots and labels first; each
   field documented with its default). The person's and the agent's dots
   and labels take `Palette.User` and `Palette.Agent`.
+- A call's row is drawn in its tool's origin's color in every state: the
+  dot, the name, and while it runs the spinner, the `[running]` state and
+  the elapsed clock (no longer the run's blue; the timeout's warn color
+  past four fifths of it stays). A quiet run of one tool marks its line
+  in that tool's color. `Palette.Running` (default "12") replaces the
+  run line's blue and is the only color the run line takes.
 
 ### Fixed
 

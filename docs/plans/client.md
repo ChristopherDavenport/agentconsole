@@ -2437,3 +2437,13 @@ raw lines of the report among the calls it made, prose and data mixed.
   documented on the type.
 - **Role dots and labels** take User and Agent; the person's label is
   bold in the user color, the agent's bold in the agent color.
+- **A call is its origin's color in every state**, the spinner, the
+  `[running]` state and the clock included; motion is the spinner's
+  glyph alone. Two places are decided, not left to the brief: the
+  deferred glyph `◆` takes the origin color too (it was the warn color;
+  the glyph says the state), and the elapsed clock is the origin color
+  rather than dim, with the warn color kept past four fifths of the
+  timeout because it is a warning. `runStyle` is gone: the run line's
+  color is `Palette.Running`.
+- **A quiet run's mark** is the origin color of its one tool; a run of
+  several tools takes the Unknown color.

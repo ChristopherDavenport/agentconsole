@@ -27,7 +27,6 @@ var (
 	assistantStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	toolStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
-	runStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
 	warnStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	errStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	emphStyle      = lipgloss.NewStyle().Bold(true)
@@ -180,7 +179,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		case itemTurn:
 			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0)
 		case itemQuiet:
-			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it, 0)
+			add(quietLine(m, it.quiet, it.open, gp.sums, ask, w), it.stop, it, 0)
 		default:
 			r := m.Rows[it.row]
 			if r.Prompt != nil {
@@ -246,8 +245,14 @@ type outlineState struct {
 
 // quietLine is a quiet run's line: the dot, what ran, and the key that
 // opens it, or closes it when it is open.
-func quietLine(m view.Model, q *view.QuietRun, open bool, sums toolview.Summarizers, width int) string {
-	return foldLine(summaryOf(m, q.Calls, q.Tools, sums), open, width)
+func quietLine(m view.Model, q *view.QuietRun, open bool, sums toolview.Summarizers, a asks, width int) string {
+	// The mark is the origin's color of the run's tool; a run of several
+	// tools has none, and takes the unclassified color.
+	style := a.pal.toolStyle(toolview.Unknown)
+	if len(q.Tools) == 1 {
+		style = a.toolStyle(q.Tools[0].Name)
+	}
+	return foldLine(summaryOf(m, q.Calls, q.Tools, sums), open, style, width)
 }
 
 // loudOf reports the calls whose tool's renderer is [toolview.Loud], or
@@ -282,9 +287,9 @@ func isLoud(r toolview.Renderer) (loud bool) {
 
 // foldLine is a quiet run's line: one line, cut to width, so a long
 // summary never wraps.
-func foldLine(text string, open bool, width int) string {
+func foldLine(text string, open bool, style lipgloss.Style, width int) string {
 	text = strings.ReplaceAll(text, "\n", " ")
-	hint, mark := " (ctrl+o to expand)", toolStyle.Render("○ ")
+	hint, mark := " (ctrl+o to expand)", style.Render("○ ")
 	if open {
 		hint, mark = " (ctrl+o to collapse)", dimStyle.Render("▾ ")
 	}
@@ -515,9 +520,10 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		if row.Call != nil {
 			return renderCall(*row.Call, o, tools, tag, 0, spin, ask, width, md)
 		}
-		return toolStyle.Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)
+		return ask.toolStyle(it.Name).Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)
 	case *openresponses.FunctionCallOutput:
-		return toolStyle.Render("↳ result "+view.CleanLine(it.CallID)) + tag + "\n" + clip(view.Clean(it.Output.String()), o.output)
+		// A result whose call is not on the record has no tool to name.
+		return ask.pal.toolStyle(toolview.Unknown).Render("↳ result "+view.CleanLine(it.CallID)) + tag + "\n" + clip(view.Clean(it.Output.String()), o.output)
 	case *openresponses.Compaction:
 		return dimStyle.Render("[compaction]") + tag
 	}
@@ -688,13 +694,15 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	raw := c
 	c.Name = view.CleanLine(c.Name)
 	c.Reason, c.Withdrawn, c.Verdict = view.CleanLine(c.Reason), view.CleanLine(c.Withdrawn), view.CleanLine(c.Verdict)
-	// The dot, in the style of the call's state, and the name after it.
-	dotCh, style, state := "○", toolStyle, " ["+c.State.String()+"]"
+	// The dot, the state and the name are the call's origin's color in
+	// every state, in motion too: the spinner says it moves, the color
+	// says whose tool it is.
+	dotCh, style, state := "○", ask.toolStyle(raw.Name), " ["+c.State.String()+"]"
 	switch {
 	case moving(c):
-		dotCh, style, state = dot(spin), runStyle, runStyle.Render(state)
+		dotCh, state = dot(spin), style.Render(state)
 	case c.State == view.CallDeferred && !c.HeldBeside:
-		dotCh, style = "◆", warnStyle
+		dotCh = "◆"
 	}
 	name := style.Render(dotCh + " " + c.Name)
 	r := tools[raw.Name]
@@ -1236,9 +1244,10 @@ func turnState(m view.Model, busy, aborting bool) runState {
 // to the room the figures leave it, and below minPhase columns the
 // figures go first; the state's words are cut only when the figures are
 // gone.
-func runLine(s runState, phase, figures, spin string, width int) string {
+func runLine(pal Palette, s runState, phase, figures, spin string, width int) string {
+	pal = pal.or()
 	var word string
-	style := runStyle
+	style := pal.style(pal.Running)
 	switch s {
 	case stateIdle:
 		word, style = "○ idle", dimStyle
@@ -1407,8 +1416,9 @@ func elapsed(d time.Duration) string {
 }
 
 // clockOf is how long a running call has run, " · 12s", and the
-// host's timeout for it after a slash, " · 12s / 2m", dim, in the warn
-// color past four fifths of the timeout. It is "" for a call not
+// host's timeout for it after a slash, " · 12s / 2m", in the call's
+// origin's color, and in the warn color past four fifths of the timeout
+// (a warning, not a state). It is "" for a call not
 // running or when its start or the time now is not known.
 func clockOf(c view.Call, a asks) string {
 	if c.State != view.CallRunning || c.Started.IsZero() || a.now.IsZero() {
@@ -1418,7 +1428,7 @@ func clockOf(c view.Call, a asks) string {
 	// another host can be later than now): a negative span is none.
 	d := max(a.now.Sub(c.Started), 0)
 	s := " · " + elapsed(d)
-	style := dimStyle
+	style := a.toolStyle(c.Name)
 	if a.timeout != nil {
 		if t := a.timeout(c); t > 0 {
 			s += " / " + span(t)

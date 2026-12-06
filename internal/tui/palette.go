@@ -73,6 +73,31 @@ func (p Palette) user() lipgloss.Style { return p.style(p.or().User) }
 // agent is the style of the agent's dot and label.
 func (p Palette) agent() lipgloss.Style { return p.style(p.or().Agent) }
 
+// toolStyle is the style of a call whose tool has origin o.
+func (p Palette) toolStyle(o toolview.Origin) lipgloss.Style {
+	p = p.or()
+	switch o {
+	case toolview.Workspace:
+		return p.style(p.Workspace)
+	case toolview.Harness:
+		return p.style(p.Harness)
+	}
+	return p.style(p.Unknown)
+}
+
+// originOf is the origin of the tool named name.
+func (a asks) originOf(name string) toolview.Origin {
+	if a.origin == nil {
+		return toolview.Unknown
+	}
+	return a.origin(name)
+}
+
+// toolStyle is the style of the call of the tool named name.
+func (a asks) toolStyle(name string) lipgloss.Style {
+	return a.pal.toolStyle(a.originOf(name))
+}
+
 // WithPalette draws the rows in p's colors; its empty fields keep the
 // defaults.
 func WithPalette(p Palette) Option { return func(m *Model) { m.pal = p.or() } }
