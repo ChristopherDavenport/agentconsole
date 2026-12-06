@@ -41,9 +41,15 @@ const (
 func renderDelivery(row view.Row, o opts, tag string, width int, md *markdown, ask asks) string {
 	d := row.Delivery
 	name := d.Name
+	// The result is drawn as the call that started its work, in that
+	// call's colors: the call drawn above, or wherever the record holds
+	// it, folded away or on an earlier stretch.
 	call, linked := ask.calls[row.ResultOf]
-	if linked {
+	switch {
+	case linked:
 		name = call.Name
+	case d.CallTool != "":
+		name = d.CallTool
 	}
 	if name == "" {
 		name = "process"

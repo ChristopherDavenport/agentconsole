@@ -23,6 +23,22 @@ versions may break the API.
   column past the width when it ends in a comma, a period or another
   character glamour breaks after: lipgloss's wrap kept that character
   on a line it did not fit on.
+### Added
+
+- A call that starts work going on after it returns (a process left
+  running, a sub-agent run in the background) is drawn in motion until
+  that work ends: the running dot, ` [background]` and how long the
+  work has gone on; then as a done call that says how it ended
+  (` · ended: exited 0`). It is read from the agenttool `Background`
+  records the tool writes beside the call (`view.Call.Background`,
+  `view.CallBackground`); a delivered result that answers the call ends
+  it too. The run line does not count it: background work does not make
+  the session read as running.
+- A delivered background result is drawn in the color of the call that
+  started its work even when that call is not on the screen (folded, or
+  on an earlier stretch): the view names that call's tool from the
+  record (`view.Delivery.CallTool`). Before, such a result fell back to
+  the unclassified color.
 
 ## v0.0.29 - 2026-12-06
 
