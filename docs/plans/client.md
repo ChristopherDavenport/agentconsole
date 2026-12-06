@@ -2470,3 +2470,23 @@ raw lines of the report among the calls it made, prose and data mixed.
   up among the conversation rows; the view carries only the IDs. A call is
   always above its result in the line, so it is on the path whenever its
   result is.
+- **The TUI draws a result as its call's tool row.** `renderDelivery`
+  (internal/tui/delivery.go): the mark `↩`, the name in the call's origin's
+  color (the call's tool name when the call is drawn, else the header's, else
+  "process"), the header's words, `(call above)` when the call is drawn, and
+  the trust tags with `· not your words`. Collapsed, that line and the
+  payload's size (`· N lines (ctrl+o)`); expanded, the payload under it, a
+  sub-agent's answer as markdown (answerBlock), a process's output as plain
+  text. The command is cut to 60 runes; the framing is never drawn.
+- **A call with a result is never in a quiet run.** Its `→ result below`
+  mark and its link must show, and a run's summary line hides both: the
+  outline's loud predicate keeps such calls out (layout's loudWithResults).
+- **No toolview hook for delivered results.** The default rendering is the
+  call's own row; there is no `Delivered` optional interface on toolview
+  yet. An embedder whose tool's result needs its own styling adds one when a
+  renderer asks for it.
+- **The jump is a key, not a click.** Ctrl-L moves the row cursor from a
+  result to its call and back. A click on the reference does nothing new:
+  a click selects the row, as on any row. Ctrl-L, not g: g would be typed
+  into the input while the cursor is on a row. When the other end is not
+  drawn, or sits in a folded turn, the cursor stays and a note says so.
