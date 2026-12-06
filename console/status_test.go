@@ -5,6 +5,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/console"
 	"github.com/ChristopherDavenport/agentconsole/internal/scripted"
@@ -106,5 +109,34 @@ func TestAStatusLineItCannotDrawIsRefusedAtRun(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: Run took %+v", name, s)
 		}
+	}
+}
+
+// TestTheCacheCountsDownFromTheLastResponse: with the host's TTL, a
+// response that read the cache starts the cache segment's countdown once
+// the run ends, on the default line; the host is asked for the model the
+// requests carry.
+func TestTheCacheCountsDownFromTheLastResponse(t *testing.T) {
+	var asked sync.Map
+	cachedSay := func(_ context.Context, em *openresponses.Emitter) error {
+		em.Response().Usage = &openresponses.Usage{InputTokens: 1000, OutputTokens: 5, TotalTokens: 1005,
+			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 900}}
+		w, err := em.Message(openresponses.PhaseFinalAnswer)
+		if err != nil {
+			return err
+		}
+		if err := w.Text("pong"); err != nil {
+			return err
+		}
+		return w.Close()
+	}
+	r := start(t, scripted.New(cachedSay), console.WithStatus(console.StatusLine{
+		CacheTTL: func(model string) time.Duration { asked.Store(model, true); return time.Hour },
+	}))
+	r.type_("ping\r")
+	r.waitScreen("pong")
+	r.waitScreen("cache 59m")
+	if _, ok := asked.Load("scripted"); !ok {
+		t.Error("the TTL was not asked for the requests' model")
 	}
 }

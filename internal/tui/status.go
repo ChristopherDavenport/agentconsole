@@ -40,6 +40,13 @@ type StatusConfig struct {
 	// Model is the model the host will run next, "" when it does not
 	// say; nil says nothing.
 	Model func() string
+	// CacheTTL is how long the provider keeps a model's prompt cache
+	// after the last request that read or wrote it, 0 when not known;
+	// nil knows none. The cache segment hides without it.
+	CacheTTL func(model string) time.Duration
+	// CacheBell rings the terminal's bell when the cache expires while
+	// the client is idle, beside the note it shows.
+	CacheBell bool
 }
 
 // Segment is a host segment's value: its text, "" to hide it with its
@@ -75,24 +82,28 @@ func WithStatus(c StatusConfig) Option { return func(m *Model) { m.status = c } 
 // summed, cost in US dollars, time in seconds, turn and retry as counted.
 var builtins = map[string]bool{
 	"time": true, "tokens": true, "cost": true, "model": false, "context": true,
-	"retry": true, "turn": true, "session": false, "verified": false, "stopped": false,
+	"cache": true, "retry": true, "turn": true, "session": false, "verified": false, "stopped": false,
 }
 
 // BuiltinSegments are the names of the segments the client derives from
 // the record and the events.
 func BuiltinSegments() []string {
-	return []string{"time", "tokens", "cost", "model", "context", "retry", "turn", "session", "verified", "stopped"}
+	return []string{"time", "tokens", "cost", "model", "context", "cache", "retry", "turn", "session", "verified", "stopped"}
 }
 
 // DefaultSegments are the segments of the line left unconfigured, in its
 // order.
 func DefaultSegments() []string {
-	return []string{"time", "tokens", "cost", "model", "retry", "turn", "session", "verified", "stopped"}
+	return []string{"time", "tokens", "cost", "model", "cache", "retry", "turn", "session", "verified", "stopped"}
 }
 
 // defaultContext colors the context as it fills: green, yellow from
 // half, red from four fifths.
 var defaultContext = []Threshold{{0, "2"}, {50, "3"}, {80, "1"}}
+
+// defaultCache colors the cache by the seconds it has left: dim once
+// cold, yellow in its last minute, and its own color before.
+var defaultCache = []Threshold{{0, "8"}, {1, "3"}, {61, ""}}
 
 // Check refuses a make-up the line cannot draw: a segment, or a color
 // for one, that is neither built in nor the host's, a host segment named
@@ -135,6 +146,7 @@ type statusIn struct {
 	working  bool // whether the line holds a run, so worked is shown
 	verified bool
 	cost     client.Cost
+	cache    cacheReading
 }
 
 // pieces are the segments that show, in order, with their colors.
@@ -170,8 +182,12 @@ func (c StatusConfig) pieces(in statusIn) []piece {
 func (c StatusConfig) color(name string, value float64, known bool) string {
 	col, set := c.Colors[name]
 	ts := col.Thresholds
-	if !set && name == "context" {
+	switch {
+	case set:
+	case name == "context":
 		ts = defaultContext
+	case name == "cache":
+		ts = defaultCache
 	}
 	out, best, found := col.Color, 0.0, false
 	for _, t := range ts {
@@ -212,6 +228,8 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		return c.modelText(v), 0, false
 	case "context":
 		return c.contextText(v)
+	case "cache":
+		return in.cache.text()
 	case "retry":
 		if v.Turn.Attempt > 0 {
 			return fmt.Sprintf("retry %d", v.Turn.Attempt), float64(v.Turn.Attempt), true
@@ -277,15 +295,9 @@ func (c StatusConfig) modelText(v view.Model) string {
 	return "model " + host
 }
 
-// contextText is how full the context was at the last model call: its
-// input tokens, of the window the host gives for the model, as
-// "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
-// "-- ctx" before a call.
-func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
-	in := v.LastCall.Usage.InputTokens
-	if in <= 0 {
-		return "-- ctx", 0, false
-	}
+// nextModel is the model the next request goes to: the host's when it
+// names one, else the record's, else the last call's.
+func (c StatusConfig) nextModel(v view.Model) string {
 	model := ""
 	if c.Model != nil {
 		model = c.Model()
@@ -296,9 +308,21 @@ func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
 	if model == "" {
 		model = v.LastCall.Model
 	}
+	return model
+}
+
+// contextText is how full the context was at the last model call: its
+// input tokens, of the window the host gives for the model, as
+// "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
+// "-- ctx" before a call.
+func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
+	in := v.LastCall.Usage.InputTokens
+	if in <= 0 {
+		return "-- ctx", 0, false
+	}
 	window := 0
 	if c.Window != nil {
-		window = c.Window(model)
+		window = c.Window(c.nextModel(v))
 	}
 	if window <= 0 {
 		return "ctx " + compactTokens(in), 0, false
@@ -400,7 +424,7 @@ func luminance(r, g, b uint8) float64 {
 func (m *Model) statusRows(state runState, now time.Time) (top, bottom string) {
 	c := m.status
 	d, working := sessionWorked(m.view, state, now)
-	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost})
+	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost, cache: m.cacheNow()})
 	banner := m.frozenBanner()
 	if !c.Bottom {
 		var pre, post string

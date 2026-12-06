@@ -26,6 +26,22 @@ versions may break the API.
   `view.Call.Started` holds when the call was handed to its tool, from
   the record's dispatch entry or, live, a clock given with
   `view.WithClock`.
+- A `cache` status segment for the provider's prompt cache, from the
+  time the host gives in the new `StatusLine.CacheTTL` and the last
+  model response on the record: "cache warm" while a run goes, a
+  countdown while idle ("cache 4m12s", yellow in its last minute), and
+  "cache cold" once it expired. At the expiry, while idle, the status
+  line notes once that the next prompt resends the whole context, with
+  its size, and `StatusLine.CacheBell` rings the bell too. The segment
+  is in the default line after the model and hides without a TTL or
+  while no response has reported caching, so an embedder that sets no
+  TTL sees no change. `view.Model.Cache` (`view.Cache`) is what the
+  record says of the cache.
+- `console.WithTitle` sets the terminal's window title to what the host
+  makes of a `console.Title`: the session's ID, the model and what the
+  agent is doing (`TitleIdle`, `TitleWorking`, `TitleWaiting` on a
+  permission or a question, `TitleStopped`, `TitleError`), so a
+  multiplexer's pane or a tab shows it. Without it no title is set.
 
 ### Changed
 

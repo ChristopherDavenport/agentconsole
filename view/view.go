@@ -385,6 +385,10 @@ type Model struct {
 	// usage, zero before one and after a compaction since: how full the
 	// context was when it was last sent.
 	LastCall ModelCall
+	// Cache is the provider's prompt cache on the viewed line, by the
+	// record: when its last response landed, and whether any response
+	// reported caching.
+	Cache Cache
 	// Run is the last run on the viewed line, by the record, and Worked
 	// how long the line's runs that ended took, summed: the session's
 	// time working.
@@ -1468,6 +1472,7 @@ func (v *View) Model() Model {
 	m.Branches = append([]Branch(nil), v.branches...)
 	m.Usage, m.UsageByModel = Usage(v.path)
 	m.LastCall = lastCall(v.path)
+	m.Cache = cacheOf(v.path)
 	m.Run, m.Worked = lastRun(v.path), worked(v.path)
 	committed := map[string]*agentsession.Call{}
 	for _, c := range agentsession.Calls(v.path) {

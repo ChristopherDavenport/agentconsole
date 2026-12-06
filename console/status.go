@@ -2,6 +2,7 @@ package console
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/ChristopherDavenport/agentconsole/internal/tui"
 )
@@ -91,6 +92,13 @@ type StatusLine struct {
 	//     the window [StatusLine.Window] gives, "ctx 41% 405k/1M", "-- ctx"
 	//     before a call; green, yellow from 50% and red from 80% unless
 	//     its color is configured
+	//   - cache: the provider's prompt cache, by the time
+	//     [StatusLine.CacheTTL] gives since the last model response:
+	//     "cache warm" while a run goes, then the time left, "cache
+	//     4m12s", yellow in its last minute, and "cache cold" (dim) once
+	//     it expired, when the next prompt resends the whole context; its
+	//     number is the seconds left. Hidden without a TTL, or while no
+	//     response on the line reported caching
 	//   - retry, turn: the attempt being retried, the turn of the run
 	//   - session: the session's ID, cut to 12 characters
 	//   - verified: "unverified" for a record that is not the agent's own
@@ -127,6 +135,18 @@ type StatusLine struct {
 	// provider's echo of it), or the two never agree and the record's
 	// stays beside it. It is called as Host's segments are.
 	Model func() string
+	// CacheTTL is how long the provider keeps a model's prompt cache
+	// after the last request that read or wrote it (Anthropic's five
+	// minutes, or an hour when the host asks for it), 0 when the host
+	// does not know; nil knows none. The cache segment counts it down
+	// from the last model response, and when it runs out while the
+	// client is idle the status line notes it once, since the next prompt
+	// then pays for the whole context again. It is asked for the model
+	// the context segment's window is, and called as Host's segments are.
+	CacheTTL func(model string) time.Duration
+	// CacheBell rings the terminal's bell as well when the cache expires
+	// while the client is idle, for a person who is not looking.
+	CacheBell bool
 	// Updates redraws the line each time a value is received: the host
 	// sends one after a host segment's value (or Model's) changes. Run
 	// reads it until the program ends; a send that would block can be
@@ -141,8 +161,9 @@ type StatusLine struct {
 func BuiltinSegments() []string { return tui.BuiltinSegments() }
 
 // DefaultStatusSegments are the segments of the line without
-// [WithStatus], in its order: time, tokens, cost, model, retry, turn,
-// session, verified, stopped.
+// [WithStatus], in its order: time, tokens, cost, model, cache, retry,
+// turn, session, verified, stopped. The cache segment hides itself
+// without [StatusLine.CacheTTL].
 func DefaultStatusSegments() []string { return tui.DefaultSegments() }
 
 // WithStatus makes up the status line: where it sits, how it is drawn,
@@ -157,11 +178,13 @@ func WithStatus(s StatusLine) Option {
 // statusConfig is s as the program takes it, or why it cannot be drawn.
 func statusConfig(s StatusLine) (tui.StatusConfig, error) {
 	c := tui.StatusConfig{
-		Segments: s.Segments,
-		Host:     map[string]func() tui.Segment{},
-		Colors:   map[string]tui.Colors{},
-		Window:   s.Window,
-		Model:    s.Model,
+		Segments:  s.Segments,
+		Host:      map[string]func() tui.Segment{},
+		Colors:    map[string]tui.Colors{},
+		Window:    s.Window,
+		Model:     s.Model,
+		CacheTTL:  s.CacheTTL,
+		CacheBell: s.CacheBell,
 	}
 	switch s.Position {
 	case "", StatusTop:
