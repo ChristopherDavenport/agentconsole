@@ -2360,10 +2360,11 @@ each is its own change.
   composed, an unclaimed one and a role the client does not know keep
   their dim label line, which says where the message came from.
   `console.WithRoleLabels()` draws the labels as before; it is the
-  host's, a field of the render switches a key never flips. A selection
-  copies the dot and the indent with the text, as it is drawn: the copy
-  is cut from the frame, and keeping them out would need the frame to
-  say which cells are decoration.
+  host's, a field of the render switches a key never flips. The layout's
+  spans say which columns are decoration (`rowSpan.deco`) and the
+  dot's word (`rowSpan.role`): a copy leaves the indent out and writes
+  a dot it takes in as `user: ` or `agent: `, so pasted text says who
+  spoke.
 - **A running call's clock.** A running call's line ends with how
   long it has run and, when the host knows it, the call's timeout:
   `bash command="make check" [running] · 12s / 2m`, dim, in the warn

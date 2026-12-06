@@ -78,6 +78,10 @@ type rowSpan struct {
 	// leaves them out. A block with no entry has a span only for its
 	// deco.
 	deco int
+	// role is the word a copy writes for the dot ("user", "agent"), as
+	// "role: " before the block's first line, so a pasted conversation
+	// says who spoke; "" for a block with no dot.
+	role string
 }
 
 // hiddenOutputs are the rows whose call's row carries their output, by
@@ -132,7 +136,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	// each, collapsed: a list of calls and thoughts that only say what
 	// ran reads as a list, while a message, a call that draws a body (a
 	// diff, an excerpt) and reasoning shown stand apart.
-	add := func(b, entry string, it item, deco int) {
+	add := func(b, entry string, it item, deco int, role string) {
 		header := it.kind == itemTurn
 		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
 		b = wrap(b, w)
@@ -168,7 +172,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			deco += gutter
 		}
 		if entry != "" || deco > 0 {
-			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco})
+			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco, role: role})
 		}
 		out.WriteString(gap + b)
 		at += h
@@ -177,15 +181,15 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	for _, it := range layout(m, gp) {
 		switch it.kind {
 		case itemTurn:
-			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0)
+			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0, "")
 		case itemQuiet:
-			add(quietLine(m, it.quiet, it.open, gp.sums, ask, w), it.stop, it, 0)
+			add(quietLine(m, it.quiet, it.open, gp.sums, ask, w), it.stop, it, 0, "")
 		default:
 			r := m.Rows[it.row]
 			if r.Prompt != nil {
 				// Only the row's own flip shows it: the whole prompt is
 				// too long to come with every row's output.
-				add(promptRow(r.Prompt, flips[r.EntryID].output), it.stop, it, 0)
+				add(promptRow(r.Prompt, flips[r.EntryID].output), it.stop, it, 0, "")
 				continue
 			}
 			ro := o.flipped(flips[r.EntryID])
@@ -195,11 +199,11 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 				ro.output = flips[r.EntryID].output
 			}
 			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
-				deco := 0
-				if roleDot(r, ro, ask.pal) != "" {
+				deco, role := 0, roleWord(r, ro)
+				if role != "" {
 					deco = 2 // dotted's dot and space, or its indent
 				}
-				add(b, it.stop, it, deco)
+				add(b, it.stop, it, deco, role)
 			}
 		}
 	}
@@ -592,14 +596,27 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 // answer are marked by a dot inline; any other message keeps its label
 // line, which says where it came from.
 func roleDot(row view.Row, o opts, p Palette) string {
+	switch roleWord(row, o) {
+	case "user":
+		return p.user().Render("●")
+	case "agent":
+		return p.agent().Render("●")
+	}
+	return ""
+}
+
+// roleWord is the word for the role a message's row is dotted with,
+// "user" or "agent", which a copy writes in the dot's place; "" for a
+// row roleDot draws no dot on.
+func roleWord(row view.Row, o opts) string {
 	it, ok := row.Item.(*openresponses.Message)
 	switch {
 	case !ok || o.labels:
 		return ""
 	case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
-		return p.user().Render("●")
+		return "user"
 	case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
-		return p.agent().Render("●")
+		return "agent"
 	}
 	return ""
 }

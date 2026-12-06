@@ -286,26 +286,33 @@ func (m *Model) selectedText() string {
 	}
 	var rows []string
 	for _, r := range region(x0, y0, x1, y1, 0, len(lines)-1) {
+		label := ""
 		if m.sel.onContent() {
 			// The role's dot and the indent under it are the client's,
-			// not the message's: a copied message reads as its text.
-			r.from = max(r.from, m.decoAt(r.line))
+			// not the message's: a copied message reads as its text, and
+			// a dot the selection takes in is written as its word
+			// ("agent: "), so a pasted conversation says who spoke.
+			sp := m.spanAt(r.line)
+			if sp.role != "" && r.line == sp.start && r.from < sp.deco {
+				label = sp.role + ": "
+			}
+			r.from = max(r.from, sp.deco)
 		}
 		_, mid, _ := cutLine(lines[r.line], r.from, r.to)
-		rows = append(rows, strings.TrimRight(ansi.Strip(mid), " "))
+		rows = append(rows, strings.TrimRight(label+ansi.Strip(mid), " "))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// decoAt is how many columns at the start of line of the conversation's
-// content are decoration a copy leaves out (rowSpan's deco).
-func (m *Model) decoAt(line int) int {
+// spanAt is the span of the conversation's content that line is in, the
+// zero span for a line in none.
+func (m *Model) spanAt(line int) rowSpan {
 	for _, sp := range m.spans {
 		if line >= sp.start && line < sp.start+sp.height {
-			return sp.deco
+			return sp
 		}
 	}
-	return 0
+	return rowSpan{}
 }
 
 // markSelection renders the frame's lines with the selected region
