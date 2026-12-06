@@ -5,6 +5,14 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
+  v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
+  openresponses v0.0.22.
+
 ## v0.0.25 - 2026-11-27
 
 ### Changed
