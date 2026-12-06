@@ -119,8 +119,12 @@ func TestAStatusLineItCannotDrawIsRefusedAtRun(t *testing.T) {
 func TestTheCacheCountsDownFromTheLastResponse(t *testing.T) {
 	var asked sync.Map
 	cachedSay := func(_ context.Context, em *openresponses.Emitter) error {
-		em.Response().Usage = &openresponses.Usage{InputTokens: 1000, OutputTokens: 5, TotalTokens: 1005,
-			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 900}}
+		// Cache writes, not reads: they mark the cache used without a
+		// cached split, which would push the cache segment off the
+		// rig's 80 columns.
+		written := openresponses.Usage{InputTokens: 1000, OutputTokens: 5, TotalTokens: 1005}
+		written.InputTokensDetails.Extra = map[string]any{openresponses.MemberCacheWriteTokens: 900}
+		em.Response().Usage = &written
 		w, err := em.Message(openresponses.PhaseFinalAnswer)
 		if err != nil {
 			return err

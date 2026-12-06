@@ -5,6 +5,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
 // cacheState is how the provider's prompt cache stands, for the cache
@@ -26,11 +28,14 @@ const (
 
 // cacheReading is the cache segment's state at one moment: left is the
 // time before it expires and refreshed when it was last refreshed, both
-// set while idle.
+// set while idle; split is the last request's input split, set only
+// while idle with time left, since a cold cache's next request is all
+// new and a warm one has no request to split.
 type cacheReading struct {
 	state     cacheState
 	left      time.Duration
 	refreshed time.Time
+	split     string
 }
 
 // cacheClock is what the model keeps for the cache segment: whether its
@@ -46,8 +51,8 @@ type cacheClock struct {
 type cacheTickMsg struct{}
 
 // text is the segment's text, and its seconds left for the thresholds:
-// "cache warm" while a run goes, "cache 4m12s" idle, "cache cold" once
-// it expired.
+// "cache warm" while a run goes, "cache 4m12s · 41.0k cached, 7.2k new"
+// idle, "cache cold" once it expired.
 func (r cacheReading) text() (string, float64, bool) {
 	switch r.state {
 	case cacheWarm:
@@ -55,7 +60,11 @@ func (r cacheReading) text() (string, float64, bool) {
 	case cacheLeft:
 		// Rounded up, so the countdown reads 0s only when it is cold.
 		left := (r.left + time.Second - 1).Truncate(time.Second)
-		return "cache " + elapsed(left), left.Seconds(), true
+		s := "cache " + elapsed(left)
+		if r.split != "" {
+			s += " · " + r.split
+		}
+		return s, left.Seconds(), true
 	case cacheCold:
 		return "cache cold", 0, true
 	}
@@ -118,9 +127,24 @@ func (m *Model) cacheNow() cacheReading {
 		return cacheReading{state: cacheHidden}
 	}
 	if left := at.Add(ttl).Sub(m.now()); left > 0 {
-		return cacheReading{state: cacheLeft, left: left, refreshed: at}
+		return cacheReading{state: cacheLeft, left: left, refreshed: at, split: lastSplit(m.view.LastCall)}
 	}
 	return cacheReading{state: cacheCold, refreshed: at}
+}
+
+// lastSplit is the last request's input as the cache segment shows it,
+// "41.0k cached, 7.2k new": the input the provider served from the cache
+// and the rest. Cache writes are counted in input and are not cached, so
+// they are new. "" when the last call read nothing from the cache (its
+// whole input is new, as the segment's bare countdown already says) or
+// reported no input.
+func lastSplit(c view.ModelCall) string {
+	in := c.Usage.InputTokens
+	cached := min(max(c.Usage.InputTokensDetails.CachedTokens, 0), in)
+	if in <= 0 || cached == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s cached, %s new", compactTokens(cached), compactTokens(in-cached))
 }
 
 // cacheStep runs after every message: it marks a run going, takes the

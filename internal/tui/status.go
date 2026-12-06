@@ -214,7 +214,13 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		return "time " + elapsed(in.worked), in.worked.Seconds(), true
 	case "tokens":
 		if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return fmt.Sprintf("tokens %s in, %s out", compactTokens(u.InputTokens), compactTokens(u.OutputTokens)), float64(u.InputTokens + u.OutputTokens), true
+			// The input the provider served from its cache is named apart,
+			// once any was: the sum the thresholds read is the same.
+			in := compactTokens(u.InputTokens) + " in"
+			if c := u.InputTokensDetails.CachedTokens; c > 0 {
+				in += fmt.Sprintf(" (%s cached)", compactTokens(c))
+			}
+			return fmt.Sprintf("tokens %s, %s out", in, compactTokens(u.OutputTokens)), float64(u.InputTokens + u.OutputTokens), true
 		}
 	case "cost":
 		if in.cost == nil || (u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0) {

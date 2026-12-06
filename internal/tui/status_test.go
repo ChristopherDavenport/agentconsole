@@ -50,6 +50,24 @@ func TestStatusTextShowsRunningCost(t *testing.T) {
 	}
 }
 
+// The tokens segment names the input the provider served from its cache,
+// once any was; without cached input it reads as before.
+func TestStatusTextNamesTheCachedInput(t *testing.T) {
+	cached := view.Model{
+		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500,
+			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 41_000}},
+	}
+	if s := drawnLine(cached, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in (41.0k cached), 1.3k out") {
+		t.Errorf("status lacks the cached input:\n%s", s)
+	}
+	plain := view.Model{
+		Usage: openresponses.Usage{InputTokens: 48_200, OutputTokens: 1_300, TotalTokens: 49_500},
+	}
+	if s := drawnLine(plain, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 48.2k in, 1.3k out") || strings.Contains(s, "cached") {
+		t.Errorf("status with no cached input:\n%s", s)
+	}
+}
+
 func TestStatusTextNamesUnpricedModels(t *testing.T) {
 	m := view.Model{
 		Usage: openresponses.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},

@@ -1664,7 +1664,15 @@ bottom.
   segment says "cache warm"; idle (a permission or a question waiting
   is idle: no request goes) it counts down, rounded up to the second,
   yellow from one minute left, and "cache cold" in dim gray after. Its
-  number for thresholds is the seconds left. A countdown ticks the
+  number for thresholds is the seconds left. Idle with time left, it
+  also shows the last request's input split after the countdown, "cache
+  4m12s · 41.0k cached, 7.2k new": the cached input and the rest, cache
+  writes counted in the rest, from `view.Model.LastCall` (no new name).
+  No split when the last call read nothing from the cache; none warm
+  (no request to split), none cold (the next request is all new), so
+  the split never reads stale. The `tokens` segment names the cached
+  input the same way, "tokens 48.2k in (41.0k cached), 1.3k out", once
+  any was; its threshold number is unchanged. A countdown ticks the
   program once a second, timed to the second it shows, only while the
   segment shows time left: warm, cold or hidden, nothing ticks. The
   tick that finds it cold notes it once per refresh ("prompt cache

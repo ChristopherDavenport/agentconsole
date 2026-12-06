@@ -15,6 +15,11 @@ versions may break the API.
   left. A run still settling counts from its start, not from the moment
   the client last saw it going. `view.Cache.Refreshed` now holds the
   request's start; a response with no latency counts from its timestamp.
+- The `tokens` segment names the input the provider served from its cache,
+  "tokens 48.2k in (41.0k cached), 1.3k out", once any was. The `cache`
+  segment, idle with time left, shows the last request's split after the
+  countdown: "cache 4m12s · 41.0k cached, 7.2k new", cache writes counted
+  as new. Warm or cold, no split.
 
 ## v0.0.26 - 2026-12-05
 
