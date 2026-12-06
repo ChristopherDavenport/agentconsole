@@ -2239,6 +2239,14 @@ each is its own change.
   not part of `StatusLine.Colors`: those are the status line's, and the
   markdown's style is picked by the terminal's background, so a host
   gives two colors, not one.
+- **Condensed rows are a list.** The work block made two one-line calls
+  under one header a list; a collapsed reasoning row between them still
+  had a blank line on each side, so a turn that thinks and then calls
+  read as three blocks. Now a line of work is a call's row, a quiet
+  run's line or a reasoning row, and two of them that are one line each
+  have no blank line between them, whatever header they are under (a
+  header always breaks the list, since it is not work). A message, a
+  call with a body under it and reasoning shown keep the blank line.
 - **Exported names added:** `console.WithMarkdownCode`.
 
 ## Open questions

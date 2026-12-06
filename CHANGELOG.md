@@ -25,6 +25,10 @@ versions may break the API.
   terminal and a brown on a light one, on its grey cell, where it was a
   grey a shade off the text and read as more of it. A fenced block keeps
   its highlighting.
+- Collapsed reasoning is a line of the list it sits in: a reasoning
+  row of one line and the one-line calls and quiet runs' lines around it
+  have no blank line between them, under any header. A message, a call
+  with a body and reasoning shown still stand apart.
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
   v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
   openresponses v0.0.22.

@@ -111,21 +111,22 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	var out strings.Builder
 	at := 0
 	// What was drawn last: nothing yet, a header, or a block, with its
-	// height, the header it is under and whether it is a line of work (a
-	// call's row or a quiet run's line).
+	// height and whether it is a line of work (a call's row, a quiet
+	// run's line or a reasoning row).
 	var prev struct {
 		any, header, work bool
-		height, group     int
+		height            int
 	}
 	// add lays one drawn block out: wrapped, with the gutter's marker
 	// when it is the selected one, and a span for entry if it has one.
 	// A blank line goes between blocks, but none between a header and
-	// what is under it, nor between two one-line lines of work under one
-	// header: a call that draws a body (a diff, an excerpt) stands apart,
-	// and a list of calls that only say what ran reads as a list.
+	// what is under it, nor between two lines of work that are one line
+	// each, collapsed: a list of calls and thoughts that only say what
+	// ran reads as a list, while a message, a call that draws a body (a
+	// diff, an excerpt) and reasoning shown stand apart.
 	add := func(b, entry string, it item) {
 		header := it.kind == itemTurn
-		work := it.kind == itemQuiet || (it.kind == itemRow && m.Rows[it.row].Call != nil)
+		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
 		b = wrap(b, w)
 		if sel != "" {
 			mark := "  "
@@ -149,7 +150,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			gap = ""
 		case prev.header && !header:
 			gap = "\n"
-		case work && prev.work && h == 1 && prev.height == 1 && it.group != 0 && it.group == prev.group:
+		case work && prev.work && h == 1 && prev.height == 1:
 			gap = "\n"
 		}
 		if gap == "\n\n" {
@@ -160,7 +161,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		}
 		out.WriteString(gap + b)
 		at += h
-		prev.any, prev.header, prev.work, prev.height, prev.group = true, header, work, h, it.group
+		prev.any, prev.header, prev.work, prev.height = true, header, work, h
 	}
 	for _, it := range layout(m, gp) {
 		switch it.kind {
@@ -187,6 +188,16 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	}
 	md.sweep()
 	return out.String(), spans
+}
+
+// workRow reports whether a row is work, a call's or reasoning's, and
+// not a message: drawn as one line, it is a line of a list.
+func workRow(r view.Row) bool {
+	if r.Call != nil {
+		return true
+	}
+	_, ok := r.Item.(*openresponses.ReasoningItem)
+	return ok
 }
 
 // outlineState is how the conversation draws the outline: which of its

@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ChristopherDavenport/openresponses"
+
 	"github.com/ChristopherDavenport/agentconsole/toolview"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
@@ -216,5 +218,40 @@ func TestAddedAndRemovedLinesAreBands(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(out), "\n  - old"+strings.Repeat(" ", 33)+"\n  + new") {
 		t.Errorf("the bands are not indented under the call and run to the width:\n%q", ansi.Strip(out))
+	}
+}
+
+// reasoningRow is a committed reasoning item in response resp.
+func reasoningRow(id, resp, text string) view.Row {
+	return view.Row{EntryID: id, ResponseID: resp, Item: &openresponses.ReasoningItem{ID: id, Summary: openresponses.Contents{&openresponses.SummaryText{Text: text}}}}
+}
+
+// Collapsed reasoning and the one-line calls after it are one list, across
+// turns' rows too; a message stands apart, and so does reasoning shown.
+func TestCollapsedReasoningAndCallsAreAList(t *testing.T) {
+	m := view.Model{Rows: []view.Row{
+		reasoningRow("t1", "r1", "look first"), longRow("a", "r1"),
+		reasoningRow("t2", "r2", "then this"), longRow("b", "r2"),
+		assistantRow("m9", "r3", "done"),
+	}}
+	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	want := strings.Join([]string{
+		"turns 1–2 · 2 calls",
+		"▸ reasoning (10 chars, ctrl+r to show)",
+		`○ bash command="a"  · 8 lines (ctrl+o)`,
+		"▸ reasoning (9 chars, ctrl+r to show)",
+		`○ bash command="b"  · 8 lines (ctrl+o)`,
+		"",
+		"turn 3 · answer",
+		"agent",
+		"done",
+	}, "\n")
+	if got := plain(out); got != want {
+		t.Errorf("collapsed, drawn\n%s\nwant\n%s", got, want)
+	}
+	// Shown, reasoning is a block of its own, with a blank line around it.
+	out, _ = renderRows(m, opts{reasoning: true}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	if got := plain(out); !strings.Contains(got, "▾ reasoning\nlook first\n\n○ bash") || !strings.Contains(got, "(ctrl+o)\n\n▾ reasoning\nthen this") {
+		t.Errorf("shown reasoning does not stand apart:\n%s", got)
 	}
 }
