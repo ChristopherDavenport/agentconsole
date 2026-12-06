@@ -7,7 +7,6 @@ import (
 
 	gansi "charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
@@ -142,7 +141,12 @@ func (r *markdown) convert(md goldmark.Markdown, src string, width int) string {
 	n := len(b)
 	// The marks breakItems puts in the tree are text, which glamour
 	// reads from the source: they are kept past its end, where the
-	// parser does not read.
+	// parser does not read, after a byte of their own. A segment's value
+	// is a slice of the source, and goldmark appends a newline to the
+	// value of a line it ends (a code block's last, when no newline ends
+	// the source): that append lands in the byte after the source, which
+	// would otherwise be the mark's escape.
+	b = append(b, '\n')
 	b = append(b, markPara...)
 	doc := md.Parser().Parse(text.NewReader(b[:n]))
 	codes := breakItems(doc, b, n)
@@ -208,8 +212,8 @@ func unmark(s string) string {
 }
 
 // breakItems readies the tree doc of the source b, whose first n bytes
-// are the markdown and the rest markPara, for glamour, and returns the
-// lines of each code block in it, in order.
+// are the markdown and the rest a newline and markPara, for glamour, and
+// returns the lines of each code block in it, in order.
 //
 // glamour writes a list item's paragraphs one straight after the other,
 // with no break between them ("itemsecond paragraph"), and one after a
@@ -238,7 +242,7 @@ func breakItems(doc ast.Node, b []byte, n int) [][]string {
 				if prev == nil || !isText(c.Kind()) {
 					continue
 				}
-				c.InsertBefore(c, c.FirstChild(), ast.NewTextSegment(text.NewSegment(n, len(b))))
+				c.InsertBefore(c, c.FirstChild(), ast.NewTextSegment(text.NewSegment(n+1, len(b))))
 				if k := prev.Kind(); k != ast.KindBlockquote && k != ast.KindList {
 					br := ast.NewTextSegment(text.NewSegment(n, n))
 					br.SetHardLineBreak(true)
@@ -355,7 +359,7 @@ func unwrapCode(block []string, prefix string, src []string, width, margin int) 
 		if !ok {
 			return block, false
 		}
-		for _, w := range strings.Split(lipgloss.Wrap(joined, width-col, " ,.;-+|"), "\n") {
+		for _, w := range strings.Split(wrapWords(joined, width-col), "\n") {
 			w = prefix + trimPadding(w)
 			if pad := width - ansi.StringWidth(w); pad > 0 {
 				w += strings.Repeat(" ", pad)
@@ -549,7 +553,7 @@ func (m marks) quoted(l string) bool {
 // indent. glamour wraps a list as one block, so an item's text that ran
 // past width went on at the list's own column, under its marker; the
 // item's lines are joined again and wrapped under its text, as glamour
-// wraps (lipgloss, at the same breakpoints), and padded to width as its
+// wraps (wrapWords, at the same breakpoints), and padded to width as its
 // lines are.
 //
 // An item counts only first in s, after a blank line or among a list's
@@ -640,7 +644,7 @@ func hang(lead string, item []string, col, head, width int) []string {
 	for _, l := range item[1:] {
 		parts = append(parts, trimPadding(ansi.TruncateLeft(l, col, "")))
 	}
-	text := lipgloss.Wrap(strings.Join(parts, " "), width-in, " ,.;-+|")
+	text := wrapWords(strings.Join(parts, " "), width-in)
 	under := strings.Repeat(" ", in)
 	var out []string
 	for n, w := range strings.Split(text, "\n") {
