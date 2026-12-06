@@ -23,3 +23,10 @@ var ShortID = shortID
 
 // NoBidi is input.go's bidi filter, for tests.
 var NoBidi = noBidi
+
+// InputValue is the input's text, for tests.
+func (m *Model) InputValue() string { return m.in.Value() }
+
+// InputSelection is the text selected in the input, for tests: the
+// textarea draws it with a background the stripped screen does not show.
+func (m *Model) InputSelection() string { return m.in.SelectedText() }

@@ -699,6 +699,25 @@ selects itself.
   in the first moments of a run) nor a rewrap at a resize: those move
   the text and leave the selection. Holding an end by its row and a line
   within the row would cover them.
+- **Later: the mouse acts in the area it starts in.** The wheel went to
+  the conversation wherever the pointer was, so a wheel over a long
+  input scrolled the conversation, and a drag selected in reading order
+  across any rows, so one started in the input ran up into the
+  conversation and copied the prompt and the bars with it. An event now
+  acts in its area, from the last frame: the viewport, the input, or the
+  rows around them. A drag in the input is the textarea's own selection
+  (bubbles v2.2), held to the input's rows: it moves the cursor, typing
+  replaces it, and ctrl+c copies its plain text without the prompt or
+  padding. A drag anywhere else is the client's, held to the rows of the
+  area it started in (it runs to the area's edge when the pointer
+  leaves). The wheel over an input taller than its rows scrolls the
+  input and only it, even at its top or end, so the conversation never
+  jumps under a pointer resting on the input; over an input that shows
+  all of its value there is nothing to scroll and the wheel scrolls the
+  conversation, as a page scrolls under a field that cannot. On a
+  permission or a question the input is off: a drag on it selects
+  nothing, a click only leaves the rows. No mouse event reaches the
+  textarea as a key.
 
 ## Decided in implementation, step 9 (clicking into things)
 

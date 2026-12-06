@@ -199,11 +199,14 @@ type Model struct {
 	// exec suspends the program for the editor (editor.go).
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	// The mouse selection (select.go): pressed is whether the left
-	// button is down, pressX and pressY where it went down, sel the region
-	// being dragged over, lines the frame's lines and content the
-	// viewport's content's, for the copy to read. copier is where a copy
-	// goes; nil draws but never copies.
+	// button is down, pressX and pressY where it went down and pressArea
+	// the area that is in, dragging whether the pointer has moved since,
+	// sel the region being dragged over off the input, lines the frame's
+	// lines and content the viewport's content's, for the copy to read.
+	// copier is where a copy goes; nil draws but never copies.
 	pressed        bool
+	dragging       bool
+	pressArea      area
 	pressX, pressY int
 	sel            *selection
 	lines          []string
@@ -610,9 +613,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Ctrl+c with a selection drawn copies it, as a desktop's copy
 		// does, and drops it, so the next ctrl+c is the interrupt again.
 		// Any other key drops the selection.
-		if m.sel != nil && msg.String() == "ctrl+c" {
+		if m.selected() && msg.String() == "ctrl+c" {
 			m.copySelection()
-			m.clearSelection()
+			m.relayout()
 			return m, nil
 		}
 		m.clearSelection()

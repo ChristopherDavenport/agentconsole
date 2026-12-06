@@ -12,6 +12,11 @@ versions may break the API.
 - Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
   v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
   openresponses v0.0.22.
+- The mouse acts in the area it starts in. The wheel over an input
+  taller than its rows scrolls the input, not the conversation; a drag
+  in the input selects the input's text alone (typing replaces it,
+  ctrl+c copies it without the prompt); a drag in the conversation or
+  on the status line stays on the rows it started in.
 
 ## v0.0.25 - 2026-11-27
 
