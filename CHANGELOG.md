@@ -7,6 +7,13 @@ versions may break the API.
 
 ## Unreleased
 
+- Dependencies: agentturn v0.0.46 (its `session` module too) and
+  openresponses v0.0.23. `client` recognises a Control that offers no
+  drop by agentturn's root `ErrNoDrop` and no longer imports agentturn's
+  `front/control`, the HTTP front it had taken only that error from; a
+  remote drop that meets a bare 404 or 405 (a proxy, a wrong URL) is
+  now an error the client reports, not a drop it silently skips.
+
 ### Changed
 
 - The cache segment's countdown runs from when the last request was

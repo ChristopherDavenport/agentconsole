@@ -7,7 +7,6 @@ import (
 
 	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
-	"github.com/ChristopherDavenport/agentturn/front/control"
 	"github.com/ChristopherDavenport/openresponses"
 )
 
@@ -222,7 +221,7 @@ func AnswerOf(a CallAnswer) agentturn.Answer {
 //     (*agentturn.Agent, agentkit's Control, which records the drop,
 //     and front/control's Client are), and is nil otherwise, as it is
 //     when the server behind a Client offers no drop
-//     ([control.ErrNoDrop]): nothing the user could act on. The agent
+//     ([agentturn.ErrNoDrop]): nothing the user could act on. The agent
 //     reports what it dropped as an [agentturn.QueueDropped] event.
 //   - Queue, Abort and Reply are c's own, which return at once. Reply
 //     goes under ctx, which names who answered when it carries
@@ -286,7 +285,7 @@ func Direct(c agentturn.Control, opts ...DirectOption) Controller {
 			if !ok {
 				return nil
 			}
-			if _, err := d.DropQueued(ctx); err != nil && !errors.Is(err, control.ErrNoDrop) {
+			if _, err := d.DropQueued(ctx); err != nil && !errors.Is(err, agentturn.ErrNoDrop) {
 				return err
 			}
 			return nil
