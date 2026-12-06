@@ -153,7 +153,8 @@ func (m *Model) cacheStep() tea.Cmd {
 // cacheTicked notes, once per refresh, that the cache expired while the
 // client was idle: the next prompt resends the whole context, as many
 // tokens as the last call's input when it is known. The bell rings with
-// it when the host asked for it.
+// it when the host asked for it, and the host's CacheExpired is called,
+// in a command, when it gave one.
 func (m *Model) cacheTicked() tea.Cmd {
 	m.cc.ticking = false
 	r := m.cacheNow()
@@ -167,8 +168,12 @@ func (m *Model) cacheTicked() tea.Cmd {
 	}
 	m.cc.note = note
 	m.setNote(note)
+	var cmds []tea.Cmd
 	if m.status.CacheBell {
-		return tea.Raw("\a")
+		cmds = append(cmds, tea.Raw("\a"))
 	}
-	return nil
+	if f := m.status.CacheExpired; f != nil {
+		cmds = append(cmds, func() tea.Msg { f(); return nil })
+	}
+	return tea.Batch(cmds...)
 }

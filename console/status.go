@@ -147,6 +147,13 @@ type StatusLine struct {
 	// CacheBell rings the terminal's bell as well when the cache expires
 	// while the client is idle, for a person who is not looking.
 	CacheBell bool
+	// CacheExpired is called once each time the cache expires while the
+	// client is idle, exactly when the status line notes it, so the host
+	// can tell a person who is not looking in a way of its own (a
+	// multiplexer's notification, say). It is called on a goroutine of
+	// the program's commands, never the program's own, and should return
+	// promptly; nil calls nothing.
+	CacheExpired func()
 	// Updates redraws the line each time a value is received: the host
 	// sends one after a host segment's value (or Model's) changes. Run
 	// reads it until the program ends; a send that would block can be
@@ -185,6 +192,8 @@ func statusConfig(s StatusLine) (tui.StatusConfig, error) {
 		Model:     s.Model,
 		CacheTTL:  s.CacheTTL,
 		CacheBell: s.CacheBell,
+
+		CacheExpired: s.CacheExpired,
 	}
 	switch s.Position {
 	case "", StatusTop:

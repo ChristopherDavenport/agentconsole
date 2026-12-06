@@ -1669,6 +1669,12 @@ bottom.
   the cache is warm again, unless another note replaced it. The
   segment sits in the default line after the model (context, which
   comes before it in `BuiltinSegments`, is not in the default line).
+- **Later: a hook at the cache's expiry.** New exported name:
+  `StatusLine.CacheExpired func()`, which dax wants for a herdr
+  notification. It is called exactly when the expiry's note is shown,
+  so once per refresh and never for a session opened cold, in a
+  command beside the bell's, off the program's goroutine, so a host
+  that does I/O in it does not stall a frame; nil calls nothing.
 - **The terminal's title (`WithTitle`).** New exported names:
   `console.WithTitle(func(Title) string)`, `Title` {`Session`, `Model`,
   `State`} and `TitleState` with `TitleIdle`, `TitleWorking`,

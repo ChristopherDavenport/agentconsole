@@ -49,7 +49,9 @@ versions may break the API.
   countdown while idle ("cache 4m12s", yellow in its last minute), and
   "cache cold" once it expired. At the expiry, while idle, the status
   line notes once that the next prompt resends the whole context, with
-  its size, and `StatusLine.CacheBell` rings the bell too. The segment
+  its size, `StatusLine.CacheBell` rings the bell too, and
+  `StatusLine.CacheExpired`, when the host gives it, is called then,
+  once, off the program's goroutine (dax raises a herdr notification). The segment
   is in the default line after the model and hides without a TTL or
   while no response has reported caching, so an embedder that sets no
   TTL sees no change. `view.Model.Cache` (`view.Cache`) is what the
