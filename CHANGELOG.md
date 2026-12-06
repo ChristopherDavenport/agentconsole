@@ -5,6 +5,17 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The cache segment's countdown runs from when the last request was
+  sent, not when its response ended: the response's timestamp less its
+  `latency_ms`, so a long streamed answer no longer overstates the time
+  left. A run still settling counts from its start, not from the moment
+  the client last saw it going. `view.Cache.Refreshed` now holds the
+  request's start; a response with no latency counts from its timestamp.
+
 ## v0.0.26 - 2026-12-05
 
 ### Added

@@ -191,16 +191,20 @@ func TestTheCacheHidesOrStartsColdQuietly(t *testing.T) {
 	r.want("cache cold", "8")
 }
 
-// While the run's end has not landed after its last response, the cache
-// counts from the last moment the client saw the run going: the response
-// that ended it may land after the live end.
-func TestTheCacheCountsFromTheRunSeenGoing(t *testing.T) {
+// While the run's end has not landed, the cache counts from the later of
+// the last request the record holds and the run's start: the response
+// that ended the run may land after the live end, and its request is no
+// earlier than the run's start. It never counts from the moment the
+// client saw the run going, which is later than the request was sent.
+func TestTheCacheSettlesFromTheRunsStart(t *testing.T) {
 	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	r := newCacheRig(t, false)
 	r.now = t0.Add(10 * time.Minute)
-	r.feed(running(cached(t0)))
+	started := running(cached(t0))
+	started.Run.Started = t0.Add(10 * time.Minute)
+	r.feed(started)
 
-	settling := running(cached(t0))
+	settling := started
 	settling.Turn.State = view.Idle
 	r.now = t0.Add(10*time.Minute + time.Second)
 	r.feed(settling)
@@ -208,6 +212,23 @@ func TestTheCacheCountsFromTheRunSeenGoing(t *testing.T) {
 	if r.tick(); r.m.note != "" {
 		t.Errorf("noted while the run settles: %q", r.m.note)
 	}
+}
+
+// The view's refresh is the last request's start, which is the response's
+// timestamp less its latency. With that refresh and a five-minute TTL,
+// the countdown reads 3m30s at the response's timestamp, after a 90s
+// request.
+func TestTheCacheCountsFromTheRequestNotTheResponse(t *testing.T) {
+	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	end := t0.Add(90 * time.Second)
+	r := newCacheRig(t, false)
+	r.now = end
+	v := cached(t0)
+	v.Cache.Refreshed = t0
+	v.Run = view.Run{}
+	v.Turn = view.Turn{}
+	r.feed(v)
+	r.want("cache 3m30s", "")
 }
 
 // A question to the person stops the run's requests: the cache counts

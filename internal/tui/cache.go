@@ -34,11 +34,10 @@ type cacheReading struct {
 }
 
 // cacheClock is what the model keeps for the cache segment: whether its
-// ticks are coming, when it last saw a run going, the refresh whose
-// expiry it noted, and the note it showed for it.
+// ticks are coming, the refresh whose expiry it noted, and the note it
+// showed for it.
 type cacheClock struct {
 	ticking bool
-	busyAt  time.Time
 	noted   time.Time
 	note    string
 }
@@ -91,10 +90,14 @@ func (m *Model) cacheBusy() bool {
 	return true
 }
 
-// cacheNow reads the cache at m's clock. It is refreshed by the last
-// response the record holds; while a run's end has not landed after it,
-// by the last moment the client saw the run going too, since the
-// response that ended it may land after the live end.
+// cacheNow reads the cache at m's clock. It counts from the start of the
+// last request the record holds (Cache.Refreshed). While a run's end has
+// not landed after that, the run may be settling: its last request may
+// be in flight with its response not yet written, and the live end may
+// beat the response's entry. Then the count starts from the run's start
+// when that is later. Both are no later than the in-flight request's
+// start (it is sent after the run started and after the last response
+// was written), so the count does not start after the cache was written.
 func (m *Model) cacheNow() cacheReading {
 	c := m.status
 	if c.CacheTTL == nil || !c.showsCache() || !m.view.Cache.Used {
@@ -108,8 +111,8 @@ func (m *Model) cacheNow() cacheReading {
 		return cacheReading{state: cacheWarm}
 	}
 	at := m.view.Cache.Refreshed
-	if r := m.view.Run; r.ID != "" && r.Ended.IsZero() && m.cc.busyAt.After(at) {
-		at = m.cc.busyAt
+	if r := m.view.Run; r.ID != "" && r.Ended.IsZero() && r.Started.After(at) {
+		at = r.Started
 	}
 	if at.IsZero() {
 		return cacheReading{state: cacheHidden}
@@ -130,7 +133,6 @@ func (m *Model) cacheStep() tea.Cmd {
 		return nil
 	}
 	if m.cacheBusy() {
-		m.cc.busyAt = m.now()
 		if m.cc.note != "" && m.note == m.cc.note {
 			m.setNote("")
 		}

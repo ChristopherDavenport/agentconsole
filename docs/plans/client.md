@@ -1649,12 +1649,18 @@ bottom.
   segment's window is; 0 or nil hides the segment, as does a line where
   no response reported cached input or cache-write tokens, so the
   segment says nothing of a provider that does not cache. The cache's
-  last refresh is the line's last response entry, written as the
-  response ends; one that reports no cache figures still counts, since
-  every request reads or writes the cache. While the record has no end
-  for the run after it, the last moment the client saw the run going
-  counts too, so a live end that beats the response's entry does not
-  read an older refresh. While a run goes and waits on no question the
+  last refresh is the line's last request's start: the last response
+  entry's timestamp less its `latency_ms` (agentturn measures it from
+  the request's last attempt's start to the entry's write), or the
+  timestamp when no latency is recorded. A provider's window runs from
+  when it processed the request, so a long streamed answer does not
+  shorten the count. One that reports no cache figures still counts,
+  since every request reads or writes the cache. While the record has
+  no end for the run after that refresh, the countdown starts from the
+  run's start when that is later: the run's last request may be in
+  flight with its response unwritten, and a live end can beat the
+  response's entry. It never starts from the moment the client saw the
+  run going, which is later than the request. While a run goes and waits on no question the
   segment says "cache warm"; idle (a permission or a question waiting
   is idle: no request goes) it counts down, rounded up to the second,
   yellow from one minute left, and "cache cold" in dim gray after. Its
