@@ -2381,6 +2381,11 @@ conversation showed none of it.
   skips them, so the cursor never stops on them.
 - **Exported names added:** `view.Prompt`, `view.PromptPart`,
   `view.Row.Prompt`, `console.WithoutSystemPrompt`.
+- **A reorder is a change, and says so.** The instructions the model is
+  sent differ when the same parts come in another order, so a reorder
+  keeps its row; with no part added, rewritten or dropped, `view.Prompt.Reordered`
+  is set and the head reads `system prompt changed (parts reordered)`.
+  An empty list of changes is not drawn. Added name: `view.Prompt.Reordered`.
 
 ## Open questions
 

@@ -74,3 +74,27 @@ func TestOneStringOfInstructionsIsAPromptRow(t *testing.T) {
 		t.Fatalf("rows %+v", m.Rows)
 	}
 }
+
+// A config entry that lists the same parts in another order changes the
+// instructions the model is sent, and no part is added, rewritten or
+// dropped: the change row says it reordered them.
+func TestAReorderedPromptIsAChangeRowThatSaysSo(t *testing.T) {
+	l := newLog(t)
+	l.append(&agentsession.ConfigEntry{Model: "m1", InstructionsParts: []agentsession.InstructionPart{
+		{ID: "product", Source: "product", Text: "You are dax."},
+		{ID: "agents", Source: "agents.md", Text: "Run make check."},
+	}})
+	l.append(&agentsession.ConfigEntry{Model: "m1", InstructionsParts: []agentsession.InstructionPart{
+		{ID: "agents", Source: "agents.md", Text: "Run make check."},
+		{ID: "product", Source: "product", Text: "You are dax."},
+	}})
+	l.append(itemEntry(msg("u1", "user", "one"), ""))
+	m := l.v.Model()
+	if len(m.Rows) != 3 || m.Rows[1].Prompt == nil {
+		t.Fatalf("rows %+v: want the prompt, a change row, the message", m.Rows)
+	}
+	c := m.Rows[1].Prompt
+	if !c.Change || !c.Reordered || len(c.Added)+len(c.Changed)+len(c.Removed) != 0 {
+		t.Errorf("reorder %+v: want Change and Reordered, no part added, changed or removed", c)
+	}
+}

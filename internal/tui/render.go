@@ -520,6 +520,12 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 	case *openresponses.Compaction:
 		return dimStyle.Render("[compaction]") + tag
 	}
+	if row.Item == nil {
+		// A row with neither an item nor a prompt, fold or call says
+		// nothing of its own; the type switch above is safe on nil, the
+		// ItemType call below is not.
+		return dimStyle.Render("[empty row]") + tag
+	}
 	return dimStyle.Render("["+view.CleanLine(row.Item.ItemType())+"]") + tag
 }
 
@@ -1347,7 +1353,7 @@ func runFigures(m view.Model, s runState, now time.Time) string {
 	if end.IsZero() {
 		end = now
 	}
-	return "(" + elapsed(end.Sub(r.Started)) + " · " + tokens + ")"
+	return "(" + elapsed(max(end.Sub(r.Started), 0)) + " · " + tokens + ")"
 }
 
 // currentRun is the record's last run on the line when it is the current
@@ -1407,7 +1413,9 @@ func clockOf(c view.Call, a asks) string {
 	if c.State != view.CallRunning || c.Started.IsZero() || a.now.IsZero() {
 		return ""
 	}
-	d := a.now.Sub(c.Started)
+	// The start and the time now are two clocks (an event's time from
+	// another host can be later than now): a negative span is none.
+	d := max(a.now.Sub(c.Started), 0)
 	s := " · " + elapsed(d)
 	style := dimStyle
 	if a.timeout != nil {

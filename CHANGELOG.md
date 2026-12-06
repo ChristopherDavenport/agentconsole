@@ -5,6 +5,25 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- `view.Prompt.Reordered`: a config entry that lists the same system
+  prompt parts in another order is a change row, and the row says
+  `system prompt changed (parts reordered)` where it said an empty
+  change before. The model is sent different instructions, so the row
+  stays.
+
+### Fixed
+
+- A row with no item, neither a message nor a call, a fold or a prompt,
+  is drawn as `[empty row]`: the renderer no longer calls a method on
+  its nil item.
+- A clock that reads before a call's or a run's start (an event time
+  from another host) is clamped where the span is taken, so it shows
+  zero and never a negative time.
+
 ## v0.0.26 - 2026-12-05
 
 ### Added
