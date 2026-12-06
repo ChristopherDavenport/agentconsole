@@ -5,6 +5,18 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- A list item in the agent's markdown that runs past the width now goes
+  on under its own text, not back at the list's column under its bullet
+  or number; a nested item's lines stay at its own level. glamour wraps
+  a list as one block, so the client wraps each item's lines again
+  after it. A line break inside an item's source now reads as a space,
+  as CommonMark has it; paragraphs, quotes, code blocks and tables are
+  drawn as before.
+
 ## v0.0.28 - 2026-12-06
 
 ### Fixed
