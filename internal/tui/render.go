@@ -369,6 +369,11 @@ type asks struct {
 	// call's tool by name (WithToolOrigin); both ride here as the rest do.
 	pal    Palette
 	origin func(name string) toolview.Origin
+	// calls are the calls on the drawn rows by call ID, and results the
+	// call IDs a delivered result on the drawn rows answers: a result's
+	// row names its call, and the call's row says its result came back.
+	calls   map[string]view.Call
+	results map[string]bool
 }
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
@@ -382,6 +387,15 @@ func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
 	}
 	for _, q := range m.Questions {
 		a.questions[q.CallID] = append(a.questions[q.CallID], q)
+	}
+	a.calls, a.results = map[string]view.Call{}, map[string]bool{}
+	for _, row := range m.Rows {
+		if row.Call != nil && row.Call.CallID != "" {
+			a.calls[row.Call.CallID] = *row.Call
+		}
+		if row.ResultOf != "" {
+			a.results[row.ResultOf] = true
+		}
 	}
 	return a
 }
@@ -478,6 +492,10 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 	if row.Live && row.Open {
 		tail = cursor
 	}
+	if row.Delivery != nil {
+		// A background result is the call's row, not a message (delivery.go).
+		return renderDelivery(row, o, tag, width, md, ask)
+	}
 	switch it := row.Item.(type) {
 	case *openresponses.Message:
 		// The agent writes markdown, and is shown it rendered; what the
@@ -537,6 +555,9 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 		return dimStyle.Render("▾ reasoning"+tail) + tag + "\n" + dimStyle.Render(text)
 	case *openresponses.FunctionCall:
 		if row.Call != nil {
+			if ask.results[row.Call.CallID] {
+				tag += dimStyle.Render(resultBelowMark)
+			}
 			return renderCall(*row.Call, o, tools, tag, 0, spin, ask, width, md)
 		}
 		return ask.toolStyle(it.Name).Render("○ "+view.CleanLine(it.Name)) + tag + " " + view.Clean(it.Arguments)

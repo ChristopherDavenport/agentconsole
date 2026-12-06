@@ -66,7 +66,7 @@ func quietKey(m view.Model, q *view.QuietRun) string { return m.Rows[q.Calls[0]]
 
 // layout lays the model's outline out.
 func layout(m view.Model, gp outlineState) []item {
-	blocks := view.Outline(m, view.WithLoud(gp.loud))
+	blocks := view.Outline(m, view.WithLoud(loudWithResults(m, gp.loud)))
 	hidden := hiddenOutputs(m)
 	info := turnInfos(m, blocks, gp)
 	var items []item

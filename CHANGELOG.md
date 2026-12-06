@@ -15,6 +15,12 @@ versions may break the API.
   read apart from the framing (kind, id, outcome, command, payload). A
   client can draw it as the call's own row, linked to it, rather than as a
   message; a result whose text is not recognised is still a message.
+- A delivered result is drawn as the tool's row, not a message: `↩`, the
+  tool's name in its origin's color, the header's words (`task-3 finished
+  after 3m`, or a process's command and exit status), `(call above)`, and
+  the payload behind ctrl+o (a sub-agent's answer as markdown). The call
+  it answers says `→ result below`, and ctrl+l moves the cursor between
+  the two. Such a call is never folded into a quiet run.
 - `view.Prompt.Reordered`: a config entry that lists the same system
   prompt parts in another order is a change row, and the row says
   `system prompt changed (parts reordered)` where it said an empty

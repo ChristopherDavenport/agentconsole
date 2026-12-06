@@ -878,6 +878,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.moveCursor(1)
 	case "ctrl+b":
 		return m, m.continueFrom(m.cursorEntry())
+	case "ctrl+l":
+		return m, m.jumpResult()
 	}
 	if m.frozen != nil {
 		switch msg.String() {

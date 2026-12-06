@@ -45,6 +45,7 @@ var keyGroups = []keyGroup{
 		{"system prompt", "select its row, then click it or press Ctrl-O to show or hide its parts"},
 		{"Tab", "the pane: the row's detail, the session, none"},
 		{"Ctrl-B", "continue from the selected row"},
+		{"Ctrl-L", "from a result, its call; from a call, its result"},
 		{"Esc", "clear the cursor and close the pane"},
 	}},
 	{"Permissions and questions", [][2]string{
