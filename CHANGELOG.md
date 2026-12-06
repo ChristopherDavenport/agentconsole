@@ -58,8 +58,8 @@ versions may break the API.
   agent's, the text indented under it. A message the host composed
   keeps its label, which says where it came from. A selection copies
   the dot with the text.
-- Dependencies: agentkit v0.0.23, agentsession v0.0.42, agentskill
-  v0.0.13, agenttool v0.0.31, agentturn and agentturn/session v0.0.44,
+- Dependencies: agentkit v0.0.24, agentsession v0.0.43, agentskill
+  v0.0.14, agenttool v0.0.32, agentturn and agentturn/session v0.0.45,
   openresponses v0.0.22.
 - The mouse acts in the area it starts in. The wheel over an input
   taller than its rows scrolls the input, not the conversation; a drag
