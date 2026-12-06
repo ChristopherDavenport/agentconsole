@@ -52,4 +52,4 @@ var (
 
 // The armed exit lasts a moment in the tests, whose cleanup waits for
 // every command, the disarm's tick included.
-func init() { armedFor = 500 * time.Millisecond }
+var ShortArmed = WithArmedFor(500 * time.Millisecond)

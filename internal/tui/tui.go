@@ -115,6 +115,8 @@ type Model struct {
 	// next one exits (interrupt.go); armGen tells its disarm ticks apart.
 	quitArmed bool
 	armGen    int
+	// armedFor is how long the armed exit lasts (WithArmedFor).
+	armedFor time.Duration
 	// cancels counts the ctrl+c presses that cancelled work: a line
 	// submitted before one is not handed on (submit.go).
 	cancels int
@@ -266,6 +268,10 @@ func WithExec(fn func(*exec.Cmd, tea.ExecCallback) tea.Cmd) Option {
 // no answer after it opens (defaultPanelSettle).
 func WithPanelSettle(d time.Duration) Option { return func(m *Model) { m.panelSettle = d } }
 
+// WithArmedFor sets how long a second ctrl+c still exits once what the
+// first one cancelled has ended (defaultArmedFor).
+func WithArmedFor(d time.Duration) Option { return func(m *Model) { m.armedFor = d } }
+
 // WithGrantOffer asks fn, for each permission out, what grant the host
 // offers with an approval: the rule it would grant and whether it can
 // keep it beyond the session. fn runs off the program's goroutine, once
@@ -346,6 +352,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		inputY:      -1,
 		exec:        tea.ExecProcess,
 		now:         time.Now,
+		armedFor:    defaultArmedFor,
 
 		panelSettle: defaultPanelSettle,
 	}
@@ -640,10 +647,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.relayout()
 		return m, nil
 	case tea.MouseMsg:
-		if _, ok := msg.(tea.MouseClickMsg); ok && m.saving != "" {
-			// A click goes on to other things: the confirmation goes.
-			m.saving = ""
-			m.relayout()
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			// A press goes on to other things, as a key does: the
+			// confirmation goes, and so does the armed exit.
+			if m.saving != "" {
+				m.saving = ""
+				m.relayout()
+			}
+			m.disarmQuit()
 		}
 		return m, m.mouse(msg)
 	case InterruptMsg:

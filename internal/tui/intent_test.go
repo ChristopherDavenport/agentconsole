@@ -171,7 +171,7 @@ func newViewAppOf(t *testing.T, src client.Source, act client.Controller, vopts 
 		t.Fatal(err)
 	}
 	a := &app{t: t, ctx: ctx, cancel: cancel, store: store, rec: rec, record: record}
-	a.m = tui.New(ctx, record, src, act, append([]tui.Option{tui.WithPanelSettle(0)}, opts...)...)
+	a.m = tui.New(ctx, record, src, act, append([]tui.Option{tui.WithPanelSettle(0), tui.ShortArmed}, opts...)...)
 	a.wait = tui.Attach(ctx, record, src, a.send, vopts...)
 	t.Cleanup(func() {
 		cancel()

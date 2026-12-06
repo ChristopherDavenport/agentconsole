@@ -9,9 +9,9 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
-// armedFor is how long a second ctrl+c still exits once what the first
-// cancelled has ended. A var so the tests need not wait it out.
-var armedFor = 3 * time.Second
+// defaultArmedFor is how long a second ctrl+c still exits once what the
+// first cancelled has ended; WithArmedFor sets it per model.
+const defaultArmedFor = 3 * time.Second
 
 // armedNote is the note a ctrl+c that cancelled leaves on the status line.
 const armedNote = "ctrl+c again to exit"
@@ -74,7 +74,7 @@ func (m *Model) interrupt() (tea.Model, tea.Cmd) {
 	m.quitArmed = true
 	m.armGen++
 	m.setNote(armedNote)
-	return m, tea.Batch(append(cmds, disarmAfter(m.armGen))...)
+	return m, tea.Batch(append(cmds, m.disarmAfter(m.armGen))...)
 }
 
 // cancel sends a Drop and then, when abort, an Abort, in that order on
@@ -133,9 +133,9 @@ func (m *Model) dropAnswered(err error) {
 	m.waiting = append(texts, m.waiting...)
 }
 
-// disarmAfter sends the disarm of ctrl+c gen after armedFor.
-func disarmAfter(gen int) tea.Cmd {
-	return tea.Tick(armedFor, func(time.Time) tea.Msg { return disarmMsg{gen: gen} })
+// disarmAfter sends the disarm of ctrl+c gen after the model's armedFor.
+func (m *Model) disarmAfter(gen int) tea.Cmd {
+	return tea.Tick(m.armedFor, func(time.Time) tea.Msg { return disarmMsg{gen: gen} })
 }
 
 // disarmLater ends the armed exit when msg is the latest arming's and
@@ -147,7 +147,7 @@ func (m *Model) disarmLater(msg disarmMsg) tea.Cmd {
 		return nil
 	}
 	if m.running() || m.aborting {
-		return disarmAfter(msg.gen)
+		return m.disarmAfter(msg.gen)
 	}
 	m.disarmQuit()
 	return nil

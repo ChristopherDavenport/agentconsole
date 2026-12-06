@@ -13,6 +13,8 @@ versions may break the API.
   drop has gone. A refused drop puts their texts back in the waiting
   lines, shown with the drop's error, instead of losing them while the
   agent may still run them. Nothing held is handed on in between.
+- A mouse press cancels the "ctrl+c again to exit" arming, as a key
+  does, so the next ctrl+c cancels again rather than exiting.
 
 ## v0.0.26 - 2026-12-05
 

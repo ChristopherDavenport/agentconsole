@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 
@@ -255,6 +256,27 @@ func TestALineSubmittedBeforeACtrlCIsNotHandedOn(t *testing.T) {
 	if n := ctl.count(); n != 1 {
 		t.Errorf("%d intents sent, want only the drop", n)
 	}
+	secondCtrlCExits(t, a, false)
+}
+
+// A press cancels the armed exit as a key does: the note goes, and the next
+// ctrl+c, which would have exited, cancels and arms again instead.
+func TestAClickDisarmsTheArmedExit(t *testing.T) {
+	src := &handSource{}
+	ctl := &intents{}
+	a := newViewApp(t, src, ctl.act)
+	src.emit(&agentturn.RunStart{RunID: "run1"})
+	a.waitFor("the run going", has("waiting"))
+	firstCtrlCArms(t, a)
+	a.send(tea.MouseClickMsg{X: 3, Y: 10, Button: tea.MouseLeft})
+	a.waitFor("the exit disarmed", lacks("ctrl+c again to exit"))
+	a.key("ctrl+c")
+	a.waitFor("the exit armed again", has("ctrl+c again to exit"))
+	if a.quitted() {
+		t.Fatal("a ctrl+c after a click quit: the click left the exit armed")
+	}
+	src.emit(&agentturn.RunEnd{RunID: "run1", Reason: agentturn.ReasonAborted, Err: context.Canceled})
+	a.waitFor("the run aborted", has("idle"))
 	secondCtrlCExits(t, a, false)
 }
 
