@@ -8,22 +8,35 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ChristopherDavenport/agentconsole/internal/tui"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// Without the kitty keyboard protocol a terminal sends Ctrl-Shift-C as
-// Ctrl-C, so the keys screen says what that does; a terminal that answered
-// the protocol needs no such line.
-func TestTheKeysScreenSaysWhatCtrlShiftCDoesWithoutTheKittyProtocol(t *testing.T) {
-	for _, kitty := range []bool{false, true} {
+// Without the kitty keyboard protocol or xterm's modifyOtherKeys a
+// terminal may send Ctrl-Shift-C as Ctrl-C, so the keys screen says what
+// that does; a terminal that answered either, or that has sent a
+// Ctrl-Shift-C, needs no such line.
+func TestTheKeysScreenSaysWhatCtrlShiftCDoesWithoutEnhancedKeys(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{"silent", nil},
+		// A non-zero flag: the terminal supports key disambiguation.
+		{"kitty", tea.KeyboardEnhancementsMsg{Flags: 1}},
+		// The answer to the modifyOtherKeys query, before Bubble Tea
+		// turns it on: mode 0 still says the terminal speaks it.
+		{"modifyOtherKeys", uv.ModifyOtherKeysEvent{Mode: 0}},
+		{"a ctrl+shift+c", tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl | tea.ModShift}},
+	} {
 		a := newAppWith(t, cfgWith(say(nil, nil, "hello")), nil, nil, tui.WithCopyKeys("ctrl+shift+c"))
-		if kitty {
-			// A non-zero flag: the terminal supports key disambiguation.
-			a.send(tea.KeyboardEnhancementsMsg{Flags: 1})
+		if c.msg != nil {
+			a.send(c.msg)
 		}
 		a.key("ctrl+/")
 		s := a.waitFor("the keys screen", has("Ctrl-Shift-C"))
-		if mentions := strings.Contains(s, "kitty"); mentions != !kitty {
-			t.Errorf("kitty=%v: the keys screen names the kitty protocol: %v, want %v:\n%s", kitty, mentions, !kitty, s)
+		want := c.msg == nil
+		if mentions := strings.Contains(s, "modifyOtherKeys"); mentions != want {
+			t.Errorf("%s: the keys screen gives the caveat: %v, want %v:\n%s", c.name, mentions, want, s)
 		}
 	}
 }

@@ -16,6 +16,13 @@ versions may break the API.
   so the waits at exit could never see every intent answered. An intent
   is now counted when its command starts, and none is sent once the host
   settles at exit. This was the flaky `TestRunLetsALateSteerLandBeforeItsAbort`.
+- The keys screen's note that the terminal may send Ctrl-Shift-C as
+  Ctrl-C no longer shows on a terminal that speaks xterm's
+  modifyOtherKeys without the kitty keyboard protocol. The client now
+  asks the terminal about modifyOtherKeys at start; an answer to that,
+  or to the kitty query, or a Ctrl-Shift-C arriving, drops the note.
+  `github.com/charmbracelet/ultraviolet` is now a direct dependency (the
+  answer arrives as its event type).
 
 ## v0.0.27 - 2026-12-06
 

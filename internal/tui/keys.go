@@ -76,15 +76,16 @@ const (
 	pasteRow = "\x00paste"
 )
 
-// ctrlShiftCaveat is what the copy row adds for a terminal that did not
-// answer the kitty keyboard protocol: it sends Ctrl-Shift-C as Ctrl-C.
-const ctrlShiftCaveat = "Without the kitty keyboard protocol this terminal sends Ctrl-Shift-C as Ctrl-C: with nothing selected, that cancels or quits."
+// ctrlShiftCaveat is what the copy row adds for a terminal not known to
+// send Ctrl-Shift-C apart from Ctrl-C: it answered neither the kitty
+// keyboard protocol nor the modifyOtherKeys query.
+const ctrlShiftCaveat = "This terminal answered neither the kitty keyboard protocol nor modifyOtherKeys, so it may send Ctrl-Shift-C as Ctrl-C: with nothing selected, that cancels or quits."
 
 // renderKeys is the keys screen's content, with copy and paste the
-// chords copying and pasting. kitty is whether the terminal answered the
-// kitty keyboard protocol; when it did not, a copy chord of Ctrl-Shift-C
-// says what Ctrl-C does instead.
-func renderKeys(copyKeys, pasteKeys []string, kitty bool) string {
+// chords copying and pasting. apart is whether the terminal is known to
+// send Ctrl-Shift-C apart from Ctrl-C (Model.apart); when it is not, a
+// copy chord of Ctrl-Shift-C says what Ctrl-C does instead.
+func renderKeys(copyKeys, pasteKeys []string, apart bool) string {
 	groups := make([]keyGroup, len(keyGroups))
 	for i, g := range keyGroups {
 		groups[i] = keyGroup{g.title, append([][2]string(nil), g.keys...)}
@@ -92,7 +93,7 @@ func renderKeys(copyKeys, pasteKeys []string, kitty bool) string {
 			switch k[0] {
 			case copyRow:
 				groups[i].keys[j][0] = chordNames(copyKeys)
-				if !kitty && slices.Contains(copyKeys, "ctrl+shift+c") {
+				if !apart && slices.Contains(copyKeys, "ctrl+shift+c") {
 					groups[i].keys[j][1] += ". " + ctrlShiftCaveat
 				}
 			case pasteRow:

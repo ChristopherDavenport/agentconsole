@@ -716,6 +716,16 @@ selects itself.
   `console.WithCopyKeys` and `console.WithPasteKeys` (and the tui
   options of the same names) take other chords in Bubble Tea's key
   names; none keeps the OS's.
+- **Later: the Ctrl-Shift-C caveat asks about modifyOtherKeys too.**
+  The keys screen's note that a terminal may send Ctrl-Shift-C as
+  Ctrl-C showed whenever the kitty query went unanswered, so on an
+  xterm-style terminal that speaks only modifyOtherKeys (which Bubble
+  Tea turns on, and which delivers Ctrl-Shift-C apart) it was wrong.
+  `Init` now also sends `ansi.QueryModifyOtherKeys`; any answer
+  (`uv.ModifyOtherKeysEvent`, which Bubble Tea passes through
+  untranslated, so ultraviolet is a direct dependency), a kitty answer,
+  or a Ctrl-Shift-C arriving drops the note. Any mode counts: the query
+  can be answered before Bubble Tea's first render turns mode 2 on.
 - **Later: ctrl+c cancels, the second exits.** Ctrl-C aborted only
   when the view said a run went, so with a prompt sent and its run not
   started, an input queued, calls waiting on an answer or an abort under

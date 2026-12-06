@@ -31,6 +31,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
 
@@ -222,10 +224,13 @@ type Model struct {
 	// copier is where a copy goes; nil draws but never copies.
 	// copyKeys and pasteKeys are the copy and paste chords (chords.go).
 	copyKeys, pasteKeys []string
-	// kitty is whether the terminal answered the kitty keyboard protocol
-	// (tea.KeyboardEnhancementsMsg): when it did not, the keys screen says
-	// what Ctrl-C does with Ctrl-Shift-C.
-	kitty          bool
+	// apart is whether the terminal is known to send Ctrl-Shift-C apart
+	// from Ctrl-C: it answered the kitty keyboard protocol
+	// (tea.KeyboardEnhancementsMsg) or the query for xterm's
+	// modifyOtherKeys (uv.ModifyOtherKeysEvent), or a Ctrl-Shift-C
+	// arrived. Until then the keys screen says what Ctrl-C does with
+	// Ctrl-Shift-C.
+	apart          bool
 	pressed        bool
 	dragging       bool
 	pressArea      area
@@ -388,7 +393,11 @@ func inputStyles(isDark bool) textarea.Styles {
 // Init implements tea.Model. The textarea's styles and the markdown's
 // (glamour's dark or light) depend on whether the terminal's background
 // is dark, which the terminal is asked for.
-func (m *Model) Init() tea.Cmd { return tea.Batch(textarea.Blink, tea.RequestBackgroundColor) }
+// Init also asks the terminal whether it speaks xterm's modifyOtherKeys
+// (see apart): Bubble Tea asks only for the kitty keyboard protocol.
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(textarea.Blink, tea.RequestBackgroundColor, tea.Raw(ansi.QueryModifyOtherKeys))
+}
 
 func (m *Model) running() bool {
 	return m.sent || m.moving || m.view.Turn.State == view.Running
@@ -651,7 +660,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.relayout()
 		return m, nil
 	case tea.KeyboardEnhancementsMsg:
-		m.kitty = msg.SupportsKeyDisambiguation()
+		m.apart = m.apart || msg.SupportsKeyDisambiguation()
+		return m, nil
+	case uv.ModifyOtherKeysEvent:
+		// The answer to the query Init sends. Any answer, whatever mode it
+		// reports, says the terminal speaks modifyOtherKeys, which Bubble
+		// Tea turns on (mode 2) as it renders: the query may well be
+		// answered before that, with mode 0. A terminal without it does
+		// not answer. Bubble Tea passes the event through untranslated.
+		m.apart = true
 		return m, nil
 	case tea.BackgroundColorMsg:
 		m.in.SetStyles(inputStyles(msg.IsDark()))
@@ -675,6 +692,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearSelection()
 		return m, m.paste(msg)
 	case tea.KeyPressMsg:
+		if msg.String() == "ctrl+shift+c" {
+			m.apart = true
+		}
 		// A copy chord (chords.go) copies the selection and drops it; with
 		// none drawn it does nothing. Ctrl+c with a selection drawn copies
 		// it too, as a desktop's copy does, and drops it, so the next ctrl+c
@@ -1195,7 +1215,7 @@ func (m *Model) relayout() {
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if m.screen == screenKeys {
-		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys, m.kitty), max(m.width, 10)))
+		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys, m.apart), max(m.width, 10)))
 		if m.drawn != m.screen {
 			m.vp.GotoTop()
 		}
