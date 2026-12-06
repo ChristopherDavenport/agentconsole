@@ -399,7 +399,9 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 			}
 		}()
 	}
-	var vopts []view.Option
+	// The live dispatch is stamped on the wall clock, so a running
+	// call's elapsed time shows before its entry lands.
+	vopts := []view.Option{view.WithClock(time.Now)}
 	if cfg.hidden {
 		vopts = append(vopts, view.WithHidden())
 	}

@@ -23,6 +23,10 @@ import (
 
 const cursor = "▍"
 
+// elapsedSuffix is what a running call's row ends with after its state:
+// the time it has run, with no timeout given.
+var elapsedSuffix = regexp.MustCompile(`^ · \d+s$`)
+
 func TestStreamingTextUpdatesInPlaceThenCommitsOnce(t *testing.T) {
 	g := newGates()
 	a := newApp(t, cfgWith(say(g, map[int]string{0: "one", 1: "two"}, "hel", "lo ", "world")))
@@ -118,8 +122,10 @@ func TestTheRunLineAndARunningCallSpinInTheirDots(t *testing.T) {
 	// The call's row reads as the run line does: the same spinner in its
 	// dot, nothing at the right edge.
 	row := strings.TrimRight(strings.Split(s, "\n")[lineOf(s, `upper text="abc"`)], " ")
-	if want := string(spin) + ` upper text="abc" [running]`; row != want {
-		t.Errorf("the running call is not dotted as the run line is: %q, want %q", row, want)
+	// After [running] comes only the time the call has run, " · 0s".
+	want := string(spin) + ` upper text="abc" [running]`
+	if rest, ok := strings.CutPrefix(row, want); !ok || (rest != "" && !elapsedSuffix.MatchString(rest)) {
+		t.Errorf("the running call is not dotted as the run line is: %q, want %q and its elapsed time", row, want)
 	}
 	a.waitFor("the spinner turning", func(s string) bool { _, r := frame(s); return r != spin })
 

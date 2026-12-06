@@ -200,6 +200,8 @@ type Model struct {
 	panelAt     time.Time
 	panelSettle time.Duration
 	now         func() time.Time
+	// callTimeout is the host's limit on a call (WithCallTimeout).
+	callTimeout func(view.Call) time.Duration
 	// exec suspends the program for the editor (editor.go).
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	// The mouse selection (select.go): pressed is whether the left
@@ -1148,7 +1150,9 @@ func (m *Model) relayout() {
 		m.drawn = m.screen
 		return
 	}
-	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, asksOf(m.shown(), m.offers), m.outlineState())
+	ask := asksOf(m.shown(), m.offers)
+	ask.now, ask.timeout = m.now(), m.callTimeout
+	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
 	m.setContent(content)
 	m.spans = spans
 	switch {

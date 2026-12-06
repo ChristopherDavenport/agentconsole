@@ -20,6 +20,12 @@ versions may break the API.
   one; an empty color keeps the default.
 - `console.WithRoleLabels()`: each message is drawn under a "user" or
   "agent" label line, as before the role dots.
+- A running call shows how long it has run, and its timeout when the
+  host gives one with `console.WithCallTimeout(f)`: `· 12s / 2m` after
+  `[running]`, in the warn color past four fifths of the timeout.
+  `view.Call.Started` holds when the call was handed to its tool, from
+  the record's dispatch entry or, live, a clock given with
+  `view.WithClock`.
 
 ### Changed
 

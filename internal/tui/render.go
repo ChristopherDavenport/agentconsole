@@ -335,6 +335,12 @@ type asks struct {
 	// rules are the rules the host offers to grant, by call
 	// (WithGrantOffer).
 	rules map[string]string
+	// now is the time a running call's elapsed is drawn against, zero
+	// to draw none; timeout is the host's limit on a call
+	// (WithCallTimeout), nil for none. They ride here because they reach
+	// every call row the way the asks do.
+	now     time.Time
+	timeout func(view.Call) time.Duration
 }
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
@@ -504,6 +510,12 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 // better than the colors, or copy a message with its label.
 func WithRoleLabels() Option { return func(m *Model) { m.o.labels = true } }
 
+// WithCallTimeout gives the time a call may run, which a running call
+// shows after its elapsed time; 0 for a call whose limit is not known.
+func WithCallTimeout(f func(view.Call) time.Duration) Option {
+	return func(m *Model) { m.callTimeout = f }
+}
+
 // dotted is a message's body with its role's dot inline: the dot and a
 // space before the first line and two spaces before each line after it,
 // so the body keeps its own wrapping and indent at two columns less,
@@ -670,7 +682,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		if custom {
 			line += " " + drawLine(rhead)
 		}
-		line += state + tag
+		line += state + clockOf(raw, ask) + tag
 		if hasBody && c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
 		}
@@ -692,7 +704,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 			line += " " + compactArgs(c.Args)
 		}
 		if c.State != view.CallEnded {
-			line += state
+			line += state + clockOf(raw, ask)
 		}
 		if c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
@@ -1241,6 +1253,40 @@ func elapsed(d time.Duration) string {
 		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
 	}
 	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// clockOf is how long a running call has run, " · 12s", and the
+// host's timeout for it after a slash, " · 12s / 2m", dim, in the warn
+// color past four fifths of the timeout. It is "" for a call not
+// running or when its start or the time now is not known.
+func clockOf(c view.Call, a asks) string {
+	if c.State != view.CallRunning || c.Started.IsZero() || a.now.IsZero() {
+		return ""
+	}
+	d := a.now.Sub(c.Started)
+	s := " · " + elapsed(d)
+	style := dimStyle
+	if a.timeout != nil {
+		if t := a.timeout(c); t > 0 {
+			s += " / " + span(t)
+			if d*5 > t*4 {
+				style = warnStyle
+			}
+		}
+	}
+	return style.Render(s)
+}
+
+// span is a duration as elapsed writes it, without the zero units at
+// its end: 2m, 1m30s, 1h.
+func span(d time.Duration) string {
+	s := elapsed(d)
+	for _, z := range []string{"00s", "00m"} {
+		if t := strings.TrimSuffix(s, z); t != s && t != "" {
+			return t
+		}
+	}
+	return s
 }
 
 // causeText says in words what stopped a run.

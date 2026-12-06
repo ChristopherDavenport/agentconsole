@@ -2261,8 +2261,22 @@ each is its own change.
   copies the dot and the indent with the text, as it is drawn: the copy
   is cut from the frame, and keeping them out would need the frame to
   say which cells are decoration.
+- **A running call's clock.** A running call's line ends with how
+  long it has run and, when the host knows it, the call's timeout:
+  `bash command="make check" [running] · 12s / 2m`, dim, in the warn
+  color past four fifths of the timeout. `view.Call.Started` is the
+  record's latest dispatch entry's time; live, before it lands, the
+  dispatch event carries no time, so the view stamps it on a clock the
+  embedder injects (`view.WithClock`; `console.Run` passes
+  `time.Now`), and the view itself reads none. The timeout is the
+  host's, `console.WithCallTimeout(func(view.Call) time.Duration)`, 0
+  for unknown, which shows the elapsed time alone. The time it is drawn
+  against is the TUI's clock at layout, and the spinner's ticks lay a
+  moving call out again, so it advances with them. An ended call shows
+  nothing new.
 - **Exported names added:** `console.WithMarkdownCode`,
-  `console.WithRoleLabels`.
+  `console.WithRoleLabels`, `console.WithCallTimeout`,
+  `view.WithClock`, `view.Call.Started`.
 
 ## Open questions
 
