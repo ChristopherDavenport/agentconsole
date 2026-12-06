@@ -698,11 +698,26 @@ func lastEnd(m view.Model) (agentturn.StopCause, *openresponses.IncompleteDetail
 // or the tool running.
 func moving(c view.Call) bool { return c.State == view.CallOpen || c.State == view.CallRunning }
 
-// anyMoving is whether a call of the rows, or one under it, is in motion.
+// inBackground is whether the work a call started goes on after the call
+// returned: the record holds its started record and no end. The call is
+// drawn in motion, but it is not the run's: nothing goes because of it.
+func inBackground(c view.Call) bool { return c.Background != nil && !c.Background.Ended }
+
+// anyMoving is whether a call of the rows, or one under it, is in motion,
+// its work in the background included.
 func anyMoving(m view.Model) bool {
+	return anyCall(m, func(c view.Call) bool { return moving(c) || inBackground(c) })
+}
+
+// anyBackground is whether a call of the rows has work in the background.
+func anyBackground(m view.Model) bool { return anyCall(m, inBackground) }
+
+// anyCall is whether a call of the rows, or one under it, is one pred
+// holds for.
+func anyCall(m view.Model, pred func(view.Call) bool) bool {
 	var in func(c view.Call) bool
 	in = func(c view.Call) bool {
-		if moving(c) {
+		if pred(c) {
 			return true
 		}
 		for _, ch := range c.Children {
@@ -749,9 +764,15 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	// every state, in motion too: the spinner says it moves, the color
 	// says whose tool it is.
 	dotCh, style, state := "○", ask.toolStyle(raw.Name), " ["+c.State.String()+"]"
+	// A call whose work goes on in the background is drawn in motion,
+	// with the work's clock, though the call itself has ended; once the
+	// work ends it is a done call that says how the work ended.
+	bg, bgNote := inBackground(c), backgroundNote(c)
 	switch {
 	case moving(c):
 		dotCh, state = dot(spin), style.Render(state)
+	case bg:
+		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)
 	case c.State == view.CallDeferred && !c.HeldBeside:
 		dotCh = "◆"
 	}
@@ -802,7 +823,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		if custom {
 			line += " " + drawLine(rhead)
 		}
-		line += state + clockOf(raw, ask) + tag
+		line += state + clockOf(raw, ask) + bgNote + tag
 		if (hasBody || answered) && c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
 		}
@@ -828,9 +849,10 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		case c.Args != "":
 			line += " " + compactArgs(c.Args)
 		}
-		if c.State != view.CallEnded {
+		if c.State != view.CallEnded || bg {
 			line += state + clockOf(raw, ask)
 		}
+		line += bgNote
 		if c.State == view.CallEnded && !c.Committed {
 			line += dimStyle.Render(" (live)")
 		}
@@ -1490,6 +1512,38 @@ func clockOf(c view.Call, a asks) string {
 	}
 	return style.Render(s)
 }
+
+// backgroundClock is how long a call's work has gone on in the
+// background, " · 3m05s", in the call's origin's color: there is no
+// timeout to it. "" when its start or the time now is not known.
+func backgroundClock(c view.Call, a asks) string {
+	if !inBackground(c) || c.Background.Started.IsZero() || a.now.IsZero() {
+		return ""
+	}
+	return a.toolStyle(c.Name).Render(" · " + elapsed(max(a.now.Sub(c.Background.Started), 0)))
+}
+
+// backgroundNote is what a call whose background work ended says of it,
+// dim: " · ended: exited 0", the reason cut short; "" for a call that
+// started none or whose work goes on.
+func backgroundNote(c view.Call) string {
+	b := c.Background
+	if b == nil || !b.Ended {
+		return ""
+	}
+	note := " · ended"
+	if r := view.CleanLine(b.Reason); r != "" {
+		if rs := []rune(r); len(rs) > backgroundReasonRunes {
+			r = string(rs[:backgroundReasonRunes]) + "…"
+		}
+		note += ": " + r
+	}
+	return dimStyle.Render(note)
+}
+
+// backgroundReasonRunes is how much of a background end's reason a row
+// shows.
+const backgroundReasonRunes = 40
 
 // span is a duration as elapsed writes it, without the zero units at
 // its end: 2m, 1m30s, 1h.

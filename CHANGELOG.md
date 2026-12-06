@@ -5,6 +5,20 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- A call that starts work going on after it returns (a process left
+  running, a sub-agent run in the background) is drawn in motion until
+  that work ends: the running dot, ` [background]` and how long the
+  work has gone on; then as a done call that says how it ended
+  (` · ended: exited 0`). It is read from the agenttool `Background`
+  records the tool writes beside the call (`view.Call.Background`,
+  `view.CallBackground`); a delivered result that answers the call ends
+  it too. The run line does not count it: background work does not make
+  the session read as running.
+
 ## v0.0.29 - 2026-12-06
 
 ### Added
