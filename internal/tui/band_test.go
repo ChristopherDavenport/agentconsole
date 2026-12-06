@@ -21,7 +21,7 @@ func TestAPersonsMessageIsBandedAcrossItsWidth(t *testing.T) {
 	agent := assistantRow("m1", "r1", "a reply that is long enough to wrap twice in this width")
 	call := callRow("e1", view.Call{CallID: "c1", Name: "bash", Args: `{}`, State: view.CallEnded, Committed: true})
 
-	open := lipgloss.NewStyle().Background(lipgloss.Color("236")).Render("x")
+	open := lipgloss.NewStyle().Background(lipgloss.Color(defaultPalette.UserBackground)).Render("x")
 	open = open[:strings.Index(open, "x")]
 	if open == "" {
 		t.Fatal("the test renders no background: the band cannot be checked")

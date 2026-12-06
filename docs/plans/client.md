@@ -2431,10 +2431,13 @@ raw lines of the report among the calls it made, prose and data mixed.
   `Harness`. An embedder's tool the function does not name is Unknown.
 - **`console.Palette`** is a struct of ANSI color strings (the status
   line's colors); `console.WithPalette` converts it to the tui's Palette,
-  identical in shape. An empty field keeps its default: User "4", Agent
-  "2", Workspace "3", Harness "5", Unknown "5", Running "12",
-  UserBackground "236" (the band, "none" for no band). The defaults are
-  documented on the type.
+  identical in shape. An empty field keeps its default, and the defaults
+  are Solarized's accents as hex (a terminal without truecolor degrades
+  them): User "#268bd2" (blue), Agent "#2aa198" (cyan), Workspace
+  "#b58900" (yellow), Harness "#cb4b16" (orange), Unknown "#6c71c4"
+  (violet), Running "#d33682" (magenta), UserBackground "#073642" (base02,
+  the band; "none" for no band). Any color string overrides its field.
+  The defaults are documented on the type.
 - **Role dots and labels** take User and Agent; the person's label is
   bold in the user color, the agent's bold in the agent color.
 - **A call is its origin's color in every state**, the spinner, the

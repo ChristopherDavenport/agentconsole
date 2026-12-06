@@ -31,17 +31,18 @@ type Palette struct {
 	UserBackground string
 }
 
-// defaultPalette is what a Palette's empty fields keep. The user's dot was
-// blue and the agent's green before the palette; unclassified calls keep
-// the magenta every tool row was.
+// defaultPalette is what a Palette's empty fields keep: Solarized's accent
+// colors (the hex values are Solarized's, which terminals without truecolor
+// degrade to the nearest ANSI color). Unknown is violet, so an unclassified
+// call is told from both the workspace's and the harness's.
 var defaultPalette = Palette{
-	User:           "4",
-	Agent:          "2",
-	Workspace:      "3",
-	Harness:        "5",
-	Unknown:        "5",
-	Running:        "12",
-	UserBackground: "236",
+	User:           "#268bd2", // blue
+	Agent:          "#2aa198", // cyan
+	Workspace:      "#b58900", // yellow
+	Harness:        "#cb4b16", // orange
+	Unknown:        "#6c71c4", // violet
+	Running:        "#d33682", // magenta
+	UserBackground: "#073642", // base02
 }
 
 // or is p with its empty fields set to their defaults. The zero Palette is

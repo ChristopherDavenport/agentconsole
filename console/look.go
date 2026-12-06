@@ -37,16 +37,21 @@ func WithCallTimeout(f func(view.Call) time.Duration) Option {
 
 // Palette is the colors the conversation is drawn in (WithPalette). Each
 // field is an ANSI color string as the status line's colors take it: "4",
-// "208", "#rrggbb". An empty field keeps its default, which is:
+// "208", "#rrggbb". An empty field keeps its default. The defaults are
+// Solarized's accents, as hex, so a terminal without truecolor shows the
+// nearest ANSI color:
 //
-//   - User "4" (blue): the person's dot and "user" label.
-//   - Agent "2" (green): the agent's dot and "agent" label.
-//   - Workspace "3" (yellow): a call of a workspace tool, in every state.
-//   - Harness "5" (magenta): a call of a harness tool, in every state.
-//   - Unknown "5" (magenta): a call the host did not classify.
-//   - Running "12" (bright blue): the run line while a run goes.
-//   - UserBackground "236": the band behind the person's own messages;
-//     "none" draws no band.
+//   - User "#268bd2" (solarized blue): the person's dot and "user" label.
+//   - Agent "#2aa198" (solarized cyan): the agent's dot and "agent" label.
+//   - Workspace "#b58900" (solarized yellow): a call of a workspace tool,
+//     in every state.
+//   - Harness "#cb4b16" (solarized orange): a call of a harness tool, in
+//     every state.
+//   - Unknown "#6c71c4" (solarized violet): a call the host did not
+//     classify.
+//   - Running "#d33682" (solarized magenta): the run line while a run goes.
+//   - UserBackground "#073642" (solarized base02): the band behind the
+//     person's own messages; "none" draws no band.
 type Palette struct {
 	User, Agent                 string
 	Workspace, Harness, Unknown string

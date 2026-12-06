@@ -17,6 +17,22 @@ func colored(c, s string) string {
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render(s)
 }
 
+// The defaults are Solarized's accents, as hex strings lipgloss takes.
+func TestTheDefaultPaletteIsSolarized(t *testing.T) {
+	want := Palette{
+		User:           "#268bd2",
+		Agent:          "#2aa198",
+		Workspace:      "#b58900",
+		Harness:        "#cb4b16",
+		Unknown:        "#6c71c4",
+		Running:        "#d33682",
+		UserBackground: "#073642",
+	}
+	if got := (Palette{}).or(); got != want {
+		t.Errorf("the default palette is not Solarized's accents:\n%+v\nwant\n%+v", got, want)
+	}
+}
+
 // The person's and the agent's dots take their palette colors; an empty
 // field keeps the default, and the palette's fields are independent.
 func TestPaletteColorsTheRoleDots(t *testing.T) {
@@ -29,9 +45,9 @@ func TestPaletteColorsTheRoleDots(t *testing.T) {
 		row  view.Row
 		want string
 	}{
-		{"default user dot is blue", Palette{}, user, colored("4", "●")},
+		{"default user dot is Solarized blue", Palette{}, user, colored("#268bd2", "●")},
 		{"user dot takes the palette", Palette{User: "1"}, user, colored("1", "●")},
-		{"agent dot keeps its default", Palette{User: "1"}, agent, colored("2", "●")},
+		{"agent dot keeps its default", Palette{User: "1"}, agent, colored("#2aa198", "●")},
 		{"agent dot takes the palette", Palette{Agent: "208"}, agent, colored("208", "●")},
 	} {
 		// The person's band is drawn before the dot; it has its own tests

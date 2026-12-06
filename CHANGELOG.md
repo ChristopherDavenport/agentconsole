@@ -32,16 +32,19 @@ versions may break the API.
   agent's own machinery; `console.Palette` and `console.WithPalette`, the
   colors the conversation is drawn in (role dots and labels first; each
   field documented with its default). The person's and the agent's dots
-  and labels take `Palette.User` and `Palette.Agent`.
+  and labels take `Palette.User` and `Palette.Agent`. The defaults are
+  Solarized's accents as hex (user blue, agent cyan, workspace yellow,
+  harness orange, unknown violet, running magenta, the band base02); any
+  color string overrides its field.
 - A call's row is drawn in its tool's origin's color in every state: the
   dot, the name, and while it runs the spinner, the `[running]` state and
   the elapsed clock (no longer the run's blue; the timeout's warn color
   past four fifths of it stays). A quiet run of one tool marks its line
-  in that tool's color. `Palette.Running` (default "12") replaces the
-  run line's blue and is the only color the run line takes.
+  in that tool's color. `Palette.Running` (default Solarized magenta)
+  replaces the run line's blue and is the only color the run line takes.
 - The person's own messages are banded: every line of one is drawn on
-  `Palette.UserBackground` (default "236"), padded to the width, so it
-  reads apart from the automated rows. Delivered results, reminders and
+  `Palette.UserBackground` (default Solarized base02), padded to the
+  width, so it reads apart from the automated rows. Delivered results, reminders and
   the agent's and the calls' rows get no band; `"none"` turns it off.
   Copy still yields the plain text.
 
