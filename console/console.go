@@ -78,6 +78,9 @@ type config struct {
 	comp    func(context.Context, Completing) []Completion
 	hidden  bool
 	think   bool
+	// copyKeys and pasteKeys are the copy and paste chords; none is the
+	// OS's.
+	copyKeys, pasteKeys []string
 	// status is the status line's make-up, when statusSet.
 	status    StatusLine
 	statusSet bool
@@ -209,6 +212,19 @@ func WithHidden() Option { return func(c *config) { c.hidden = true } }
 // length. Ctrl-R toggles it as without the option.
 func WithReasoningShown() Option { return func(c *config) { c.think = true } }
 
+// WithCopyKeys sets the chords that copy the client's selection, in
+// Bubble Tea's key names ("super+c", "ctrl+shift+c"). None, the default,
+// is the OS's: Cmd-C on macOS, Ctrl-Shift-C elsewhere. A terminal that
+// keeps the chord for its own copy never passes it on; Ctrl-C with a
+// selection drawn copies whatever the chords are.
+func WithCopyKeys(keys ...string) Option { return func(c *config) { c.copyKeys = keys } }
+
+// WithPasteKeys sets the chords that paste the system clipboard into the
+// input, in Bubble Tea's key names. None, the default, is the OS's: Cmd-V
+// on macOS, Ctrl-Shift-V elsewhere. Ctrl-V pastes whatever they are, and
+// a terminal's own paste arrives as a bracketed paste.
+func WithPasteKeys(keys ...string) Option { return func(c *config) { c.pasteKeys = keys } }
+
 // Line is a line the user submitted in the client's input.
 type Line struct {
 	// Text is what was typed, without the space around it.
@@ -308,7 +324,7 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 	if cfg.out != nil {
 		out = cfg.out
 	}
-	topts := []tui.Option{tui.WithCost(cfg.cost), tui.WithToolRenderers(cfg.tools), tui.WithToolSummarizers(cfg.sums), tui.WithCopier(tui.Clipboard(out)), tui.WithStatus(status)}
+	topts := []tui.Option{tui.WithCost(cfg.cost), tui.WithToolRenderers(cfg.tools), tui.WithToolSummarizers(cfg.sums), tui.WithCopier(tui.Clipboard(out)), tui.WithStatus(status), tui.WithCopyKeys(cfg.copyKeys...), tui.WithPasteKeys(cfg.pasteKeys...)}
 	if cfg.history {
 		topts = append(topts, tui.WithHistory(cfg.past, cfg.record))
 	}

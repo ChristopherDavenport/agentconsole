@@ -458,6 +458,8 @@ func keyPress(t *testing.T, name string) tea.KeyPressMsg {
 			k.Mod |= tea.ModAlt
 		case "shift":
 			k.Mod |= tea.ModShift
+		case "super":
+			k.Mod |= tea.ModSuper
 		}
 	}
 	if code, ok := keyNames[base]; ok {

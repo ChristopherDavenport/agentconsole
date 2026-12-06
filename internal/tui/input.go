@@ -81,6 +81,31 @@ func (m *Model) clickInput(x, y int) {
 	m.in.SetCursorColumn(col)
 }
 
+// scrollInput scrolls an input taller than its rows by one row, up for
+// dir -1 and down for 1. The textarea keeps its scroll on the cursor and
+// has no scroll of its own to set, so the cursor goes to the row just
+// past the edge, and the textarea scrolls it into view, as a terminal
+// editor's wheel takes the cursor along; at the top or the end nothing
+// moves.
+func (m *Model) scrollInput(dir int) {
+	rows, _ := m.inputRows()
+	target := m.in.ScrollYOffset() - 1
+	if dir > 0 {
+		target = m.in.ScrollYOffset() + m.in.Height()
+	}
+	if target < 0 || target >= len(rows) {
+		return
+	}
+	// Each step moves one wrapped row, so there are at most as many as
+	// rows, and a textarea that would not move cannot hang Update.
+	for i := 0; m.inputCursorRow() > target && i <= len(rows); i++ {
+		m.in.CursorUp()
+	}
+	for i := 0; m.inputCursorRow() < target && i <= len(rows); i++ {
+		m.in.CursorDown()
+	}
+}
+
 // noBidi is s less the bidirectional formatting characters view.Clean
 // removes (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069). Text put
 // in the input goes through the textarea's own sanitizer, which drops the

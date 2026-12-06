@@ -7,11 +7,32 @@ versions may break the API.
 
 ## Unreleased
 
+### Added
+
+- Copy and paste follow the OS: Cmd-C and Cmd-V on macOS, Ctrl-Shift-C
+  and Ctrl-Shift-V elsewhere, where the terminal passes the chord on.
+  Ctrl-C with a selection drawn and Ctrl-V still copy and paste. The
+  keys screen names the chords and the modifier-drag that gives the
+  terminal its own selection. `console.WithCopyKeys` and
+  `console.WithPasteKeys` set other chords.
+
 ### Changed
 
 - Dependencies: agentkit v0.0.24, agentsession v0.0.43, agentskill
   v0.0.14, agenttool v0.0.32, agentturn and agentturn/session v0.0.45,
   openresponses v0.0.22.
+- The mouse acts in the area it starts in. The wheel over an input
+  taller than its rows scrolls the input, not the conversation; a drag
+  in the input selects the input's text alone (typing replaces it,
+  ctrl+c copies it without the prompt); a drag in the conversation or
+  on the status line stays on the rows it started in.
+- Ctrl-C cancels before it exits. With anything in flight (a run going
+  or about to start, an abort, calls or a question waiting, an input
+  queued) the first one aborts the run, drops the lines not yet handed
+  on and says "ctrl+c again to exit"; a second one exits, until the
+  cancel has ended and three seconds more, or another key. A signal does
+  the same. Before, a prompt sent and not yet started, or a queued
+  input, quit at the first.
 
 ## v0.0.25 - 2026-11-27
 

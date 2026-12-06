@@ -53,6 +53,11 @@ func (m *Model) steer(text string, mode agentturn.QueueMode, items ...openrespon
 		q.send.Lock()
 		defer q.send.Unlock()
 		q.mu.Lock()
+		if len(q.items) == 0 {
+			// A ctrl+c dropped it before its turn (interrupt.go).
+			q.mu.Unlock()
+			return steerDoneMsg{}
+		}
 		next := q.items[0]
 		q.items = q.items[1:]
 		q.mu.Unlock()

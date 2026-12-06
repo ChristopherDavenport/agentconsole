@@ -123,6 +123,9 @@ func TestAPermissionSubjectCannotRewriteThePanel(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	time.Sleep(100 * time.Millisecond)
+	// The permission still waits, so the first ctrl+c arms the exit and
+	// the second takes it.
+	pw.Write([]byte{0x03})
 	pw.Write([]byte{0x03})
 	select {
 	case err := <-done:

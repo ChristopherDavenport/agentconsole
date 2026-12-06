@@ -699,6 +699,53 @@ selects itself.
   in the first moments of a run) nor a rewrap at a resize: those move
   the text and leave the selection. Holding an end by its row and a line
   within the row would cover them.
+- **Later: copy and paste follow the OS.** Ctrl-C (with a selection)
+  and Ctrl-V were the only chords, which no macOS hand reaches for.
+  The defaults are now Cmd-C and Cmd-V on macOS and Ctrl-Shift-C and
+  Ctrl-Shift-V elsewhere (`runtime.GOOS`); Ctrl-C with a selection drawn
+  and Ctrl-V stay, since every terminal passes them on. Bubble Tea
+  always asks for the kitty protocol's key disambiguation and xterm's
+  modifyOtherKeys, which report Cmd as super and Ctrl-Shift-C apart
+  from Ctrl-C; a terminal that speaks neither ignores the request, so
+  nothing more is asked (`View.KeyboardEnhancements` stays zero). Many
+  terminals keep these chords for their own copy and paste and never
+  pass them on; their own paste still arrives as a bracketed paste, and
+  a modifier-drag (Shift on most Linux terminals, Option or Fn on
+  macOS) still bypasses mouse reporting for their own selection, which
+  the keys screen says. A copy chord with nothing selected does nothing.
+  `console.WithCopyKeys` and `console.WithPasteKeys` (and the tui
+  options of the same names) take other chords in Bubble Tea's key
+  names; none keeps the OS's.
+- **Later: ctrl+c cancels, the second exits.** Ctrl-C aborted only
+  when the view said a run went, so with a prompt sent and its run not
+  started, an input queued, calls waiting on an answer or an abort under
+  way it quit at once. Now anything in flight makes the first ctrl+c (or
+  `InterruptMsg`) the cancel: an Abort when a run goes or is about to,
+  the submit lines and steers the client has not handed on dropped, and
+  the note "ctrl+c again to exit". The second exits while armed, which
+  lasts until no run or abort goes and three seconds more; any other key
+  disarms it. Idle with nothing in flight it quits, as before. Inputs
+  the agent has already queued stay queued: `agentturn.Control` has no
+  way to drop them, and the record lists them for the next run.
+- **Later: the mouse acts in the area it starts in.** The wheel went to
+  the conversation wherever the pointer was, so a wheel over a long
+  input scrolled the conversation, and a drag selected in reading order
+  across any rows, so one started in the input ran up into the
+  conversation and copied the prompt and the bars with it. An event now
+  acts in its area, from the last frame: the viewport, the input, or the
+  rows around them. A drag in the input is the textarea's own selection
+  (bubbles v2.2), held to the input's rows: it moves the cursor, typing
+  replaces it, and ctrl+c copies its plain text without the prompt or
+  padding. A drag anywhere else is the client's, held to the rows of the
+  area it started in (it runs to the area's edge when the pointer
+  leaves). The wheel over an input taller than its rows scrolls the
+  input and only it, even at its top or end, so the conversation never
+  jumps under a pointer resting on the input; over an input that shows
+  all of its value there is nothing to scroll and the wheel scrolls the
+  conversation, as a page scrolls under a field that cannot. On a
+  permission or a question the input is off: a drag on it selects
+  nothing, a click only leaves the rows. No mouse event reaches the
+  textarea as a key.
 
 ## Decided in implementation, step 9 (clicking into things)
 

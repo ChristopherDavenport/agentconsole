@@ -96,61 +96,178 @@ func Clipboard(w io.Writer) func(string) {
 // is still drawn, but nothing is copied.
 func WithCopier(fn func(string)) Option { return func(m *Model) { m.copier = fn } }
 
-// mouse is every mouse event. A left press anchors both a click and a
-// selection; motion with the button down selects, and the release ends
-// the drag, leaving the selection drawn — or, when no motion came
-// between, clicks the row under it. The release is taken whatever button
-// it names, since not every terminal names one. Anything else goes to
-// the viewport, which scrolls.
+// area is a part of the screen a mouse event starts in: the
+// conversation's viewport, the input, or the rows around them (the status
+// line, the panes and panels, the run line and the bars).
+type area int
+
+const (
+	areaOther area = iota
+	areaView
+	areaInput
+)
+
+// areaAt is the area screen line y is in, as the last frame laid it out.
+func (m *Model) areaAt(y int) area {
+	if m.inputY >= 0 && y >= m.inputY && y < m.inputY+m.in.Height() {
+		return areaInput
+	}
+	if top := m.vpTop(); y >= top && y < top+m.vp.Height() {
+		return areaView
+	}
+	return areaOther
+}
+
+// band is the run of screen lines around y that are of y's area: the
+// rows a drag that starts on y is held to.
+func (m *Model) band(y int) (lo, hi int) {
+	a := m.areaAt(y)
+	lo, hi = y, y
+	for lo > 0 && m.areaAt(lo-1) == a {
+		lo--
+	}
+	for hi < len(m.lines)-1 && m.areaAt(hi+1) == a {
+		hi++
+	}
+	return lo, hi
+}
+
+// clampTo holds cell (x, y) to lines lo..hi: a point above them is the
+// start of the first, one below them the end of the last, as a text
+// field's selection runs to its edge when the pointer leaves it.
+func clampTo(x, y, lo, hi int) (int, int) {
+	switch {
+	case y < lo:
+		return 0, lo
+	case y > hi:
+		return 1 << 30, hi
+	}
+	return x, y
+}
+
+// mouse is every mouse event, which acts in the area it starts in. A left
+// press anchors both a click and a selection; motion with the button down
+// selects, and the release ends the drag, leaving the selection drawn —
+// or, when no motion came between, clicks what is under it. The release
+// is taken whatever button it names, since not every terminal names one.
+//
+// A drag that starts in the input is the input's own selection, the
+// textarea's, held to its text: it moves the cursor as a text field's
+// does, typing replaces it, and a copy takes its plain text, with no
+// prompt and no padding. One that starts anywhere else is the client's,
+// held to the rows of its area: the conversation's never runs into the
+// input or the status line, nor theirs into the conversation. On a
+// permission or a question the input is off, and a drag in it selects
+// nothing.
+//
+// The wheel scrolls what it is over (wheel). The other buttons do
+// nothing. No mouse event reaches the textarea as a key, so none types
+// into the input.
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	at := msg.Mouse()
 	switch msg := msg.(type) {
+	case tea.MouseWheelMsg:
+		return m.wheel(msg)
 	case tea.MouseClickMsg:
 		if msg.Button != tea.MouseLeft {
-			break
+			return nil
 		}
-		m.pressed, m.pressX, m.pressY = true, at.X, at.Y
+		m.pressed, m.dragging, m.pressX, m.pressY = true, false, at.X, at.Y
+		m.pressArea = m.areaAt(at.Y)
 		m.sel = nil
+		m.in.ClearSelection()
 		return nil
 	case tea.MouseMotionMsg:
 		if msg.Button != tea.MouseLeft || !m.pressed {
-			break
+			return nil
 		}
-		if m.sel == nil {
+		if !m.dragging {
 			if at.X == m.pressX && at.Y == m.pressY {
 				return nil
 			}
-			m.sel = &selection{a: m.endAt(m.pressX, m.pressY)}
+			m.dragging = true
+			switch {
+			case m.pressArea == areaInput && m.in.Focused():
+				m.in.BeginSelection(m.pressX, m.pressY-m.inputY)
+			case m.pressArea != areaInput:
+				m.sel = &selection{a: m.endAt(m.pressX, m.pressY)}
+			}
 		}
-		m.sel.b = m.endAt(at.X, at.Y)
+		switch {
+		case m.pressArea == areaInput:
+			if m.inputY >= 0 {
+				m.in.ExtendSelection(clampTo(at.X, at.Y-m.inputY, 0, m.in.Height()-1))
+			}
+		case m.sel != nil:
+			lo, hi := m.band(m.pressY)
+			m.sel.b = m.endAt(clampTo(at.X, at.Y, lo, hi))
+		}
 		return nil
 	case tea.MouseReleaseMsg:
 		if !m.pressed {
-			break
+			return nil
 		}
 		m.pressed = false
-		if m.sel != nil {
-			return nil // a drag, not a click: the selection stays drawn
+		if m.dragging {
+			// A drag, not a click: the selection stays drawn.
+			if m.pressArea == areaInput {
+				m.in.EndSelection()
+			}
+			return nil
 		}
 		return m.click(at.X, at.Y)
+	}
+	return nil
+}
+
+// wheel scrolls what the pointer is over. Over an input taller than its
+// rows it scrolls the input, and only the input, even at its top or its
+// end, so the conversation never jumps under a pointer resting on the
+// input. Over an input that shows the whole of its value there is nothing
+// to scroll, and the wheel scrolls the conversation, as a page scrolls
+// under a text field that cannot. Anywhere else it scrolls the
+// conversation.
+func (m *Model) wheel(msg tea.MouseWheelMsg) tea.Cmd {
+	if m.areaAt(msg.Y) == areaInput && m.in.Focused() {
+		if rows, _ := m.inputRows(); len(rows) > m.in.Height() {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				m.scrollInput(-1)
+			case tea.MouseWheelDown:
+				m.scrollInput(1)
+			}
+			return nil
+		}
 	}
 	var cmd tea.Cmd
 	m.vp, cmd = m.vp.Update(msg)
 	return cmd
 }
 
-// clearSelection drops a drawn selection: any key but ctrl+y does, as a
-// terminal's own selection goes on typing.
+// clearSelection drops the client's drawn selection: any key does, as a
+// terminal's own selection goes on typing. The input's own selection is
+// the textarea's, which a key acts on as a text field's: typing replaces
+// it, a move drops it.
 func (m *Model) clearSelection() { m.sel = nil }
 
-// copySelection is ctrl+c with a selection drawn: it copies the
-// selected region's plain text and notes it on the status line. The
-// caller drops the selection.
+// selected is whether a selection is drawn: the client's on the screen,
+// or the input's own.
+func (m *Model) selected() bool { return m.sel != nil || m.in.HasSelection() }
+
+// copySelection copies what is selected, the region's plain text or the
+// input's selected text, notes it on the status line, and drops the
+// selection, so the next ctrl+c is the interrupt again.
 func (m *Model) copySelection() {
+	text := m.in.SelectedText()
+	if m.sel != nil {
+		text = m.selectedText()
+	}
+	m.sel = nil
+	m.in.ClearSelection()
 	if m.copier == nil {
 		return
 	}
-	m.copier(m.selectedText())
+	m.copier(text)
 	m.setNote("copied")
 }
 

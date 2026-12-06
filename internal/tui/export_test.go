@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Reads is how many times the model's inspector read the session, for a
 // test that the panes are computed only when asked for.
@@ -23,3 +27,21 @@ var ShortID = shortID
 
 // NoBidi is input.go's bidi filter, for tests.
 var NoBidi = noBidi
+
+// InputValue is the input's text, for tests.
+func (m *Model) InputValue() string { return m.in.Value() }
+
+// InputSelection is the text selected in the input, for tests: the
+// textarea draws it with a background the stripped screen does not show.
+func (m *Model) InputSelection() string { return m.in.SelectedText() }
+
+// DefaultCopyKeys and DefaultPasteKeys are the OS's chords, for tests
+// that name the OS.
+var (
+	DefaultCopyKeys  = defaultCopyKeys
+	DefaultPasteKeys = defaultPasteKeys
+)
+
+// The armed exit lasts a moment in the tests, whose cleanup waits for
+// every command, the disarm's tick included.
+func init() { armedFor = 500 * time.Millisecond }
