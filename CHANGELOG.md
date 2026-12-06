@@ -5,6 +5,20 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- The project's instructions a host composes into a user message (a
+  message whose record names its instruction layers, every one an
+  `agentsmd` file) are a condensed row like the system prompt's:
+  `▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (2.1k chars, click
+  to show)`, dim, one line, the paths cut to the width with `+K more`.
+  Selected, a click or Ctrl-O shows each file under a dim line with its
+  path, its content rendered as Markdown; the global Ctrl-O leaves it
+  condensed. The row is told by the record's marks, never by its text;
+  a text not in agentsmd's shape is shown as it is.
+
 ## v0.0.28 - 2026-12-06
 
 ### Fixed

@@ -2415,6 +2415,25 @@ conversation showed none of it.
   keeps its row; with no part added, rewritten or dropped, `view.Prompt.Reordered`
   is set and the head reads `system prompt changed (parts reordered)`.
   An empty list of changes is not drawn. Added name: `view.Prompt.Reordered`.
+- **The project's instructions are condensed the same way.** A host
+  such as dax sends the AGENTS.md files as a user message (a preamble
+  and agentsmd's `Render`: one `project_instructions` element per file
+  inside `project_context`), its record marked with an
+  `instructions_part` per file. A user message whose
+  `Row.Provenance.Layers` are all of source `agentsmd` (compared as a
+  string; agentsmd is not imported) is drawn
+  `▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (2.1k chars, click
+  to show)`, the paths the layers' IDs, cut to the width with `+K more`,
+  plus its trust tag and the row's tags (live, hidden). It is told by
+  the marks, never the text, so a live row (its marks come from the
+  event's provenance) draws the same before its entry lands. Only the
+  row's own flip shows it, as the prompt's: each file under a dim
+  `path · N chars` line, its content rendered as Markdown. That is the
+  one user-role text rendered as Markdown: the files are Markdown their
+  authors wrote to be read, not words the person typed. A text not in
+  agentsmd's shape is shown plain and whole. `WithoutSystemPrompt` does
+  not hide the row: the message is in the conversation, not the
+  prompt. No exported name added.
 
 ## Open questions
 

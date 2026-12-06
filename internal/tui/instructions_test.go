@@ -45,6 +45,8 @@ func TestTheProjectsInstructionsAreACondensedRow(t *testing.T) {
 		[2]string{"dax/AGENTS.md", "## Dax\n\nUse worktrees."},
 	)
 	row := instructionsMsg("u1", text, agentsmd("agentkit/AGENTS.md"), agentsmd("dax/AGENTS.md"))
+	live := row
+	live.EntryID, live.Live = "", true
 
 	tests := []struct {
 		name  string
@@ -59,6 +61,11 @@ func TestTheProjectsInstructionsAreACondensedRow(t *testing.T) {
 			name: "collapsed names the files", row: row, width: 100,
 			want:  []string{"▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (", " chars, click to show)"},
 			not:   []string{"Kit rules", "project_instructions", "not your words"},
+			lines: 1,
+		},
+		{
+			name: "a live row is drawn the same before its entry lands", row: live, width: 120,
+			want:  []string{"▸ instructions · agentkit/AGENTS.md, dax/AGENTS.md (", "(not committed yet)"},
 			lines: 1,
 		},
 		{
