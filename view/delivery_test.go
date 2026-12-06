@@ -57,6 +57,10 @@ func TestParseDelivery(t *testing.T) {
 // call and is no result.
 func TestADeliveredResultNamesItsCall(t *testing.T) {
 	l := newRecordsLog(t)
+	// The call that started the sub-agent, which the result names; its
+	// tool is the result's CallTool.
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	l.append(itemEntry(openresponses.NewFunctionCallOutput("toolu_1", "started task-3"), ""))
 	callee := itemEntry(openresponses.UserText(frame(subAgentDone, "the answer")), "")
 	callee.Source = &agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "toolu_1"}
 	calleeID := l.append(callee)
@@ -79,10 +83,10 @@ func TestADeliveredResultNamesItsCall(t *testing.T) {
 		byEntry[r.EntryID] = r
 	}
 
-	if r := byEntry[calleeID]; r.ResultOf != "toolu_1" || r.Delivery == nil || r.Delivery.Kind != DeliverySubAgent || r.Delivery.ID != "task-3" || r.Delivery.Payload != "the answer" {
+	if r := byEntry[calleeID]; r.ResultOf != "toolu_1" || r.Delivery == nil || r.Delivery.Kind != DeliverySubAgent || r.Delivery.ID != "task-3" || r.Delivery.Payload != "the answer" || r.Delivery.CallTool != "task" {
 		t.Errorf("callee result: ResultOf %q, Delivery %+v", r.ResultOf, r.Delivery)
 	}
-	if r := byEntry[exitID]; r.ResultOf != "toolu_7" || r.Delivery == nil || r.Delivery.Command != "make check" || r.Delivery.Payload != "tail" {
+	if r := byEntry[exitID]; r.ResultOf != "toolu_7" || r.Delivery == nil || r.Delivery.Command != "make check" || r.Delivery.Payload != "tail" || r.Delivery.CallTool != "" {
 		t.Errorf("exit result: ResultOf %q, Delivery %+v", r.ResultOf, r.Delivery)
 	}
 	if r := byEntry[notCallID]; r.ResultOf != "" || r.Delivery != nil {

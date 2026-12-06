@@ -221,6 +221,11 @@ type Call struct {
 	Reason  string
 	// Children are the calls this call's tool made, live only.
 	Children []Call
+	// Background is the work the call started that goes on after it
+	// returned, as the record's agenttool.Background entries for the
+	// call say: nil for a call that started none. A call whose work has
+	// not ended is in motion though the call itself has ended.
+	Background *CallBackground
 }
 
 // Row is one line of the conversation.
@@ -555,6 +560,13 @@ type View struct {
 	landedItems map[string][]landedItem // by item ID
 	landedCalls map[string]bool         // function call items, by call ID
 	landedOuts  map[string]bool         // function call outputs, by call ID
+	// background is the background state of each call the record holds
+	// an agenttool.Background entry of, on any branch, by call ID.
+	background map[string]CallBackground
+	// callTools are the tools of the function calls the record holds, on
+	// any branch, by call ID: a delivered result names the call that
+	// started its work, which may be far from it (Delivery.CallTool).
+	callTools map[string]string
 	// closed are the responses the live stream ended. A row with no
 	// response yet cannot belong to one.
 	closed *boundedSet
@@ -829,6 +841,8 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedItems = map[string][]landedItem{}
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
+	v.background = nil
+	v.callTools = nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
 	v.parent = map[string]string{}
 	v.links = nil
@@ -1018,6 +1032,7 @@ func (v *View) land(e agentsession.Entry) {
 		if item, resp, ok := session.MarkedItem(x); ok {
 			v.landItem(item, resp)
 		}
+		v.noteBackground(x)
 	case *agentsession.RunEntry:
 		if x.IsEnd() {
 			v.noteEnd(x.RunID)
@@ -1083,6 +1098,10 @@ func (v *View) landItem(item openresponses.Item, responseID string) {
 	switch x := item.(type) {
 	case *openresponses.FunctionCall:
 		v.landedCalls[x.CallID] = true
+		if v.callTools == nil {
+			v.callTools = map[string]string{}
+		}
+		v.callTools[x.CallID] = x.Name
 		v.dropItems(func(o *ovItem) bool { return o.key.call && o.key.id == x.CallID })
 	case *openresponses.FunctionCallOutput:
 		v.landedOuts[x.CallID] = true
@@ -1500,6 +1519,7 @@ func (v *View) Model() Model {
 		committed[c.Entry.ID] = c
 	}
 	leftOut := v.leftOutNow()
+	at := map[string]time.Time{} // the item entries' times, by entry ID
 	var settings agentsession.Settings
 	for _, e := range v.path {
 		switch x := e.(type) {
@@ -1516,6 +1536,9 @@ func (v *View) Model() Model {
 			row := Row{EntryID: x.ID, ResponseID: x.ResponseID, Item: x.Item, LeftOut: leftOut[x.ID], Hidden: !x.IsVisible()}
 			row.Words, row.Provenance = itemMarks(x)
 			row.settleResult()
+			if row.ResultOf != "" {
+				at[x.ID] = x.Timestamp
+			}
 			if row.Hidden {
 				row.Words = hostWords(row.Words, x.Item)
 			}
@@ -1552,6 +1575,33 @@ func (v *View) Model() Model {
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)
 		}
 		m.Rows = append(m.Rows, row)
+	}
+	for i := range m.Rows {
+		if d := m.Rows[i].Delivery; d != nil && m.Rows[i].ResultOf != "" {
+			cp := *d
+			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
+			m.Rows[i].Delivery = &cp
+		}
+	}
+	if len(v.background) > 0 {
+		results := map[string]delivered{}
+		for _, r := range m.Rows {
+			if r.ResultOf == "" {
+				continue
+			}
+			d := delivered{at: at[r.EntryID]}
+			if r.Delivery != nil {
+				d.outcome = r.Delivery.Outcome
+			}
+			if _, seen := results[r.ResultOf]; !seen {
+				results[r.ResultOf] = d
+			}
+		}
+		for i := range m.Rows {
+			if c := m.Rows[i].Call; c != nil {
+				c.Background = v.backgroundOf(c.CallID, results)
+			}
+		}
 	}
 	m.Permissions = append([]Permission(nil), v.perms...)
 	m.CutOff = append([]Permission(nil), v.cut...)

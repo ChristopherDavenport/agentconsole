@@ -2544,3 +2544,30 @@ raw lines of the report among the calls it made, prose and data mixed.
   a click selects the row, as on any row. Ctrl-L, not g: g would be typed
   into the input while the cursor is on a row. When the other end is not
   drawn, or sits in a folded turn, the cursor stays and a note says so.
+
+## Decided in implementation, background calls
+
+A call that starts work going on after it returns (a process left
+running, a sub-agent in the background) used to read as done the moment
+its result landed, so nothing showed which backgrounded work was still
+in motion. The record now says so: the tool writes agenttool's
+`Background` record beside the call (`agenttool.background`, a started
+phase while the call runs, an ended one when the work ends by any path),
+and the view reads it.
+
+- **`view.Call.Background`** (`*view.CallBackground`: Kind, ID,
+  Started, Ended, EndedAt, Reason) is set from those custom entries by
+  call_id, the newest deciding the phase. A delivered result that
+  answers the call (`Row.ResultOf`) ends work no ended record has, so a
+  host that writes no ended record still settles. The call's `State`
+  stays `CallEnded`: the call did end; only the draw changes.
+- **Drawn in motion.** A call whose work is started and not ended takes
+  the running dot and its origin's color, ` [background]` and how long
+  the work has gone on (no timeout to it). Once ended it is a done call
+  with ` · ended: <reason>`, dim, the reason cut to 40 runes.
+- **Not the run's.** The run line and the turn's status are the run's
+  alone: background work does not make the session read as running.
+  The spinner ticks while a shown call is in the background, so its
+  clock moves while nothing runs.
+- **Never quiet.** A call whose work is in motion is kept out of a
+  quiet run, as a running call is.

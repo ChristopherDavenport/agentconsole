@@ -442,10 +442,16 @@ func (m *Model) settle() {
 	}
 }
 
-// spin starts the spinner's ticks when a run goes and they are not
-// coming already. They stop at the first tick after the run.
+// ticking is whether the spinner's ticks are wanted: a run goes, or a
+// call shown has work in the background, whose row spins and counts
+// while nothing runs.
+func (m *Model) ticking() bool { return m.running() || anyBackground(m.shown()) }
+
+// spin starts the spinner's ticks when a run goes, or a call's work goes
+// on in the background, and they are not coming already. They stop at
+// the first tick after both.
 func (m *Model) spin() tea.Cmd {
-	if m.spinning || !m.running() {
+	if m.spinning || !m.ticking() {
 		return nil
 	}
 	m.spinning = true
@@ -527,7 +533,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case spinner.TickMsg:
-		if !m.running() {
+		if !m.ticking() {
 			m.spinning = false
 			return m, nil
 		}

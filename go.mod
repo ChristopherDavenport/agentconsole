@@ -9,9 +9,9 @@ require (
 	charm.land/lipgloss/v2 v2.0.6
 	github.com/ChristopherDavenport/agentkit v0.0.25
 	github.com/ChristopherDavenport/agentmemory v0.0.15
-	github.com/ChristopherDavenport/agentpolicy v0.0.21
+	github.com/ChristopherDavenport/agentpolicy v0.0.22
 	github.com/ChristopherDavenport/agentsession v0.0.43
-	github.com/ChristopherDavenport/agenttool v0.0.33
+	github.com/ChristopherDavenport/agenttool v0.0.34
 	github.com/ChristopherDavenport/agentturn v0.0.46
 	github.com/ChristopherDavenport/agentturn/session v0.0.46
 	github.com/ChristopherDavenport/openresponses v0.0.23
@@ -23,12 +23,13 @@ require (
 	github.com/charmbracelet/x/vt v0.0.0-20261004011457-ad85c59fdf4e
 	github.com/mattn/go-runewidth v0.0.27
 	github.com/rivo/uniseg v0.4.7
+	github.com/yuin/goldmark v1.8.6
 )
 
 require (
 	github.com/ChristopherDavenport/agentskill v0.0.14 // indirect
 	github.com/ChristopherDavenport/agentsmd v0.0.6 // indirect
-	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.33 // indirect
+	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.34 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/exp/slice v0.0.0-20250327172914-2fdc97757edf // indirect
@@ -48,7 +49,6 @@ require (
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	github.com/yuin/goldmark v1.8.6 // indirect
 	github.com/yuin/goldmark-emoji v1.0.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/net v0.59.0 // indirect

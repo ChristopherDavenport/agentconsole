@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -120,9 +121,21 @@ func TestMarkdownExpandsTabs(t *testing.T) {
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func TestMarkdownLinesFitAndCloseWhatTheyOpen(t *testing.T) {
-	src := "# A heading long enough to wrap\n\nText with **bold that runs on**, a [link that wraps](https://example.com) and `some code`.\n\n- a list item that wraps with **bold words that run on** and `code`\n  - a nested item that wraps as well\n\n10. a tenth item that wraps\n\n> a quote that wraps over a few lines at the narrow widths\n\n| col | other |\n|--|--|\n| cell text | more cell text |\n\n```go\nfunc main() { println(\"long\") }\n```"
+	code := "func main() { println(\"a long string, wrapped\") } // and a comment"
+	src := "# A heading long enough to wrap\n\nText with **bold that runs on**, a [link that wraps](https://example.com) and `some code`.\n\n- a list item that wraps with **bold words that run on** and `code`\n  - a nested item that wraps as well\n\n10. a tenth item that wraps\n\n> a quote that wraps over a few lines at the narrow widths\n\n| col | other |\n|--|--|\n| cell text | more cell text |\n\n```go\n" + code + "\n```\n\n" +
+		"- an item with a code block\n\n  ```go\n  " + code + "\n  ```\n\n  and a second paragraph after it, long enough to wrap\n- next\n\n" +
+		"3. a numbered item\n\n   with a second paragraph long enough to wrap\n\n       and indented code too: " + code
 	for width := 12; width <= 60; width++ {
-		for i, l := range strings.Split(newMarkdown().render(src, width), "\n") {
+		out := newMarkdown().render(src, width)
+		if strings.Contains(out, "\x1b_") {
+			t.Errorf("width %d: a mark is left in %q", width, out)
+		}
+		// Every character of the code is drawn: a wrap drops only spaces.
+		squeeze := strings.NewReplacer(" ", "", "\n", "")
+		if got, want := strings.Count(squeeze.Replace(plain(out)), squeeze.Replace(code)), 3; got != want {
+			t.Errorf("width %d: the code is drawn whole %d times, want %d:\n%s", width, got, want, plain(out))
+		}
+		for i, l := range strings.Split(out, "\n") {
 			if w := lipgloss.Width(l); w > width {
 				t.Errorf("width %d: line %d is %d wide: %q", width, i, w, l)
 			}
@@ -201,7 +214,7 @@ func TestMarkdownListItemsWrapUnderTheirText(t *testing.T) {
 				t.Errorf("rendered\n%s\nwant\n%s", got, tc.want)
 			}
 			if tc.same {
-				tr, err := md.renderer(width)
+				tr, err := glamour.NewTermRenderer(glamour.WithStyles(mdStyle(md.dark, md.inline)), glamour.WithWordWrap(width))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -212,6 +225,84 @@ func TestMarkdownListItemsWrapUnderTheirText(t *testing.T) {
 				if raw = trimBlankLines(raw); out != raw {
 					t.Errorf("rendered\n%q\nglamour's own\n%q", out, raw)
 				}
+			}
+			for i, l := range strings.Split(out, "\n") {
+				if w := ansi.StringWidth(l); w > width {
+					t.Errorf("line %d is %d wide: %q", i, w, l)
+				}
+			}
+		})
+	}
+}
+
+func TestMarkdownWrapsCodeAndParagraphsUnderTheirIndent(t *testing.T) {
+	for _, tc := range []struct {
+		name, src, want string
+		// keeps: a color the continuation of a code line is drawn in.
+		keeps string
+	}{{
+		name:  "fenced code line",
+		src:   "```go\nfunc main() { println(\"a code line that is long enough to wrap around the forty columns\") }\nx := 1\n```",
+		want:  "  func main() { println(\"a code line\n  that is long enough to wrap around the\n  forty columns\") }\n  x := 1",
+		keeps: "\x1b[38;5;173mthat is long",
+	}, {
+		name: "indented code line",
+		src:  "    indented code line that is long enough to wrap around the forty",
+		want: "  indented code line that is long enough\n  to wrap around the forty",
+	}, {
+		name: "code line with no space to break at",
+		src:  "```\nverylongtokenwithoutanyspacesatallthatmustbehardwrappedsomewhere\n```",
+		want: "  verylongtokenwithoutanyspacesatallthat\n  mustbehardwrappedsomewhere",
+	}, {
+		name: "code line in a list item",
+		src:  "- item\n\n  ```\n  a code line that is long enough to wrap around the forty columns\n  ```\n- next",
+		want: "• item\n  a code line that is long enough to\n  wrap around the forty columns\n\n• next",
+	}, {
+		name: "code line in a quote",
+		src:  "> ```\n> a code line that is long enough to wrap around the forty columns\n> ```",
+		want: "▎\n▎  a code line that is long enough to\n▎  wrap around the forty columns\n▎",
+	}, {
+		name: "two paragraphs in an item",
+		src:  "- item\n\n  second paragraph that is long enough to wrap around the width\n- next",
+		want: "• item\n\n  second paragraph that is long enough\n  to wrap around the width\n• next",
+	}, {
+		name: "two paragraphs in a numbered item",
+		src:  "1. item\n\n   second paragraph that is long enough to wrap around the width\n\n   third\n2. next",
+		want: "1. item\n\n   second paragraph that is long enough\n   to wrap around the width\n\n   third\n2. next",
+	}, {
+		name: "two paragraphs in a nested item",
+		src:  "- a\n  - nested item\n\n    nested second paragraph long enough to wrap\n- next",
+		want: "• a\n  • nested item\n\n    nested second paragraph long enough\n    to wrap\n• next",
+	}, {
+		name: "paragraph after a code block in an item",
+		src:  "- item\n\n  ```\n  code\n  ```\n\n  after the code\n- next",
+		want: "• item\n  code\n\n  after the code\n• next",
+	}, {
+		name: "paragraph after a quote in an item",
+		src:  "- item\n\n  > a quote inside an item long enough to wrap around the width\n\n  after the quote\n- next",
+		want: "• item\n▎a quote inside an item long enough to\n▎wrap around the width\n\n  after the quote\n• next",
+	}, {
+		name: "paragraph after a nested list",
+		src:  "- item\n  - nested\n\n  after the nested list\n- next",
+		want: "• item\n  • nested\n\n  after the nested list\n• next",
+	}, {
+		// goldmark ends the code's last line with a newline of its own,
+		// which it appends past the source: where the marks are kept.
+		name: "paragraph in an item before code that ends the source",
+		src:  "- item\n\n  second paragraph\n\n```\ncode",
+		want: "• item\n\n  second paragraph\n\n  code",
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			const width = 40
+			out := newMarkdown().render(tc.src, width)
+			if got := plain(out); got != tc.want {
+				t.Errorf("rendered\n%s\nwant\n%s", got, tc.want)
+			}
+			if tc.keeps != "" && !strings.Contains(out, tc.keeps) {
+				t.Errorf("the continuation lost its color %q: %q", tc.keeps, out)
+			}
+			if strings.Contains(out, "\x1b_") {
+				t.Errorf("a mark is left in %q", out)
 			}
 			for i, l := range strings.Split(out, "\n") {
 				if w := ansi.StringWidth(l); w > width {

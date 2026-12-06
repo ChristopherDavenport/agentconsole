@@ -135,9 +135,10 @@ func WithLoud(fn func(Call) bool) OutlineOption {
 // and the order is kept. A call is quiet when it has ended, its output is
 // on the record, it did not fail, its output is short (at most 5 lines and 400 runes after trimming),
 // nothing about it needs the person (no question, hold, withdrawal,
-// cut-off or verdict but proceed, whatever reason that verdict carries)
-// and no [WithLoud] keeps it out. A live row is never quiet, so a running
-// call is never in a quiet run. Two or more consecutive turns that each
+// cut-off or verdict but proceed, whatever reason that verdict carries),
+// the work it started in the background, if any, has ended, and no
+// [WithLoud] keeps it out. A live row is never quiet, so a running call,
+// or one whose background work is in motion, is never in a quiet run. Two or more consecutive turns that each
 // hold a call and no message of the assistant's are a run of turns: its
 // items are cut over all its rows, so a quiet run may cross its turns.
 func Outline(m Model, opts ...OutlineOption) []Block {
@@ -304,6 +305,9 @@ func quiet(row Row, asked map[string]bool) bool {
 		return false
 	}
 	if c.State != CallEnded || !c.Committed || c.Failed || c.HeldBeside || c.Withdrawn != "" || len(c.Children) > 0 {
+		return false
+	}
+	if c.Background != nil && !c.Background.Ended {
 		return false
 	}
 	if c.Verdict != "" && c.Verdict != "proceed" {
