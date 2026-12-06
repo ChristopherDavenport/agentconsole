@@ -186,6 +186,12 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			add(quietLine(m, it.quiet, it.open, gp.sums, w), it.stop, it, 0)
 		default:
 			r := m.Rows[it.row]
+			if r.Prompt != nil {
+				// Only the row's own flip shows it: the whole prompt is
+				// too long to come with every row's output.
+				add(promptRow(r.Prompt, flips[r.EntryID].output), it.stop, it, 0)
+				continue
+			}
 			ro := o.flipped(flips[r.EntryID])
 			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
 				deco := 0
@@ -213,7 +219,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 // workRow reports whether a row is work, a call's or reasoning's, and
 // not a message: drawn as one line, it is a line of a list.
 func workRow(r view.Row) bool {
-	if r.Call != nil {
+	if r.Call != nil || r.Prompt != nil {
 		return true
 	}
 	_, ok := r.Item.(*openresponses.ReasoningItem)
@@ -237,6 +243,8 @@ type outlineState struct {
 	all bool
 	// sums are the embedder's summarizers, by tool name.
 	sums toolview.Summarizers
+	// noPrompt leaves the system prompt's rows out (WithoutSystemPrompt).
+	noPrompt bool
 }
 
 // quietLine is a quiet run's line: the dot, what ran, and the key that
@@ -409,6 +417,9 @@ func (a asks) asked(c view.Call) []string {
 }
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
+	if row.Prompt != nil {
+		return promptRow(row.Prompt, false)
+	}
 	if f := row.Fold; f != nil {
 		s := fmt.Sprintf("[compaction] context from %s on, summary %d chars", shortID(f.FirstKept), f.SummaryLen)
 		if f.Pinned > 0 {

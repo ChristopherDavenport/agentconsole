@@ -178,7 +178,7 @@ func (m *Model) cursorEntry() string {
 // outlineState is how the conversation draws the outline now: what the
 // person expanded and folded, and the embedder's summarizers.
 func (m *Model) outlineState() outlineState {
-	return outlineState{quiet: m.quietOpen, folded: m.turnsFolded, sums: m.sums, loud: loudOf(m.tools)}
+	return outlineState{quiet: m.quietOpen, folded: m.turnsFolded, sums: m.sums, loud: loudOf(m.tools), noPrompt: m.noPrompt}
 }
 
 // moveCursor moves the row cursor by delta, starting from the last row

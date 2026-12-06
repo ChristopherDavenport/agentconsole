@@ -268,6 +268,10 @@ type Row struct {
 	// Fold is set on the row of a compaction entry: the point where the
 	// record folds what came before into a summary, which Item carries.
 	Fold *Fold
+	// Prompt is set, and Item nil, on the row of a config entry that
+	// sets or changes the system prompt: the path's first instructions
+	// and every later change to them.
+	Prompt *Prompt
 	// Hidden is set for an item the record marks hidden from view
 	// (visible false), listed only by a view made [WithHidden].
 	Hidden bool
@@ -1483,7 +1487,11 @@ func (v *View) Model() Model {
 	for _, e := range v.path {
 		switch x := e.(type) {
 		case *agentsession.ConfigEntry:
+			prev := settings
 			settings = settings.Apply(x)
+			if p := promptOf(prev, settings); p != nil {
+				m.Rows = append(m.Rows, Row{EntryID: x.ID, Prompt: p})
+			}
 		case *agentsession.ItemEntry:
 			if !x.IsVisible() && !v.showHidden {
 				continue

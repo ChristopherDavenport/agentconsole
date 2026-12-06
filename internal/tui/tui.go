@@ -93,6 +93,8 @@ type Model struct {
 	// The sets only grow: their keys are entry and response IDs, which a
 	// session does not reuse, so there is nothing to prune.
 	quietOpen, turnsFolded map[string]bool
+	// noPrompt leaves the system prompt's rows out (WithoutSystemPrompt).
+	noPrompt bool
 	// spans are where the rows sit in the viewport's content, from the
 	// last layout, for a click to find the row under it.
 	spans []rowSpan

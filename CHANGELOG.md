@@ -9,6 +9,15 @@ versions may break the API.
 
 ### Added
 
+- The system prompt is a condensed row at the top of the conversation,
+  `▸ system prompt · 3 parts, 12.3k chars`, and a config entry that
+  changes it adds a row naming the parts it added, rewrote and dropped.
+  Clicking the selected row, or Ctrl-O on it, shows each part's ID,
+  source, size and text, and the parts left out. `view.Row.Prompt`
+  (`view.Prompt`, `view.PromptPart`) carries it, resolved by
+  agentsession's settings fold; `console.WithoutSystemPrompt()` hides
+  the rows.
+
 - Copy and paste follow the OS: Cmd-C and Cmd-V on macOS, Ctrl-Shift-C
   and Ctrl-Shift-V elsewhere, where the terminal passes the chord on.
   Ctrl-C with a selection drawn and Ctrl-V still copy and paste. The

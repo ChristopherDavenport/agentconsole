@@ -72,7 +72,7 @@ func layout(m view.Model, gp outlineState) []item {
 	var items []item
 	group, groups := 0, 0
 	row := func(i int, stop string) {
-		if hidden[i] {
+		if hidden[i] || gp.noPrompt && m.Rows[i].Prompt != nil {
 			return
 		}
 		items = append(items, item{kind: itemRow, row: i, stop: stop, group: group})
