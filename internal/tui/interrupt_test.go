@@ -2,9 +2,13 @@ package tui_test
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 
@@ -144,6 +148,135 @@ func TestTheFirstCtrlCCancelsWithoutADropper(t *testing.T) {
 	if strings.Contains(s, "drop:") {
 		t.Errorf("the drop showed an error:\n%s", s)
 	}
+	secondCtrlCExits(t, a, false)
+}
+
+// heldSteer starts a run and sends it two steers, the second held by the
+// client: the first steer's Queue is held on the controller, so the
+// second waits behind it in the steer queue, not yet handed on. dropErr is
+// what the controller answers a Drop with.
+func heldSteer(t *testing.T, dropErr error) (*app, *handSource, *intents, func()) {
+	t.Helper()
+	src := &handSource{}
+	ctl := &intents{}
+	ctl.refuseDrop(dropErr)
+	a := newViewApp(t, src, ctl.act)
+	// Registered after the app, so the release runs before the app's
+	// cleanup waits for the held command.
+	release := ctl.holdQueue()
+	t.Cleanup(release)
+	src.emit(&agentturn.RunStart{RunID: "run1"})
+	a.waitFor("the run going", has("waiting"))
+	a.submit("first")
+	if _, ok := ctl.next(t, 1).(client.Queue); !ok {
+		t.Fatalf("intent 1 is %#v, want the first steer", ctl.next(t, 1))
+	}
+	a.submit("second")
+	deadline := time.Now().Add(wait)
+	for a.steerCount() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the second steer never waited in the client")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return a, src, ctl, release
+}
+
+// The drop goes: the steer the client held is cleared, and when the
+// controller's queue is let go it is not handed on. The exit stays armed.
+func TestTheFirstCtrlCClearsTheHeldSteersOnceTheDropGoes(t *testing.T) {
+	a, src, ctl, release := heldSteer(t, nil)
+	firstCtrlCArms(t, a)
+	if _, ok := ctl.next(t, 2).(client.Drop); !ok {
+		t.Fatalf("intent 2 is %#v, want a drop", ctl.next(t, 2))
+	}
+	deadline := time.Now().Add(wait)
+	for a.steerCount() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the drop went, but the held steer stayed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	release()
+	src.emit(&agentturn.RunEnd{RunID: "run1", Reason: agentturn.ReasonAborted, Err: context.Canceled})
+	a.waitFor("the run aborted", has("idle"))
+	// The steer's command, held behind the first, finds nothing to send.
+	time.Sleep(50 * time.Millisecond)
+	if n := ctl.count(); n != 3 {
+		t.Errorf("%d intents sent, want the first steer, the drop and the abort", n)
+	}
+	secondCtrlCExits(t, a, false)
+}
+
+// The drop is refused: the held steer is shown as a waiting line, with the
+// error, and is not handed on; the exit stays armed.
+func TestTheFirstCtrlCKeepsTheHeldSteersWhenTheDropFails(t *testing.T) {
+	a, src, ctl, release := heldSteer(t, errors.New("no queue"))
+	firstCtrlCArms(t, a)
+	if _, ok := ctl.next(t, 2).(client.Drop); !ok {
+		t.Fatalf("intent 2 is %#v, want a drop", ctl.next(t, 2))
+	}
+	s := a.waitFor("the drop's error and the steer kept", all(has("drop: no queue", "waiting: second"), has("ctrl+c again to exit")))
+	if a.steerCount() != 0 {
+		t.Errorf("the steer is still in the client's queue:\n%s", s)
+	}
+	release()
+	src.emit(&agentturn.RunEnd{RunID: "run1", Reason: agentturn.ReasonAborted, Err: context.Canceled})
+	a.waitFor("the run aborted", has("idle"))
+	// The kept steer is sent only when the person submits again.
+	time.Sleep(50 * time.Millisecond)
+	if n := ctl.count(); n != 3 {
+		t.Errorf("%d intents sent, want the first steer, the drop and the abort", n)
+	}
+	secondCtrlCExits(t, a, false)
+}
+
+// A line the submit function was given before a ctrl+c is not handed on
+// when its answer comes: the ctrl+c cancelled it.
+func TestALineSubmittedBeforeACtrlCIsNotHandedOn(t *testing.T) {
+	gate := make(chan struct{})
+	ctl := &intents{}
+	src := &handSource{}
+	a := newViewApp(t, src, ctl.act, tui.WithSubmit(func(context.Context, tui.Line) (tui.Submission, error) {
+		<-gate
+		return tui.Submission{Prompt: []openresponses.Item{openresponses.UserText("hi")}}, nil
+	}))
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	a.submit("hi")
+	a.waitFor("the line with the submit function", has("sending: hi"))
+	firstCtrlCArms(t, a)
+	if _, ok := ctl.next(t, 1).(client.Drop); !ok {
+		t.Fatalf("intent 1 is %#v, want a drop", ctl.next(t, 1))
+	}
+	release()
+	a.waitFor("the line let go", lacks("sending"))
+	time.Sleep(50 * time.Millisecond)
+	if n := ctl.count(); n != 1 {
+		t.Errorf("%d intents sent, want only the drop", n)
+	}
+	secondCtrlCExits(t, a, false)
+}
+
+// A press cancels the armed exit as a key does: the note goes, and the next
+// ctrl+c, which would have exited, cancels and arms again instead.
+func TestAClickDisarmsTheArmedExit(t *testing.T) {
+	src := &handSource{}
+	ctl := &intents{}
+	a := newViewApp(t, src, ctl.act)
+	src.emit(&agentturn.RunStart{RunID: "run1"})
+	a.waitFor("the run going", has("waiting"))
+	firstCtrlCArms(t, a)
+	a.send(tea.MouseClickMsg{X: 3, Y: 10, Button: tea.MouseLeft})
+	a.waitFor("the exit disarmed", lacks("ctrl+c again to exit"))
+	a.key("ctrl+c")
+	a.waitFor("the exit armed again", has("ctrl+c again to exit"))
+	if a.quitted() {
+		t.Fatal("a ctrl+c after a click quit: the click left the exit armed")
+	}
+	src.emit(&agentturn.RunEnd{RunID: "run1", Reason: agentturn.ReasonAborted, Err: context.Canceled})
+	a.waitFor("the run aborted", has("idle"))
 	secondCtrlCExits(t, a, false)
 }
 

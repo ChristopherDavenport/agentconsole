@@ -23,6 +23,9 @@ type steerQueue struct {
 	send  sync.Mutex
 	mu    sync.Mutex
 	items []steerItem
+	// held counts the drops not yet answered: while one is, no steer is
+	// handed on (interrupt.go).
+	held int
 }
 
 type steerItem struct {
@@ -42,6 +45,10 @@ type steerDoneMsg struct {
 // says: a steer or a follow-up. What waits is shown from the record,
 // once the queued entry lands (agentkit's Control writes it before its
 // Queue returns).
+//
+// While a drop is unanswered (interrupt.go) the command hands on
+// nothing: the steer stays in the queue, and the drop's answer clears it
+// or takes it back.
 func (m *Model) steer(text string, mode agentturn.QueueMode, items ...openresponses.Item) tea.Cmd {
 	q, act, ctx := m.steers, m.act, m.ctx
 	q.mu.Lock()
@@ -53,8 +60,8 @@ func (m *Model) steer(text string, mode agentturn.QueueMode, items ...openrespon
 		q.send.Lock()
 		defer q.send.Unlock()
 		q.mu.Lock()
-		if len(q.items) == 0 {
-			// A ctrl+c dropped it before its turn (interrupt.go).
+		if len(q.items) == 0 || q.held > 0 {
+			// A ctrl+c dropped it before its turn, or a drop is unanswered.
 			q.mu.Unlock()
 			return steerDoneMsg{}
 		}

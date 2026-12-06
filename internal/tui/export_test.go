@@ -22,6 +22,14 @@ func (m *Model) Selecting() bool { return m.sel != nil }
 // choosing.
 func IntentDone(kind string, err error) tea.Msg { return intentDoneMsg{kind: kind, err: err} }
 
+// SteerCount is how many steers the client holds and has not handed on
+// yet, for tests that cut in before a hand-off.
+func (m *Model) SteerCount() int {
+	m.steers.mu.Lock()
+	defer m.steers.mu.Unlock()
+	return len(m.steers.items)
+}
+
 // ShortID is nav.go's ID cutter, for tests.
 var ShortID = shortID
 
@@ -44,4 +52,4 @@ var (
 
 // The armed exit lasts a moment in the tests, whose cleanup waits for
 // every command, the disarm's tick included.
-func init() { armedFor = 500 * time.Millisecond }
+var ShortArmed = WithArmedFor(500 * time.Millisecond)

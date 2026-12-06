@@ -25,6 +25,19 @@ versions may break the API.
   segments from the right. On an 80-column terminal with cached input the
   cache countdown no longer drops off the line.
 
+### Fixed
+
+- The first ctrl+c clears the steers the client holds only once the
+  drop has gone. A refused drop puts their texts back in the waiting
+  lines, shown with the drop's error, instead of losing them while the
+  agent may still run them. Nothing held is handed on in between.
+- A mouse press cancels the "ctrl+c again to exit" arming, as a key
+  does, so the next ctrl+c cancels again rather than exiting.
+- The keys screen says that, on a terminal that did not answer the kitty
+  keyboard protocol, Ctrl-Shift-C arrives as Ctrl-C: with nothing
+  selected it cancels or quits. The line is left out when the protocol
+  was answered.
+
 ## v0.0.26 - 2026-12-05
 
 ### Added

@@ -6,8 +6,27 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/ChristopherDavenport/agentconsole/internal/tui"
 )
+
+// Without the kitty keyboard protocol a terminal sends Ctrl-Shift-C as
+// Ctrl-C, so the keys screen says what that does; a terminal that answered
+// the protocol needs no such line.
+func TestTheKeysScreenSaysWhatCtrlShiftCDoesWithoutTheKittyProtocol(t *testing.T) {
+	for _, kitty := range []bool{false, true} {
+		a := newAppWith(t, cfgWith(say(nil, nil, "hello")), nil, nil, tui.WithCopyKeys("ctrl+shift+c"))
+		if kitty {
+			// A non-zero flag: the terminal supports key disambiguation.
+			a.send(tea.KeyboardEnhancementsMsg{Flags: 1})
+		}
+		a.key("ctrl+/")
+		s := a.waitFor("the keys screen", has("Ctrl-Shift-C"))
+		if mentions := strings.Contains(s, "kitty"); mentions != !kitty {
+			t.Errorf("kitty=%v: the keys screen names the kitty protocol: %v, want %v:\n%s", kitty, mentions, !kitty, s)
+		}
+	}
+}
 
 // The copy and paste chords follow the OS: Cmd on macOS, Ctrl-Shift
 // elsewhere.

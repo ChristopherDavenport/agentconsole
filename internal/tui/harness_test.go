@@ -322,7 +322,7 @@ func newAppRecord(t *testing.T, start starter, build func(context.Context, *sess
 	}
 	// Tests press keys as soon as a panel is on screen: no settle,
 	// unless a test asks for one.
-	a.m = tui.New(ctx, record, driven, client.Direct(driven), append([]tui.Option{tui.WithPanelSettle(0), tui.WithCopier(func(text string) {
+	a.m = tui.New(ctx, record, driven, client.Direct(driven), append([]tui.Option{tui.WithPanelSettle(0), tui.ShortArmed, tui.WithCopier(func(text string) {
 		a.copyMu.Lock()
 		defer a.copyMu.Unlock()
 		a.copies = append(a.copies, text)
@@ -388,6 +388,13 @@ func (a *app) screen() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return ansi.Strip(a.m.View().Content)
+}
+
+// steerCount is how many steers the model holds and has not handed on.
+func (a *app) steerCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.m.SteerCount()
 }
 
 // copied is what the model copied to the clipboard, in order.
