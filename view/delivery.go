@@ -33,6 +33,11 @@ type Delivery struct {
 	ID string
 	// Name is the sub-agent's tool ("task", "explore"); "" for a process.
 	Name string
+	// CallTool is the tool of the call that started the work (Row's
+	// ResultOf), as the record names it, wherever that call is in the
+	// session: "background", "task". A client draws the result in that
+	// call's colors. "" when the record holds no such call.
+	CallTool string
 	// Outcome is how the work ended, as the header words it: "finished",
 	// "failed", "exited with status 0".
 	Outcome string

@@ -132,3 +132,37 @@ func mustRender(m view.Model, o opts) string {
 	out, _ := renderRows(m, o, nil, nil, 120, "", "", newMarkdown(), asksOf(m, nil), outlineState{})
 	return out
 }
+
+// A delivered result takes the color of the call that started its work:
+// the call drawn above it, or, when that call is not drawn, the one the
+// record names (Delivery.CallTool); with neither it is unclassified.
+func TestADeliveredResultTakesItsCallsColor(t *testing.T) {
+	d := func(tool string) *view.Delivery {
+		return &view.Delivery{Kind: view.DeliveryProcess, ID: "4", Outcome: "exited with status 0", CallTool: tool}
+	}
+	src := &agentsession.Trigger{Kind: "background-exit", Ref: "4"}
+	text := "[x]\nThis is the result.\n<<<delivered-data\n\ndelivered-data>>>"
+	draw := func(m view.Model) string {
+		a := asksOf(m, nil)
+		a.origin = origins
+		out, _ := renderRows(m, opts{}, nil, nil, 120, "", "", newMarkdown(), a, outlineState{})
+		return out
+	}
+	call := callRow("e1", view.Call{CallID: "toolu_b", Name: "bash", Args: `{"command":"make"}`, State: view.CallEnded, Committed: true, Output: "started"})
+	for _, tc := range []struct {
+		name  string
+		rows  []view.Row
+		color string
+		head  string
+	}{
+		{"the call above", []view.Row{call, resultRow("e2", "toolu_b", d(""), src, text)}, "#b58900", resultMark + " bash"},
+		{"the call not drawn", []view.Row{resultRow("e2", "toolu_b", d("memory"), src, text)}, "#cb4b16", resultMark + " memory"},
+		{"no call known", []view.Row{resultRow("e2", "toolu_b", d(""), src, text)}, "#6c71c4", resultMark + " process"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := draw(view.Model{Rows: tc.rows}); !strings.Contains(got, colored(tc.color, tc.head)) {
+				t.Errorf("want %q in %s:\n%q", tc.head, tc.color, got)
+			}
+		})
+	}
+}

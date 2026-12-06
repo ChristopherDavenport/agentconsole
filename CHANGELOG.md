@@ -18,6 +18,11 @@ versions may break the API.
   `view.CallBackground`); a delivered result that answers the call ends
   it too. The run line does not count it: background work does not make
   the session read as running.
+- A delivered background result is drawn in the color of the call that
+  started its work even when that call is not on the screen (folded, or
+  on an earlier stretch): the view names that call's tool from the
+  record (`view.Delivery.CallTool`). Before, such a result fell back to
+  the unclassified color.
 
 ## v0.0.29 - 2026-12-06
 

@@ -563,6 +563,10 @@ type View struct {
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
+	// callTools are the tools of the function calls the record holds, on
+	// any branch, by call ID: a delivered result names the call that
+	// started its work, which may be far from it (Delivery.CallTool).
+	callTools map[string]string
 	// closed are the responses the live stream ended. A row with no
 	// response yet cannot belong to one.
 	closed *boundedSet
@@ -838,6 +842,7 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
 	v.background = nil
+	v.callTools = nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
 	v.parent = map[string]string{}
 	v.links = nil
@@ -1093,6 +1098,10 @@ func (v *View) landItem(item openresponses.Item, responseID string) {
 	switch x := item.(type) {
 	case *openresponses.FunctionCall:
 		v.landedCalls[x.CallID] = true
+		if v.callTools == nil {
+			v.callTools = map[string]string{}
+		}
+		v.callTools[x.CallID] = x.Name
 		v.dropItems(func(o *ovItem) bool { return o.key.call && o.key.id == x.CallID })
 	case *openresponses.FunctionCallOutput:
 		v.landedOuts[x.CallID] = true
@@ -1566,6 +1575,13 @@ func (v *View) Model() Model {
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)
 		}
 		m.Rows = append(m.Rows, row)
+	}
+	for i := range m.Rows {
+		if d := m.Rows[i].Delivery; d != nil && m.Rows[i].ResultOf != "" {
+			cp := *d
+			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
+			m.Rows[i].Delivery = &cp
+		}
 	}
 	if len(v.background) > 0 {
 		results := map[string]delivered{}
