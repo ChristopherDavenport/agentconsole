@@ -14,6 +14,13 @@ versions may break the API.
   `system prompt changed (parts reordered)` where it said an empty
   change before. The model is sent different instructions, so the row
   stays.
+- `toolview.Origin` (`Unknown`, `Workspace`, `Harness`) and
+  `console.WithToolOrigin`, which classifies a call by its tool's name
+  so the host can say which tools act on the workspace and which are the
+  agent's own machinery; `console.Palette` and `console.WithPalette`, the
+  colors the conversation is drawn in (role dots and labels first; each
+  field documented with its default). The person's and the agent's dots
+  and labels take `Palette.User` and `Palette.Agent`.
 
 ### Fixed
 

@@ -204,6 +204,10 @@ type Model struct {
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
 	callTimeout func(view.Call) time.Duration
+	// pal is the palette the rows are drawn in (WithPalette); origin
+	// classifies a call's tool by name (WithToolOrigin).
+	pal    Palette
+	origin func(name string) toolview.Origin
 	// exec suspends the program for the editor (editor.go).
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	// The mouse selection (select.go): pressed is whether the left
@@ -1177,6 +1181,7 @@ func (m *Model) relayout() {
 	}
 	ask := asksOf(m.shown(), m.offers)
 	ask.now, ask.timeout = m.now(), m.callTimeout
+	ask.pal, ask.origin = m.pal, m.origin
 	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
 	m.setContent(content)
 	m.spans = spans

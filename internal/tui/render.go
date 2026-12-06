@@ -24,9 +24,6 @@ import (
 // styles are the few the views use. Colors degrade with the terminal:
 // with none, the markers and labels carry the meaning.
 var (
-	userStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
-	userDotStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	agentDotStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	assistantStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	toolStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
@@ -195,7 +192,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			ro := o.flipped(flips[r.EntryID])
 			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
 				deco := 0
-				if roleDot(r, ro) != "" {
+				if roleDot(r, ro, ask.pal) != "" {
 					deco = 2 // dotted's dot and space, or its indent
 				}
 				add(b, it.stop, it, deco)
@@ -363,6 +360,10 @@ type asks struct {
 	// every call row the way the asks do.
 	now     time.Time
 	timeout func(view.Call) time.Duration
+	// pal is the palette the rows are drawn in, and origin classifies a
+	// call's tool by name (WithToolOrigin); both ride here as the rest do.
+	pal    Palette
+	origin func(name string) toolview.Origin
 }
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
@@ -459,7 +460,7 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		// user typed is shown as typed.
 		var label string
 		body := view.Clean(it.Text())
-		dot := roleDot(row, o)
+		dot := roleDot(row, o, ask.pal)
 		if dot != "" && it.Role == openresponses.RoleUser {
 			tag = trustTag(row.Provenance) + tag
 		}
@@ -479,11 +480,11 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 		}
 		switch {
 		case it.Role == openresponses.RoleUser:
-			label = wordsLabel(row.Words, row.Provenance)
+			label = wordsLabel(row.Words, row.Provenance, ask.pal)
 		case row.Provenance != nil:
 			label = dimStyle.Render(provenanceText(row.Provenance))
 		case it.Role == openresponses.RoleAssistant:
-			label = assistantStyle.Render("agent")
+			label = ask.pal.agent().Bold(true).Render("agent")
 			body = md.render(body, width)
 		default:
 			// A role this client does not know is the record's string.
@@ -533,15 +534,15 @@ func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, widt
 // no message or keeps its label line. The person's words and the agent's
 // answer are marked by a dot inline; any other message keeps its label
 // line, which says where it came from.
-func roleDot(row view.Row, o opts) string {
+func roleDot(row view.Row, o opts, p Palette) string {
 	it, ok := row.Item.(*openresponses.Message)
 	switch {
 	case !ok || o.labels:
 		return ""
 	case it.Role == openresponses.RoleUser && row.Words == agentsession.WordsPerson:
-		return userDotStyle.Render("●")
+		return p.user().Render("●")
 	case it.Role == openresponses.RoleAssistant && row.Provenance == nil:
-		return agentDotStyle.Render("●")
+		return p.agent().Render("●")
 	}
 	return ""
 }
@@ -1485,10 +1486,10 @@ func compactTokens(n int) string {
 // composed, never shown as the person's words; and "user (unclaimed)",
 // dimmed, for one whose record makes no claim either way, which is not
 // shown as the person's words either.
-func wordsLabel(words agentsession.Words, p *view.Provenance) string {
+func wordsLabel(words agentsession.Words, p *view.Provenance, pal Palette) string {
 	switch words {
 	case agentsession.WordsPerson:
-		return userStyle.Render("user") + trustTag(p)
+		return pal.user().Bold(true).Render("user") + trustTag(p)
 	case agentsession.WordsComposed:
 		return dimStyle.Render(provenanceText(p))
 	}

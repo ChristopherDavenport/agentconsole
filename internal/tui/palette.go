@@ -1,0 +1,85 @@
+package tui
+
+import (
+	"charm.land/lipgloss/v2"
+
+	"github.com/ChristopherDavenport/agentconsole/toolview"
+)
+
+// Palette is the colors the conversation draws its rows in. A color is an
+// ANSI color string as the status line's colors take it ("4", "208",
+// "#rrggbb"); an empty field keeps its default. Every row an item draws is
+// in its own item's color: the person's and the agent's messages in User
+// and Agent; a call in its tool's origin's color, in every state, the
+// spinner and the state and the clock included. Running colors the run
+// line, which is the run's and not one item's.
+type Palette struct {
+	// User is the person's dot and label; Agent the agent's.
+	User, Agent string
+	// Workspace is a call of a tool that acts in the workspace (bash,
+	// read, write...); Harness a call of the agent's own machinery
+	// (sub-agents, memory, skills...); Unknown a call the host did not
+	// classify (WithToolOrigin).
+	Workspace, Harness, Unknown string
+	// Running is the run line while the run goes: its spinner, phase and
+	// the run's figures' lead.
+	Running string
+	// UserBackground is the band behind the person's own messages,
+	// across the width. "none" draws no band.
+	UserBackground string
+}
+
+// defaultPalette is what a Palette's empty fields keep. The user's dot was
+// blue and the agent's green before the palette; unclassified calls keep
+// the magenta every tool row was.
+var defaultPalette = Palette{
+	User:           "4",
+	Agent:          "2",
+	Workspace:      "3",
+	Harness:        "5",
+	Unknown:        "5",
+	Running:        "12",
+	UserBackground: "236",
+}
+
+// or is p with its empty fields set to their defaults. The zero Palette is
+// the default one.
+func (p Palette) or() Palette {
+	def := func(v, d string) string {
+		if v == "" {
+			return d
+		}
+		return v
+	}
+	return Palette{
+		User:           def(p.User, defaultPalette.User),
+		Agent:          def(p.Agent, defaultPalette.Agent),
+		Workspace:      def(p.Workspace, defaultPalette.Workspace),
+		Harness:        def(p.Harness, defaultPalette.Harness),
+		Unknown:        def(p.Unknown, defaultPalette.Unknown),
+		Running:        def(p.Running, defaultPalette.Running),
+		UserBackground: def(p.UserBackground, defaultPalette.UserBackground),
+	}
+}
+
+// style is the foreground of color c.
+func (p Palette) style(c string) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+}
+
+// user is the style of the person's dot and label.
+func (p Palette) user() lipgloss.Style { return p.style(p.or().User) }
+
+// agent is the style of the agent's dot and label.
+func (p Palette) agent() lipgloss.Style { return p.style(p.or().Agent) }
+
+// WithPalette draws the rows in p's colors; its empty fields keep the
+// defaults.
+func WithPalette(p Palette) Option { return func(m *Model) { m.pal = p.or() } }
+
+// WithToolOrigin classifies a call by its tool's name, so its row is drawn
+// in its origin's color; nil, or a name it gives Unknown, is drawn in the
+// Unknown color.
+func WithToolOrigin(f func(name string) toolview.Origin) Option {
+	return func(m *Model) { m.origin = f }
+}

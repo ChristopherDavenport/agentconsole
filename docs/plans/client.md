@@ -2416,3 +2416,24 @@ raw lines of the report among the calls it made, prose and data mixed.
   each, under `… N earlier calls`. A call with an answer and no calls
   has the block and no count; a renderer that is no Answerer draws as
   before.
+
+## Decided in implementation, the tool colors
+
+- **Origin is the host's classification, on the console, not a
+  Renderer method.** `console.WithToolOrigin(func(name string)
+  toolview.Origin)`: the origin of a call is a property of the tool's
+  name that only the embedder knows (bash and read act on the workspace,
+  sub-agents and memory are the agent's machinery). A Renderer sees one
+  call and exists only for tools that have a renderer, so an origin on it
+  would leave most harness tools (no renderer) unclassified. The host's
+  function is called per row layout, so it is quick and pure.
+- **`toolview.Origin`** is `Unknown` (the zero value), `Workspace`,
+  `Harness`. An embedder's tool the function does not name is Unknown.
+- **`console.Palette`** is a struct of ANSI color strings (the status
+  line's colors); `console.WithPalette` converts it to the tui's Palette,
+  identical in shape. An empty field keeps its default: User "4", Agent
+  "2", Workspace "3", Harness "5", Unknown "5", Running "12",
+  UserBackground "236" (the band, "none" for no band). The defaults are
+  documented on the type.
+- **Role dots and labels** take User and Agent; the person's label is
+  bold in the user color, the agent's bold in the agent color.
