@@ -47,6 +47,9 @@ type StatusConfig struct {
 	// CacheBell rings the terminal's bell when the cache expires while
 	// the client is idle, beside the note it shows.
 	CacheBell bool
+	// CacheExpired is called once per expiry, when the note is shown,
+	// in a command off the program's goroutine; nil calls nothing.
+	CacheExpired func()
 }
 
 // Segment is a host segment's value: its text, "" to hide it with its

@@ -49,7 +49,9 @@ versions may break the API.
   countdown while idle ("cache 4m12s", yellow in its last minute), and
   "cache cold" once it expired. At the expiry, while idle, the status
   line notes once that the next prompt resends the whole context, with
-  its size, and `StatusLine.CacheBell` rings the bell too. The segment
+  its size, `StatusLine.CacheBell` rings the bell too, and
+  `StatusLine.CacheExpired`, when the host gives it, is called then,
+  once, off the program's goroutine (dax raises a herdr notification). The segment
   is in the default line after the model and hides without a TTL or
   while no response has reported caching, so an embedder that sets no
   TTL sees no change. `view.Model.Cache` (`view.Cache`) is what the
@@ -75,8 +77,6 @@ versions may break the API.
   agent's, the text indented under it. A message the host composed
   keeps its label, which says where it came from. A copy leaves the dot
   and the indent under it out: a copied message reads as its text.
-  keeps its label, which says where it came from. A selection copies
-  the dot with the text.
 - Dependencies: agentkit v0.0.24, agentsession v0.0.43, agentskill
   v0.0.14, agenttool v0.0.32, agentturn and agentturn/session v0.0.45,
   openresponses v0.0.22.
@@ -87,11 +87,16 @@ versions may break the API.
   on the status line stays on the rows it started in.
 - Ctrl-C cancels before it exits. With anything in flight (a run going
   or about to start, an abort, calls or a question waiting, an input
-  queued) the first one aborts the run, drops the lines not yet handed
-  on and says "ctrl+c again to exit"; a second one exits, until the
+  queued) the first one drops the input queued on the agent (a new
+  intent, `client.Drop`, which `client.Direct` answers with the
+  control's `DropQueued` when it is an `agentturn.Dropper`, and with nil
+  otherwise), aborts the run, drops the lines not yet handed on and
+  says "ctrl+c again to exit"; a second one exits, until the
   cancel has ended and three seconds more, or another key. A signal does
   the same. Before, a prompt sent and not yet started, or a queued
-  input, quit at the first.
+  input, quit at the first, and the input queued on the agent stayed
+  for the next run to take. The queued list leaves out what an
+  `agentturn:dropped` entry withdrew.
 
 ## v0.0.25 - 2026-11-27
 

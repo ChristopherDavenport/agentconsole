@@ -7,6 +7,7 @@ import (
 
 	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
+	"github.com/ChristopherDavenport/agentturn/front/control"
 	"github.com/ChristopherDavenport/openresponses"
 )
 
@@ -27,6 +28,13 @@ type Queue struct {
 
 // Abort asks for the run that goes to stop.
 type Abort struct{}
+
+// Drop asks for the input queued on the agent, steers and follow-ups
+// no run has taken yet, to be withdrawn, so that the next run does not
+// take what the person meant to cancel. It is the first ctrl+c's, sent
+// with an [Abort]. Nothing to drop, or a control that cannot, is not a
+// refusal: the queue reaches the client as events and entries.
+type Drop struct{}
 
 // Answer answers the calls a run left waiting and asks for the run to go
 // on: the permission panel's answers, one per call it asked about. Each
@@ -110,6 +118,7 @@ type NextMode struct{}
 func (Prompt) intent()       {}
 func (Queue) intent()        {}
 func (Abort) intent()        {}
+func (Drop) intent()         {}
 func (Answer) intent()       {}
 func (Reply) intent()        {}
 func (ContinueFrom) intent() {}
@@ -209,6 +218,12 @@ func AnswerOf(a CallAnswer) agentturn.Answer {
 //     outcome reaches the client as events and entries; nothing waits
 //     on it. A follow-up, and a steer to a control without Accept, go
 //     through c.Queue.
+//   - Drop goes to c's DropQueued when c is an [agentturn.Dropper]
+//     (*agentturn.Agent, agentkit's Control, which records the drop,
+//     and front/control's Client are), and is nil otherwise, as it is
+//     when the server behind a Client offers no drop
+//     ([control.ErrNoDrop]): nothing the user could act on. The agent
+//     reports what it dropped as an [agentturn.QueueDropped] event.
 //   - Queue, Abort and Reply are c's own, which return at once. Reply
 //     goes under ctx, which names who answered when it carries
 //     [agentturn.ContextWithAnswerer]: the view holds no identity, so
@@ -265,6 +280,15 @@ func Direct(c agentturn.Control, opts ...DirectOption) Controller {
 			return c.Queue(ctx, in.Mode, in.Items...)
 		case Abort:
 			c.Abort()
+			return nil
+		case Drop:
+			d, ok := c.(agentturn.Dropper)
+			if !ok {
+				return nil
+			}
+			if _, err := d.DropQueued(ctx); err != nil && !errors.Is(err, control.ErrNoDrop) {
+				return err
+			}
 			return nil
 		case Reply:
 			return c.Reply(ctx, in.ID, in.Answer)

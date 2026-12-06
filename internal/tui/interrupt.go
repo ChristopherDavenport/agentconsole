@@ -37,20 +37,27 @@ func (m *Model) inFlight() bool {
 }
 
 // interrupt is ctrl+c with nothing selected, and a signal. With work in
-// flight the first one cancels it: it aborts the run, drops the lines
-// and steers the client still holds, and arms the exit, which the next
-// one takes. Idle, or armed, it quits. The inputs the agent has already
-// queued stay: no intent clears them (agentturn's Control has none), and
-// the record lists them until a run takes them.
+// flight the first one cancels it: it drops the input queued on the
+// agent (a Drop), aborts the run, drops the lines and steers the client
+// still holds, and arms the exit, which the next one takes. Idle, or
+// armed, it quits.
+//
+// The Drop goes whenever anything is in flight, not only when the view
+// lists queued input: the view lists what the record holds, and a steer
+// just handed on, or one queued on an agent with no recorder, is on the
+// agent before (or without) its entry; a drop of nothing is nothing. It
+// goes before the Abort, on the same command, since a steer delivered behind a
+// run starts a run of its own once that one ends, which an abort
+// landing first would let happen.
 func (m *Model) interrupt() (tea.Model, tea.Cmd) {
 	if m.quitArmed || !m.inFlight() {
 		return m, tea.Quit
 	}
-	var cmds []tea.Cmd
-	if m.running() && !m.aborting {
+	abort := m.running() && !m.aborting
+	if abort {
 		m.aborting = true
-		cmds = append(cmds, m.intend("abort", client.Abort{}))
 	}
+	cmds := []tea.Cmd{m.cancel(abort)}
 	m.waiting = nil
 	m.steers.mu.Lock()
 	m.steers.items = nil
@@ -59,6 +66,23 @@ func (m *Model) interrupt() (tea.Model, tea.Cmd) {
 	m.armGen++
 	m.setNote(armedNote)
 	return m, tea.Batch(append(cmds, disarmAfter(m.armGen))...)
+}
+
+// cancel sends a Drop and then, when abort, an Abort, in that order on
+// one command, and answers each as [Model.intend] does.
+func (m *Model) cancel(abort bool) tea.Cmd {
+	act, ctx := m.act, m.ctx
+	m.inflight.Add(1)
+	return func() tea.Msg {
+		defer m.inflight.Done()
+		done := intentDoneMsg{kind: "drop", err: act(ctx, client.Drop{})}
+		msgs := tea.BatchMsg{func() tea.Msg { return done }}
+		if abort {
+			aborted := intentDoneMsg{kind: "abort", err: act(ctx, client.Abort{})}
+			msgs = append(msgs, func() tea.Msg { return aborted })
+		}
+		return msgs
+	}
 }
 
 // disarmAfter sends the disarm of ctrl+c gen after armedFor.

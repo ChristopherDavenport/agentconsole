@@ -241,6 +241,56 @@ func TestTheCacheRingsTheBellWhenAsked(t *testing.T) {
 	}
 }
 
+// runCmd runs cmd and the commands of the batches it returns, and
+// returns the messages they give that are not batches.
+func runCmd(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if b, ok := msg.(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, c := range b {
+			out = append(out, runCmd(c)...)
+		}
+		return out
+	}
+	if msg == nil {
+		return nil
+	}
+	return []tea.Msg{msg}
+}
+
+// The host's CacheExpired is called once, as the expiry is noted, and
+// not before.
+func TestTheCacheCallsTheHostOnceAtItsExpiry(t *testing.T) {
+	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	r := newCacheRig(t, false)
+	calls := 0
+	r.m.status.CacheExpired = func() { calls++ }
+	r.now = t0.Add(time.Second)
+	runCmd(r.feed(cached(t0)))
+	r.now = t0.Add(4 * time.Minute)
+	runCmd(r.tick())
+	if calls != 0 {
+		t.Fatalf("called %d times before the expiry", calls)
+	}
+	r.now = t0.Add(5 * time.Minute)
+	runCmd(r.tick())
+	if calls != 1 {
+		t.Fatalf("called %d times at the expiry, want 1", calls)
+	}
+	if !strings.Contains(r.m.note, "prompt cache expired") {
+		t.Errorf("the note is %q", r.m.note)
+	}
+	r.now = t0.Add(6 * time.Minute)
+	runCmd(r.tick())
+	runCmd(r.feed(cached(t0)))
+	if calls != 1 {
+		t.Errorf("called %d times, want once", calls)
+	}
+}
+
 // The cache segment sits in the default line and hides without a TTL.
 func TestTheDefaultLineHasTheCache(t *testing.T) {
 	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)

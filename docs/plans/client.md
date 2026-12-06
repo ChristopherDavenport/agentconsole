@@ -724,9 +724,29 @@ selects itself.
   the submit lines and steers the client has not handed on dropped, and
   the note "ctrl+c again to exit". The second exits while armed, which
   lasts until no run or abort goes and three seconds more; any other key
-  disarms it. Idle with nothing in flight it quits, as before. Inputs
-  the agent has already queued stay queued: `agentturn.Control` has no
-  way to drop them, and the record lists them for the next run.
+  disarms it. Idle with nothing in flight it quits, as before.
+- **Later: the first ctrl+c drops the agent's queue too.** Inputs the
+  agent had queued stayed queued, since `agentturn.Control` had no way
+  to drop them, and the next run took what the person meant to cancel.
+  agentturn's `Dropper` (`DropQueued`, offered by `*agentturn.Agent`,
+  agentkit's Control through the recorder, which writes an
+  `agentturn:dropped` entry, and `front/control`'s Client) does, so the
+  first ctrl+c sends a new intent, `client.Drop{}`, ahead of the Abort,
+  on one command, in that order: a steer delivered behind a run starts
+  a run of its own once that one ends, which an Abort landing first
+  would let happen. It goes whenever anything is in flight, not only
+  when the view lists queued input, since the view lists what the
+  record holds and a steer just handed on, or one on an agent with no
+  recorder, is on the agent before or without its entry; a drop of
+  nothing is nothing. `Direct` answers it with the control's
+  `DropQueued` when it is a `Dropper`, and with nil when it is not or
+  the server answers `control.ErrNoDrop`: there is nothing the user
+  could act on. The queued list stays the record's: the view skips the
+  queued entries an `agentturn:dropped` entry on the head's path names
+  (agentturn/session's `DroppedNS`, `Dropped`, an interim member), so it
+  clears when the drop is written, and a session read later lists
+  nothing the drop withdrew. The live `QueueDropped` event changes
+  nothing in the view; what it reports lands as the entry.
 - **Later: the mouse acts in the area it starts in.** The wheel went to
   the conversation wherever the pointer was, so a wheel over a long
   input scrolled the conversation, and a drag selected in reading order
@@ -1649,6 +1669,12 @@ bottom.
   the cache is warm again, unless another note replaced it. The
   segment sits in the default line after the model (context, which
   comes before it in `BuiltinSegments`, is not in the default line).
+- **Later: a hook at the cache's expiry.** New exported name:
+  `StatusLine.CacheExpired func()`, which dax wants for a herdr
+  notification. It is called exactly when the expiry's note is shown,
+  so once per refresh and never for a session opened cold, in a
+  command beside the bell's, off the program's goroutine, so a host
+  that does I/O in it does not stall a frame; nil calls nothing.
 - **The terminal's title (`WithTitle`).** New exported names:
   `console.WithTitle(func(Title) string)`, `Title` {`Session`, `Model`,
   `State`} and `TitleState` with `TitleIdle`, `TitleWorking`,
