@@ -5,6 +5,20 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The tokens segment and the run line say the tokens in one short
+  notation, sent up, cached in parentheses, received down: "412k↑ (398k
+  cached) / 9.1k↓" (was "tokens 412k sent = 398k cached + 14.0k
+  uncached · 9.1k received"), and "(19s · 1.3M↑ (1.2M cached) / 534k↓)"
+  on the run line (was "1.3M↑ = 1.2M cached + 98.0k uncached / 534k↓").
+  On a line too narrow the cached part goes first, "412k↑ / 9.1k↓".
+- On a status line too narrow for every segment, the tokens go before
+  the cost that prices them, though the cost is drawn after them. The
+  segments keep their configured order.
+
 ## v0.0.33 - 2026-12-06
 
 ### Changed

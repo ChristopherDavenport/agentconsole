@@ -890,10 +890,10 @@ selects itself.
   its words in color, the current turn's figures after them, and a
   spinner in place of its dot while the run goes. The status line keeps
   the session's figures (tokens, cost, model, turn, session). The run
-  line's figures split the turn's input into the cached and the uncached
-  once any was cached, "(19s · 1.3M↑ = 1.2M cached + 98.0k uncached /
-  534k↓)", the
-  same split the tokens segment makes. A tool
+  line's figures say how much of the turn's input was cached once any
+  was, "(19s · 1.3M↑ (1.2M cached) / 534k↓)", in the notation the tokens
+  segment uses (v0.0.34; until then "1.3M↑ = 1.2M cached + 98.0k
+  uncached / 534k↓"). A tool
   call in motion carries the run line's spinner in its dot and the run
   line's color.
 - **The spinner turns in the dot, not at the right edge.** The eye is on
@@ -1683,22 +1683,25 @@ bottom.
   yellow from one minute left, and "cache cold" in dim gray after. Its
   number for thresholds is the seconds left. The segment says the
   cache's state only, no token figures: "cache warm", "cache 4m12s",
-  "cache cold". The input split is the `tokens` segment's, over the
+  "cache cold". The cached input is the `tokens` segment's, over the
   session's totals (`view.Usage` over the line, the same sum the cost
-  prices): "tokens 412k sent = 398k cached + 14.0k uncached · 9.1k
-  received", the input the provider served from its cache and the rest,
-  cache writes counted in the rest; "tokens 412k sent · 9.1k received"
-  when nothing was cached (until v0.0.33, "in", "new" and "out"). One
-  word, one scope: "cached" and "uncached" are the session's,
+  prices), in the run line's notation: "412k↑ (398k cached) / 9.1k↓",
+  what was sent up, how much of it the provider served from its cache
+  (cache writes are not), and what was received down; "412k↑ / 9.1k↓"
+  when nothing was cached (v0.0.34; until then "tokens 412k sent =
+  398k cached + 14.0k uncached · 9.1k received", and until v0.0.33 "in",
+  "new" and "out"). One word, one scope: "cached" is the session's,
   and the cache segment, which reads the last request, names no tokens.
   (Until v0.0.28 the cache segment carried the last request's split
   beside the countdown and the tokens segment the session's cached
   count in parentheses, so "cached" meant two scopes on one line.) Its
   threshold number is unchanged. On a line too wide for the terminal,
   detail is shed before segments: the rightmost piece with a short form
-  takes it first (the tokens' split, leaving "tokens 412k sent · 9.1k
-  received"), and only then does the line drop whole segments from the
-  right. A countdown ticks the
+  left takes its next one first (the tokens' cached part, leaving
+  "412k↑ / 9.1k↓"), and only then does the line drop whole segments
+  from the right, except that the tokens go before the cost that prices
+  them wherever the cost is drawn (v0.0.34): the cost is the figure a
+  narrow line keeps, and the segments' order stays the user's. A countdown ticks the
   program once a second, timed to the second it shows, only while the
   segment shows time left: warm, cold or hidden, nothing ticks. The
   tick that finds it cold notes it once per refresh ("prompt cache
