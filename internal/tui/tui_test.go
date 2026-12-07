@@ -67,7 +67,7 @@ func TestTheReplyIsRenderedMarkdown(t *testing.T) {
 func TestRunningTokenTotalShowsOnTheStatusLine(t *testing.T) {
 	a := newApp(t, cfgWith(usageSay(100, 20, "hi")))
 	a.submit("go")
-	a.waitFor("the running token total", all(has("tokens 100 in · 20 out", "hi", "idle")))
+	a.waitFor("the running token total", all(has("tokens 100 sent · 20 received", "hi", "idle")))
 }
 
 func TestReasoningIsCollapsedUntilToggled(t *testing.T) {
@@ -200,7 +200,7 @@ func TestTheRunLineShowsTheTurnsTimeAndTokens(t *testing.T) {
 		ls := strings.Split(s, "\n")
 		return figures.MatchString(ls[len(ls)-5])
 	})
-	session := regexp.MustCompile(`^time \d+s \| tokens 1\.5k in · 40 out`)
+	session := regexp.MustCompile(`^time \d+s \| tokens 1\.5k sent · 40 received`)
 	if top := strings.Split(s, "\n")[0]; !session.MatchString(top) {
 		t.Errorf("the status line does not lead with the session's time: %q", top)
 	}
@@ -208,7 +208,7 @@ func TestTheRunLineShowsTheTurnsTimeAndTokens(t *testing.T) {
 	// The session's figures stay on the status line, the two calls summed
 	// once the second's response entry lands, which can be after the run
 	// is idle.
-	summed := regexp.MustCompile(`^time \d+s \| tokens 3\.5k in · 100 out`)
+	summed := regexp.MustCompile(`^time \d+s \| tokens 3\.5k sent · 100 received`)
 	s = a.waitFor("the run over, its calls summed", func(s string) bool {
 		return has("○ idle", "done")(s) && summed.MatchString(strings.Split(s, "\n")[0])
 	})

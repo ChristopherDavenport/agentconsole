@@ -82,11 +82,11 @@ type StatusLine struct {
 	//
 	//   - time: the session's time working, "time 4m05s"
 	//   - tokens: its token use, every model call on the line summed,
-	//     "tokens 1.3M in · 534k out"; once the provider served any input
-	//     from its cache, the input is split into the cached and the rest
-	//     (cache writes among the rest), "tokens 412k in = 398k cached +
-	//     14.0k new · 9.1k out" (the split goes first on a line too wide
-	//     for the terminal, the totals stay)
+	//     "tokens 1.3M sent · 534k received"; once the provider served
+	//     any input from its cache, what was sent is split into the cached
+	//     and the uncached (cache writes among the uncached), "tokens 412k
+	//     sent = 398k cached + 14.0k uncached · 9.1k received" (the split
+	//     goes first on a line too wide for the terminal, the totals stay)
 	//   - cost: its cost, "$0.4000", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", ")
@@ -95,11 +95,9 @@ type StatusLine struct {
 	//     "B (record: A until the next run)"
 	//   - context: how full the context was at the last model call, of
 	//     the window [StatusLine.Window] gives, "ctx 41% 405k/1M", "-- ctx"
-	//     before a call; once that call was served any input from its
-	//     cache, the input is split as the tokens' is, "ctx 41% 410k/1.0M
-	//     = 398k cached + 12.0k new" (the split goes first on a line too
-	//     wide for the terminal); green, yellow from 50% and red from 80%
-	//     unless its color is configured
+	//     before a call; the cached and new input are the tokens'
+	//     segment's; green, yellow from 50% and red from 80% unless its
+	//     color is configured
 	//   - cache: the provider's prompt cache, by the time
 	//     [StatusLine.CacheTTL] gives since the last model response:
 	//     "cache warm" while a run goes, then the time left, "cache

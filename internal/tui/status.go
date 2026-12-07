@@ -237,7 +237,7 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 	case "model":
 		return c.modelText(v), 0, false
 	case "context":
-		return c.contextText(v, true)
+		return c.contextText(v)
 	case "cache":
 		return in.cache.text()
 	case "retry":
@@ -280,43 +280,38 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 // tokensText is the tokens segment's text: the session's totals, every
 // model call on the line summed ([view.Usage]). Once the provider served
 // any input from its cache, the full form splits the input into the
-// cached and the rest, "tokens 412k in = 398k cached + 14k new · 9.1k
-// out"; cache writes are counted in input and are not cached, so they are
-// new. Without cached input, and in the short form, it is "tokens 412k in
-// · 9.1k out": the sum the thresholds read is the same either way.
+// cached and the rest, "tokens 412k sent = 398k cached + 14.0k uncached ·
+// 9.1k received"; cache writes are counted in input and are not cached,
+// so they are uncached. Without cached input, and in the short form, it
+// is "tokens 412k sent · 9.1k received": the sum the thresholds read is
+// the same either way.
 func tokensText(u openresponses.Usage, withCache bool) string {
-	in := compactTokens(u.InputTokens) + " in"
+	in := compactTokens(u.InputTokens) + " sent"
 	if withCache {
 		in += inputSplit(u)
 	}
-	return fmt.Sprintf("tokens %s · %s out", in, compactTokens(u.OutputTokens))
+	return fmt.Sprintf("tokens %s · %s received", in, compactTokens(u.OutputTokens))
 }
 
 // inputSplit is the input's split into the cached and the rest,
-// " = 398k cached + 14.0k new", once the provider served any of it from
-// its cache, else "". Cache writes are counted in input and are not
-// cached, so they are new.
+// " = 398k cached + 14.0k uncached", once the provider served any of it
+// from its cache, else "". Cache writes are counted in input and are not
+// cached, so they are uncached.
 func inputSplit(u openresponses.Usage) string {
 	c := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
 	if c <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(" = %s cached + %s new", compactTokens(c), compactTokens(u.InputTokens-c))
+	return fmt.Sprintf(" = %s cached + %s uncached", compactTokens(c), compactTokens(u.InputTokens-c))
 }
 
 // shortText is a built-in segment's text with its detail shed, "" when it
-// has none: the input split of the tokens and the context segments. The
-// text is the same as [StatusConfig.builtin]'s when it is "".
+// has none: the input split of the tokens segment. The text is the same
+// as [StatusConfig.builtin]'s when it is "".
 func (c StatusConfig) shortText(name string, in statusIn) string {
-	switch name {
-	case "tokens":
+	if name == "tokens" {
 		if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
 			return tokensText(u, false)
-		}
-	case "context":
-		if in.v.LastCall.Usage.InputTokensDetails.CachedTokens > 0 {
-			s, _, _ := c.contextText(in.v, false)
-			return s
 		}
 	}
 	return ""
@@ -369,28 +364,22 @@ func (c StatusConfig) nextModel(v view.Model) string {
 // contextText is how full the context was at the last model call: its
 // input tokens, of the window the host gives for the model, as
 // "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
-// "-- ctx" before a call. With withCache, once that call was served any
-// input from the cache, the split follows, "ctx 41% 405k/1M = 398k
-// cached + 7.0k new".
-func (c StatusConfig) contextText(v view.Model, withCache bool) (string, float64, bool) {
-	u := v.LastCall.Usage
-	in := u.InputTokens
+// "-- ctx" before a call. It says how much is in use, not what was
+// cached: the session's cached and uncached input are the tokens segment's.
+func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
+	in := v.LastCall.Usage.InputTokens
 	if in <= 0 {
 		return "-- ctx", 0, false
-	}
-	split := ""
-	if withCache {
-		split = inputSplit(u)
 	}
 	window := 0
 	if c.Window != nil {
 		window = c.Window(c.nextModel(v))
 	}
 	if window <= 0 {
-		return "ctx " + compactTokens(in) + split, 0, false
+		return "ctx " + compactTokens(in), 0, false
 	}
 	pct := float64(in) * 100 / float64(window)
-	return fmt.Sprintf("ctx %.0f%% %s/%s%s", pct, compactTokens(in), compactTokens(window), split), pct, true
+	return fmt.Sprintf("ctx %.0f%% %s/%s", pct, compactTokens(in), compactTokens(window)), pct, true
 }
 
 // plainSep is what the plain line puts between two pieces: " | ", and

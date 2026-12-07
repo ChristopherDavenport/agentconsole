@@ -43,7 +43,7 @@ func TestStatusTextShowsRunningCost(t *testing.T) {
 		return (float64(u.InputTokens) + 2*float64(u.OutputTokens)) / 1000, true
 	})
 	s := drawnLine(m, stateIdle, time.Now(), true, cost)
-	for _, want := range []string{"tokens 300 in · 50 out", "$0.4000"} {
+	for _, want := range []string{"tokens 300 sent · 50 received", "$0.4000"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("status lacks %q:\n%s", want, s)
 		}
@@ -65,8 +65,8 @@ func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
 		u           openresponses.Usage
 		text, short string
 	}{
-		{"with cache", cached, "tokens 412k in = 398k cached + 14.0k new · 9.1k out", "tokens 412k in · 9.1k out"},
-		{"no cache", plain, "tokens 412k in · 9.1k out", ""},
+		{"with cache", cached, "tokens 412k sent = 398k cached + 14.0k uncached · 9.1k received", "tokens 412k sent · 9.1k received"},
+		{"no cache", plain, "tokens 412k sent · 9.1k received", ""},
 	} {
 		ps := c.pieces(statusIn{v: view.Model{Usage: tc.u}, verified: true})
 		if len(ps) != 1 || ps[0].text != tc.text || ps[0].short != tc.short {
@@ -75,13 +75,13 @@ func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
 	}
 	// The line reads the session's totals, not the last call's.
 	v := view.Model{Usage: cached, LastCall: view.ModelCall{Usage: openresponses.Usage{InputTokens: 7}}}
-	if s := drawnLine(v, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 412k in = 398k cached + 14.0k new · 9.1k out") {
+	if s := drawnLine(v, stateIdle, time.Now(), true, nil); !strings.Contains(s, "tokens 412k sent = 398k cached + 14.0k uncached · 9.1k received") {
 		t.Errorf("status lacks the session's split:\n%s", s)
 	}
 	// Too narrow for the split, the line sheds it and keeps the totals.
-	m := &Model{width: len("tokens 412k in · 9.1k out") + 2}
+	m := &Model{width: len("tokens 412k sent · 9.1k received") + 2}
 	ps := c.pieces(statusIn{v: view.Model{Usage: cached}, verified: true})
-	if got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " "); got != "tokens 412k in · 9.1k out" {
+	if got := strings.TrimRight(ansi.Strip(m.drawLine("", ps, "")), " "); got != "tokens 412k sent · 9.1k received" {
 		t.Errorf("the short form: %q", got)
 	}
 }
@@ -270,7 +270,7 @@ func TestAWideStatusLineIsCutAtASegment(t *testing.T) {
 // segment only when no short form is left, so the cache countdown
 // outlasts the split.
 func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
-	tokens := piece{name: "tokens", text: "tokens 48.2k in = 41.0k cached + 7.2k new · 1.3k out", short: "tokens 48.2k in · 1.3k out"}
+	tokens := piece{name: "tokens", text: "tokens 48.2k sent = 41.0k cached + 7.2k uncached · 1.3k received", short: "tokens 48.2k sent · 1.3k received"}
 	cache := piece{name: "cache", text: "cache 4m12s"}
 	ps := []piece{tokens, cache}
 	const sep = len(" | ")
@@ -349,7 +349,7 @@ func TestTheUnconfiguredLineIsTodays(t *testing.T) {
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0.25, true })
 	got := drawnLine(m, stateIdle, t0.Add(time.Hour), false, cost)
-	want := "time 4m05s | tokens 300 in · 50 out, $0.2500 | m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
+	want := "time 4m05s | tokens 300 sent · 50 received, $0.2500 | m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
 	if got != want {
 		t.Errorf("status\n got %q\nwant %q", got, want)
 	}
@@ -517,15 +517,15 @@ func TestRunFiguresSplitTheInputOnceAnyWasCached(t *testing.T) {
 		InputTokens: 1_300_000, OutputTokens: 534_000,
 		InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 1_202_000}}}
 	going := view.Model{Run: run, Turn: view.Turn{State: view.Running, RunID: "r2"}}
-	if got, want := runFigures(going, stateRunning, t0.Add(19*time.Second)), "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)"; got != want {
+	if got, want := runFigures(going, stateRunning, t0.Add(19*time.Second)), "(19s · 1.3M↑ = 1.2M cached + 98.0k uncached / 534k↓)"; got != want {
 		t.Errorf("cached: %q, want %q", got, want)
 	}
 }
 
-// TestTheContextSegmentSplitsTheLastCallsInput: the context segment's
-// input is split once the last call was served any from the cache; its
-// short form sheds the split, and the split goes before a segment does.
-func TestTheContextSegmentSplitsTheLastCallsInput(t *testing.T) {
+// TestTheContextSegmentDoesNotSplitTheInput: the context segment says
+// how much of the window is in use and nothing of the cache, so it has no
+// short form; the cached and new input are the tokens segment's.
+func TestTheContextSegmentDoesNotSplitTheInput(t *testing.T) {
 	window := func(string) int { return 1_000_000 }
 	v := view.Model{Config: "big", Turn: view.Turn{Number: 2}, LastCall: view.ModelCall{Model: "big",
 		Usage: openresponses.Usage{InputTokens: 410_000,
@@ -536,31 +536,8 @@ func TestTheContextSegmentSplitsTheLastCallsInput(t *testing.T) {
 		if len(ps) != 2 {
 			t.Fatalf("powerline %v: pieces %+v, want context and turn", power, ps)
 		}
-		if want := "ctx 41% 410k/1.0M = 398k cached + 12.0k new"; ps[0].text != want {
-			t.Errorf("powerline %v: context %q, want %q", power, ps[0].text, want)
-		}
-		if want := "ctx 41% 410k/1.0M"; ps[0].short != want {
-			t.Errorf("powerline %v: short %q, want %q", power, ps[0].short, want)
-		}
-		draw := m.drawPlain
-		if power {
-			draw = m.drawPowerline
-		}
-		_, full := draw("", ps, "")
-		short := []piece{{name: "context", text: ps[0].short}, ps[1]}
-		_, shortW := draw("", short, "")
-		plain := func(w int) string {
-			mm := &Model{width: w, status: m.status}
-			return strings.TrimRight(ansi.Strip(mm.drawLine("", ps, "")), " ")
-		}
-		if got := plain(full); !strings.Contains(got, "= 398k cached + 12.0k new") || !strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the split and turn", power, full, got)
-		}
-		if got := plain(full - 1); !strings.Contains(got, "ctx 41% 410k/1.0M") || strings.Contains(got, "cached") || !strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the short context and turn", power, full-1, got)
-		}
-		if got := plain(shortW - 1); !strings.Contains(got, "ctx 41%") || strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the turn dropped once the split is shed", power, shortW-1, got)
+		if want := "ctx 41% 410k/1.0M"; ps[0].text != want || ps[0].short != "" {
+			t.Errorf("powerline %v: context %q short %q, want %q and no short form", power, ps[0].text, ps[0].short, want)
 		}
 	}
 }

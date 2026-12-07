@@ -160,9 +160,10 @@ With a selection drawn the first Ctrl-C is the copy and the second the
 abort or the quit; with nothing selected, Ctrl-C is the interrupt it
 always was.
 The status line keeps the session's time working (its
-runs' time, summed), a running total of tokens used (its input split,
-once the provider served any from its cache, into the cached and the
-new: "tokens 412k in = 398k cached + 14.0k new · 9.1k out") and, when
+runs' time, summed), a running total of tokens sent and received (what
+was sent split, once the provider served any from its cache, into the
+cached and the uncached: "tokens 412k sent = 398k cached + 14.0k
+uncached · 9.1k received") and, when
 the host supplies a price source, what the session has cost. With a
 cache TTL from the host, a cache segment says only how the prompt cache
 stands: "cache warm", "cache 4m12s", "cache cold". A host makes the line up with `console.WithStatus`: on top or
@@ -174,10 +175,10 @@ fills against the window the host gives. A line too wide for the
 terminal drops whole segments from the right. The model segment names the
 model the host says it runs next (this binary's `-model`), by its name
 alone, and while the session's record still names the last run's, that one
-beside it, "B (record: A until the next run)". The context segment splits
-the last call's input into the cached and the new once that call was served
-any from its cache, "ctx 41% 410k/1.0M = 398k cached + 12.0k new"; the run
-line's figures split the turn's input the same way. Shift-Tab asks the host for its
+beside it, "B (record: A until the next run)". The context segment says
+how much of the window the last call used, "ctx 41% 410k/1.0M"; the run
+line's figures split the turn's input into cached and uncached as the
+tokens segment does. Shift-Tab asks the host for its
 next mode (a host segment shows the mode); a host without modes, this
 binary among them, refuses, and the refusal shows on the status line. The line above the input is the current turn's: how long it
 has run and the tokens it took in and gave out, and while a run goes,
