@@ -398,8 +398,11 @@ type Model struct {
 	Origin Origin
 	// Config is the model in force at the leaf, by the record.
 	Config string
-	// Usage is the token usage of the viewed line's model calls, and
-	// UsageByModel the same split by the model each call was made under.
+	// Calls are the viewed line's model calls that report their usage, in
+	// order ([Calls]), which [Price] prices one by one. Usage is their
+	// token usage summed, and UsageByModel the same split by the model
+	// each call was made under.
+	Calls        []ModelCall
 	Usage        openresponses.Usage
 	UsageByModel map[string]openresponses.Usage
 	// LastCall is the viewed line's last model call that reports its
@@ -1510,7 +1513,8 @@ func (v *View) Model() Model {
 	}
 	m.Turn.Incomplete = incomplete.Copy(v.turn.Incomplete)
 	m.Branches = append([]Branch(nil), v.branches...)
-	m.Usage, m.UsageByModel = Usage(v.path)
+	m.Calls = Calls(v.path)
+	m.Usage, m.UsageByModel = Sum(m.Calls)
 	m.LastCall = lastCall(v.path)
 	m.Cache = cacheOf(v.path)
 	m.Run, m.Worked = lastRun(v.path), worked(v.path)

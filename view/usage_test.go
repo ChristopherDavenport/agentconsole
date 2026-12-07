@@ -180,3 +180,52 @@ func TestCacheIsTheRequestsStart(t *testing.T) {
 		t.Errorf("no latency: refreshed %v, want the response's timestamp", got.Refreshed)
 	}
 }
+
+// TestPriceTakesEachCallOnItsOwn: a provider may price a request by its
+// size, so the line's cost is each call's priced alone, not the sum of
+// the calls priced as one; a model with no price names the line unpriced
+// once, whatever its calls.
+func TestPriceTakesEachCallOnItsOwn(t *testing.T) {
+	usage := func(in int) *openresponses.Usage {
+		return &openresponses.Usage{InputTokens: in, TotalTokens: in}
+	}
+	// $1 per million up to 100k tokens of prompt, $5 per million past it.
+	tiered := func(model string, u openresponses.Usage) (float64, bool) {
+		if model != "small" {
+			return 0, false
+		}
+		rate := 1.0
+		if u.InputTokens > 100_000 {
+			rate = 5
+		}
+		return float64(u.InputTokens) * rate / 1e6, true
+	}
+	path := []agentsession.Entry{
+		&agentsession.ConfigEntry{Model: "small"},
+		&agentsession.ResponseEntry{ResponseID: "1", Usage: usage(60_000)},
+		&agentsession.ResponseEntry{ResponseID: "2", Usage: usage(60_000)},
+		&agentsession.ResponseEntry{ResponseID: "3"}, // no usage, no call
+		&agentsession.ResponseEntry{ResponseID: "4", Usage: usage(200_000)},
+	}
+	calls := Calls(path)
+	if len(calls) != 3 || calls[2].Model != "small" {
+		t.Fatalf("calls: %+v", calls)
+	}
+	// 2 x 60k at $1 and 200k at $5: $1.12, where the 320k summed would
+	// be $1.60.
+	if p := Price(calls, tiered); !p.Priced || p.Total < 1.1199 || p.Total > 1.1201 {
+		t.Errorf("priced %+v, want $1.12", p)
+	}
+	if total, byModel := Sum(calls); total.InputTokens != 320_000 || byModel["small"].InputTokens != 320_000 {
+		t.Errorf("sum %+v by model %+v", total, byModel)
+	}
+	path = append(path,
+		&agentsession.ResponseEntry{ResponseID: "5", Model: "big", Usage: usage(10)},
+		&agentsession.ResponseEntry{ResponseID: "6", Model: "big", Usage: usage(10)})
+	if p := Price(Calls(path), tiered); p.Priced || len(p.Unpriced) != 1 || p.Unpriced[0] != "big" {
+		t.Errorf("an unpriced model: %+v", p)
+	}
+	if p := Price(calls, nil); p.Priced || p.Unpriced != nil {
+		t.Errorf("no cost: %+v", p)
+	}
+}

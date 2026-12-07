@@ -227,7 +227,7 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		if in.cost == nil || (u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0) {
 			return "", 0, false
 		}
-		p := view.Price(v.UsageByModel, in.cost)
+		p := view.Price(v.Calls, in.cost)
 		switch {
 		case p.Priced:
 			return fmt.Sprintf("$%.2f", p.Total), p.Total, true

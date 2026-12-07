@@ -33,9 +33,7 @@ func drawnLine(v view.Model, state runState, now time.Time, verified bool, cost 
 func TestStatusTextShowsRunningCost(t *testing.T) {
 	m := view.Model{
 		Usage: openresponses.Usage{InputTokens: 300, OutputTokens: 50, TotalTokens: 350},
-		UsageByModel: map[string]openresponses.Usage{
-			"model": {InputTokens: 300, OutputTokens: 50, TotalTokens: 350},
-		},
+		Calls: []view.ModelCall{{Model: "model", Usage: openresponses.Usage{InputTokens: 300, OutputTokens: 50, TotalTokens: 350}}},
 	}
 	cost := client.Cost(func(model string, u openresponses.Usage) (float64, bool) {
 		if model != "model" {
@@ -91,9 +89,7 @@ func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
 func TestStatusTextNamesUnpricedModels(t *testing.T) {
 	m := view.Model{
 		Usage: openresponses.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
-		UsageByModel: map[string]openresponses.Usage{
-			"provider/model-name": {InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
-		},
+		Calls: []view.ModelCall{{Model: "provider/model-name", Usage: openresponses.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15}}},
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0, false })
 	s := drawnLine(m, stateIdle, time.Now(), true, cost)
@@ -370,11 +366,11 @@ func TestTheUnconfiguredLineIsTodays(t *testing.T) {
 	t0 := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 	m := view.Model{
 		Session: "0123456789abcdef", Config: "m",
-		Worked:       4*time.Minute + 5*time.Second,
-		Run:          view.Run{ID: "r2", Started: t0, Ended: t0.Add(time.Minute)},
-		Usage:        openresponses.Usage{InputTokens: 300, OutputTokens: 50, TotalTokens: 350},
-		UsageByModel: map[string]openresponses.Usage{"m": {InputTokens: 300, OutputTokens: 50, TotalTokens: 350}},
-		Turn:         view.Turn{Number: 2, Attempt: 1, Cause: "max_turns"},
+		Worked: 4*time.Minute + 5*time.Second,
+		Run:    view.Run{ID: "r2", Started: t0, Ended: t0.Add(time.Minute)},
+		Usage:  openresponses.Usage{InputTokens: 300, OutputTokens: 50, TotalTokens: 350},
+		Calls:  []view.ModelCall{{Model: "m", Usage: openresponses.Usage{InputTokens: 300, OutputTokens: 50, TotalTokens: 350}}},
+		Turn:   view.Turn{Number: 2, Attempt: 1, Cause: "max_turns"},
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0.25, true })
 	got := drawnLine(m, stateIdle, t0.Add(time.Hour), false, cost)

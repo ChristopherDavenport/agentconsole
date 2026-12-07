@@ -445,6 +445,15 @@ headless) changed the sketch in these places.
   (by model, and its cost when a price source is supplied), the config in
   force (model, instruction parts, tools), the refs that point at it and
   the memory manifest in force.
+- **A cost is taken call by call (v0.0.34).** A provider may price a
+  request by its own size (Claude Haiku 5.5 charges more past a 100k
+  prompt), so a sum of calls priced as one overcharges the small ones.
+  `view.Calls(path) []ModelCall` lists the line's model calls with their
+  model, `view.Sum` adds them up (what `view.Usage` returns, in all and
+  by model), and `view.Price(calls, cost)` prices each alone; `Model.Calls`
+  carries them for the status line, and the session pane takes its own
+  from its snapshot. (Until v0.0.34 `Price` took the usage by model and
+  assumed a cost hook linear over it.)
 - **Other products' records are decoded here, from their JSON.** The
   client depends on none of agentpolicy, agentkit or agentmemory. It reads
   `agentpolicy:verdict` (the shape in agentpolicy's `record.go`), takes a
@@ -1684,8 +1693,8 @@ bottom.
   number for thresholds is the seconds left. The segment says the
   cache's state only, no token figures: "cache warm", "cache 4m12s",
   "cache cold". The cached input is the `tokens` segment's, over the
-  session's totals (`view.Usage` over the line, the same sum the cost
-  prices), in the run line's notation: "412k↑ (398k⚡) / 9.1k↓",
+  session's totals (`view.Usage` over the line, the calls the cost
+  prices one by one), in the run line's notation: "412k↑ (398k⚡) / 9.1k↓",
   what was sent up, how much of it the provider served from its cache,
   marked ⚡ for the room the word took (cache writes are not cached),
   and what was received down; "412k↑ / 9.1k↓"

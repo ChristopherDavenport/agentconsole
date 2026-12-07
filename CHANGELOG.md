@@ -18,6 +18,11 @@ versions may break the API.
 - On a status line too narrow for every segment, the tokens go before
   the cost that prices them, though the cost is drawn after them. The
   segments keep their configured order.
+- The cost is taken call by call, not over each model's summed usage, so
+  a price that depends on a request's size (a higher rate past a prompt
+  length) is right. `view.Price` takes the calls, `[]view.ModelCall`
+  (was the usage by model); `view.Calls` lists a line's model calls,
+  `view.Sum` adds them up, and `view.Model.Calls` carries them.
 - The cost segment says dollars and cents, "$0.40" (was "$0.4000"). The
   session pane's cost line does too.
 

@@ -15,12 +15,12 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/internal/incomplete"
 )
 
-// Usage sums the token usage of every model call on a path, split by the
-// model each call was made under. It counts responses and the folds,
-// failed or not.
-func Usage(path []agentsession.Entry) (openresponses.Usage, map[string]openresponses.Usage) {
-	var total openresponses.Usage
-	byModel := map[string]openresponses.Usage{}
+// Calls are the model calls on a path that report their usage, in order,
+// each with the model it was made under: the responses and the folds,
+// failed or not. A price is taken per call ([Price]), since a provider
+// may price a request by its own size.
+func Calls(path []agentsession.Entry) []ModelCall {
+	var calls []ModelCall
 	model := ""
 	for _, e := range path {
 		var u *openresponses.Usage
@@ -62,20 +62,36 @@ func Usage(path []agentsession.Entry) (openresponses.Usage, map[string]openrespo
 		if u == nil {
 			continue
 		}
-		total.InputTokens += u.InputTokens
-		total.OutputTokens += u.OutputTokens
-		total.TotalTokens += u.TotalTokens
-		total.InputTokensDetails.CachedTokens += u.InputTokensDetails.CachedTokens
-		total.OutputTokensDetails.ReasoningTokens += u.OutputTokensDetails.ReasoningTokens
-		b := byModel[m]
-		b.InputTokens += u.InputTokens
-		b.OutputTokens += u.OutputTokens
-		b.TotalTokens += u.TotalTokens
-		b.InputTokensDetails.CachedTokens += u.InputTokensDetails.CachedTokens
-		b.OutputTokensDetails.ReasoningTokens += u.OutputTokensDetails.ReasoningTokens
-		byModel[m] = b
+		calls = append(calls, ModelCall{Model: m, Usage: *u})
+	}
+	return calls
+}
+
+// Usage sums the token usage of every model call on a path ([Calls]),
+// split by the model each call was made under.
+func Usage(path []agentsession.Entry) (openresponses.Usage, map[string]openresponses.Usage) {
+	return Sum(Calls(path))
+}
+
+// Sum adds up the calls' token usage, in all and by model.
+func Sum(calls []ModelCall) (openresponses.Usage, map[string]openresponses.Usage) {
+	var total openresponses.Usage
+	byModel := map[string]openresponses.Usage{}
+	for _, c := range calls {
+		add(&total, c.Usage)
+		b := byModel[c.Model]
+		add(&b, c.Usage)
+		byModel[c.Model] = b
 	}
 	return total, byModel
+}
+
+func add(to *openresponses.Usage, u openresponses.Usage) {
+	to.InputTokens += u.InputTokens
+	to.OutputTokens += u.OutputTokens
+	to.TotalTokens += u.TotalTokens
+	to.InputTokensDetails.CachedTokens += u.InputTokensDetails.CachedTokens
+	to.OutputTokensDetails.ReasoningTokens += u.OutputTokensDetails.ReasoningTokens
 }
 
 // Run is a run on a line, by the record: when its start entry and its
@@ -189,29 +205,31 @@ type PriceSummary struct {
 	Unpriced []string
 }
 
-// Price prices one model call under cost. Cost hooks are linear over the
-// usage they are given (the price table's are), so each model's aggregate
-// usage is priced once. A nil cost leaves the line unpriced and unnamed.
-func Price(byModel map[string]openresponses.Usage, cost client.Cost) PriceSummary {
+// Price prices the calls under cost, each on its own: a provider may
+// price a request by its size (a higher rate past a prompt length), so a
+// sum of calls is not priced as one. A nil cost leaves the line unpriced
+// and unnamed.
+func Price(calls []ModelCall, cost client.Cost) PriceSummary {
 	if cost == nil {
 		return PriceSummary{}
 	}
-	models := make([]string, 0, len(byModel))
-	for m := range byModel {
-		models = append(models, m)
-	}
-	sort.Strings(models)
 	p := PriceSummary{Priced: true}
-	for _, m := range models {
-		usd, priced := cost(m, byModel[m])
+	unpriced := map[string]bool{}
+	for _, c := range calls {
+		usd, priced := cost(c.Model, c.Usage)
 		if !priced {
 			p.Priced = false
-			p.Unpriced = append(p.Unpriced, labelModel(m))
+			unpriced[labelModel(c.Model)] = true
 			continue
 		}
-		if p.Priced {
-			p.Total += usd
+		p.Total += usd
+	}
+	if !p.Priced {
+		p.Total = 0
+		for m := range unpriced {
+			p.Unpriced = append(p.Unpriced, m)
 		}
+		sort.Strings(p.Unpriced)
 	}
 	return p
 }
