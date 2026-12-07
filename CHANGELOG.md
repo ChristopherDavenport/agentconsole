@@ -18,6 +18,8 @@ versions may break the API.
 - On a status line too narrow for every segment, the tokens go before
   the cost that prices them, though the cost is drawn after them. The
   segments keep their configured order.
+- The cost segment says dollars and cents, "$0.40" (was "$0.4000"). The
+  session pane keeps four places.
 
 ## v0.0.33 - 2026-12-06
 

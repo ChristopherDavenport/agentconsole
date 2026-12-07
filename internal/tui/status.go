@@ -230,7 +230,7 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		p := view.Price(v.UsageByModel, in.cost)
 		switch {
 		case p.Priced:
-			return fmt.Sprintf("$%.4f", p.Total), p.Total, true
+			return fmt.Sprintf("$%.2f", p.Total), p.Total, true
 		case len(p.Unpriced) > 0:
 			return "unpriced: " + strings.Join(p.Unpriced, ", "), 0, false
 		}

@@ -87,7 +87,7 @@ type StatusLine struct {
 	//     cached (cache writes are not), "412k↑ (398k⚡) / 9.1k↓"
 	//     (the cached part goes first on a line too wide for the
 	//     terminal, the totals stay)
-	//   - cost: its cost, "$0.4000", or the models [WithCost] has no
+	//   - cost: its cost in dollars and cents, "$0.40", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", "); on a line too wide, the tokens go before the cost,
 	//     wherever each is drawn

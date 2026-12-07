@@ -44,7 +44,7 @@ func TestStatusTextShowsRunningCost(t *testing.T) {
 		return (float64(u.InputTokens) + 2*float64(u.OutputTokens)) / 1000, true
 	})
 	s := drawnLine(m, stateIdle, time.Now(), true, cost)
-	for _, want := range []string{"300↑ / 50↓", "$0.4000"} {
+	for _, want := range []string{"300↑ / 50↓", "$0.40"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("status lacks %q:\n%s", want, s)
 		}
@@ -305,7 +305,7 @@ func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
 func TestANarrowLineKeepsTheCostOverTheTokens(t *testing.T) {
 	ctx := piece{name: "context", text: "ctx 18% 35.1k/200k"}
 	tokens := piece{name: "tokens", text: "1.2M↑ (1.1M⚡) / 9.1k↓", shorts: []string{"1.2M↑ / 9.1k↓"}}
-	cost := piece{name: "cost", text: "$1.2345"}
+	cost := piece{name: "cost", text: "$1.23"}
 	ps := []piece{ctx, tokens, cost}
 	cw, tw, sw := lipgloss.Width(ctx.text), lipgloss.Width(tokens.shorts[0]), lipgloss.Width(cost.text)
 	for _, tc := range []struct {
@@ -378,7 +378,7 @@ func TestTheUnconfiguredLineIsTodays(t *testing.T) {
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0.25, true })
 	got := drawnLine(m, stateIdle, t0.Add(time.Hour), false, cost)
-	want := "time 4m05s | 300↑ / 50↓, $0.2500 | m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
+	want := "time 4m05s | 300↑ / 50↓, $0.25 | m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
 	if got != want {
 		t.Errorf("status\n got %q\nwant %q", got, want)
 	}
