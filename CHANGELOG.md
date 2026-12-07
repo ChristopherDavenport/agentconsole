@@ -19,7 +19,7 @@ versions may break the API.
   the cost that prices them, though the cost is drawn after them. The
   segments keep their configured order.
 - The cost segment says dollars and cents, "$0.40" (was "$0.4000"). The
-  session pane keeps four places.
+  session pane's cost line does too.
 
 ## v0.0.33 - 2026-12-06
 

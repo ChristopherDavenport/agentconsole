@@ -228,10 +228,10 @@ func TestSessionUsageAndCost(t *testing.T) {
 		t.Errorf("priced model usage = %+v", got)
 	}
 	if !s.Priced || s.Cost != 0.4 {
-		t.Errorf("cost = %v priced %v, want $0.4000", s.Cost, s.Priced)
+		t.Errorf("cost = %v priced %v, want $0.40", s.Cost, s.Priced)
 	}
 	text := joined(s.Lines())
-	for _, want := range []string{"tokens:   300 in, 50 out, 350 total", "priced: 300 in, 50 out, 350 total", "cost:     $0.4000"} {
+	for _, want := range []string{"tokens:   300 in, 50 out, 350 total", "priced: 300 in, 50 out, 350 total", "cost:     $0.40"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the session pane lacks %q:\n%s", want, text)
 		}
