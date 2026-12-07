@@ -203,8 +203,9 @@ func (in *Inspector) Session(ctx context.Context, sessionID, tail string, entrie
 // usage fills the pane's token and cost summary from the shared view
 // usage walk, priced by the inspector's cost source when one was given.
 func (in *Inspector) usage(out *Session, path []agentsession.Entry) {
-	out.Usage, out.UsageByModel = view.Usage(path)
-	p := view.Price(out.UsageByModel, in.cost)
+	calls := view.Calls(path)
+	out.Usage, out.UsageByModel = view.Sum(calls)
+	p := view.Price(calls, in.cost)
 	out.Cost, out.Priced, out.Unpriced = p.Total, p.Priced, p.Unpriced
 }
 

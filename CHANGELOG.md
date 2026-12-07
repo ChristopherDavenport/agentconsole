@@ -5,6 +5,27 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The tokens segment and the run line say the tokens in one short
+  notation, sent up, cached in parentheses marked ⚡, received down:
+  "412k↑ (398k⚡) / 9.1k↓" (was "tokens 412k sent = 398k cached + 14.0k
+  uncached · 9.1k received"), and "(19s · 1.3M↑ (1.2M⚡) / 534k↓)"
+  on the run line (was "1.3M↑ = 1.2M cached + 98.0k uncached / 534k↓").
+  On a line too narrow the cached part goes first, "412k↑ / 9.1k↓".
+- On a status line too narrow for every segment, the tokens go before
+  the cost that prices them, though the cost is drawn after them. The
+  segments keep their configured order.
+- The cost is taken call by call, not over each model's summed usage, so
+  a price that depends on a request's size (a higher rate past a prompt
+  length) is right. `view.Price` takes the calls, `[]view.ModelCall`
+  (was the usage by model); `view.Calls` lists a line's model calls,
+  `view.Sum` adds them up, and `view.Model.Calls` carries them.
+- The cost segment says dollars and cents, "$0.40" (was "$0.4000"). The
+  session pane's cost line does too.
+
 ## v0.0.33 - 2026-12-06
 
 ### Changed
@@ -154,7 +175,7 @@ versions may break the API.
   the client last saw it going. `view.Cache.Refreshed` now holds the
   request's start; a response with no latency counts from its timestamp.
 - The `tokens` segment names the input the provider served from its cache,
-  "tokens 48.2k in (41.0k cached), 1.3k out", once any was. The `cache`
+  "tokens 48.2k in (41.0k⚡), 1.3k out", once any was. The `cache`
   segment, idle with time left, shows the last request's split after the
   countdown: "cache 4m12s · 41.0k cached, 7.2k new", cache writes counted
   as new. Warm or cold, no split.

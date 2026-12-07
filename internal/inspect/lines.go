@@ -306,7 +306,7 @@ func (s Session) Lines() []string {
 		add("unpriced: %s", label)
 	}
 	if s.Priced {
-		add("cost:     $%.4f", s.Cost)
+		add("cost:     $%.2f", s.Cost)
 	}
 	if s.ParentSession != "" {
 		o := "from " + s.ParentSession

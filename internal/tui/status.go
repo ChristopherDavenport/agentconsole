@@ -139,11 +139,13 @@ func (c StatusConfig) Check() error {
 	return errors.Join(errs...)
 }
 
-// piece is a segment as drawn: its name, text and color. short is the
-// text with its detail shed, "" when it has none to shed; a narrow line
-// takes it in place of the text before it drops the segment.
+// piece is a segment as drawn: its name, text and color. shorts are the
+// text with ever more of its detail shed, shortest last, none when it has
+// none to shed; a narrow line takes them in turn in place of the text
+// before it drops the segment.
 type piece struct {
-	name, text, color, short string
+	name, text, color string
+	shorts            []string
 }
 
 // statusIn is what the built-in segments are read from.
@@ -173,14 +175,12 @@ func (c StatusConfig) pieces(in statusIn) []piece {
 			}
 		} else {
 			text, value, known := c.builtin(name, in)
-			p = piece{name: name, text: text, color: c.color(name, value, known), short: c.shortText(name, in)}
+			p = piece{name: name, text: text, color: c.color(name, value, known), shorts: c.shortTexts(name, in)}
 		}
 		// The model's name, a model unpriced, and a host segment's text
 		// may come from a provider or the record.
 		if p.text = view.CleanLine(p.text); p.text != "" {
-			if p.short = view.CleanLine(p.short); p.short == p.text {
-				p.short = ""
-			}
+			p.shorts = shed(p.text, p.shorts)
 			ps = append(ps, p)
 		}
 	}
@@ -227,10 +227,10 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		if in.cost == nil || (u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0) {
 			return "", 0, false
 		}
-		p := view.Price(v.UsageByModel, in.cost)
+		p := view.Price(v.Calls, in.cost)
 		switch {
 		case p.Priced:
-			return fmt.Sprintf("$%.4f", p.Total), p.Total, true
+			return fmt.Sprintf("$%.2f", p.Total), p.Total, true
 		case len(p.Unpriced) > 0:
 			return "unpriced: " + strings.Join(p.Unpriced, ", "), 0, false
 		}
@@ -277,44 +277,57 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 	return "", 0, false
 }
 
-// tokensText is the tokens segment's text: the session's totals, every
-// model call on the line summed ([view.Usage]). Once the provider served
-// any input from its cache, the full form splits the input into the
-// cached and the rest, "tokens 412k sent = 398k cached + 14.0k uncached ·
-// 9.1k received"; cache writes are counted in input and are not cached,
-// so they are uncached. Without cached input, and in the short form, it
-// is "tokens 412k sent · 9.1k received": the sum the thresholds read is
-// the same either way.
+// tokensText is the tokens segment's text and the run line's: what was
+// sent up and received down, "412k↑ / 9.1k↓", the tokens segment's the
+// session's totals, every model call on the line summed ([view.Usage]).
+// Once the provider served any input from its cache, the full form says
+// how much of what was sent was cached, "412k↑ (398k⚡) / 9.1k↓";
+// cache writes are counted in input and are not cached. The short form
+// drops the cached part: the sum the thresholds read is the same either
+// way.
 func tokensText(u openresponses.Usage, withCache bool) string {
-	in := compactTokens(u.InputTokens) + " sent"
+	in := compactTokens(u.InputTokens) + "↑"
 	if withCache {
-		in += inputSplit(u)
+		in += cachedPart(u)
 	}
-	return fmt.Sprintf("tokens %s · %s received", in, compactTokens(u.OutputTokens))
+	return in + " / " + compactTokens(u.OutputTokens) + "↓"
 }
 
-// inputSplit is the input's split into the cached and the rest,
-// " = 398k cached + 14.0k uncached", once the provider served any of it
-// from its cache, else "". Cache writes are counted in input and are not
-// cached, so they are uncached.
-func inputSplit(u openresponses.Usage) string {
+// cachedPart is how much of the input the provider served from its
+// cache, " (398k⚡)", once it served any, else "". Cache writes are
+// counted in input and are not cached.
+func cachedPart(u openresponses.Usage) string {
 	c := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
 	if c <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(" = %s cached + %s uncached", compactTokens(c), compactTokens(u.InputTokens-c))
+	return " (" + compactTokens(c) + "⚡)"
 }
 
-// shortText is a built-in segment's text with its detail shed, "" when it
-// has none: the input split of the tokens segment. The text is the same
-// as [StatusConfig.builtin]'s when it is "".
-func (c StatusConfig) shortText(name string, in statusIn) string {
+// shortTexts are a built-in segment's text with ever more of its detail
+// shed, none when it has none: the tokens segment's without its cached
+// part, "412k↑ / 9.1k↓".
+func (c StatusConfig) shortTexts(name string, in statusIn) []string {
 	if name == "tokens" {
 		if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return tokensText(u, false)
+			return []string{tokensText(u, false)}
 		}
 	}
-	return ""
+	return nil
+}
+
+// shed cleans a segment's short forms and keeps those shorter than the
+// form before them, so each step a narrow line takes sheds something.
+func shed(text string, shorts []string) []string {
+	var out []string
+	prev := lipgloss.Width(text)
+	for _, s := range shorts {
+		if s = view.CleanLine(s); s != "" && lipgloss.Width(s) < prev {
+			out = append(out, s)
+			prev = lipgloss.Width(s)
+		}
+	}
+	return out
 }
 
 // recorded is the model the record and the events say: the turn's, or
@@ -365,7 +378,7 @@ func (c StatusConfig) nextModel(v view.Model) string {
 // input tokens, of the window the host gives for the model, as
 // "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
 // "-- ctx" before a call. It says how much is in use, not what was
-// cached: the session's cached and uncached input are the tokens segment's.
+// cached: the session's cached input is the tokens segment's.
 func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
 	in := v.LastCall.Usage.InputTokens
 	if in <= 0 {
@@ -526,11 +539,11 @@ func (m *Model) statusRowsUsed() int {
 
 // drawLine draws one status row: pre, the pieces and post, fitted to the
 // width and filled to it. A row too wide sheds detail first, then whole
-// segments: the rightmost piece that still has a short form takes it, one
-// piece at a time, and only when none is left does the last piece go. So
-// on a narrow line the tokens' input split goes before any segment does.
-// Cut at the width
-// only when the notices alone are too wide.
+// segments: the rightmost piece that still has a short form takes its
+// next one, one step at a time, and only when none is left does a piece
+// go ([dropIndex]). So on a narrow line the tokens' cached part goes
+// before any segment does. Cut at the width only when the
+// notices alone are too wide.
 func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	// The notices carry errors and a viewed session's title, which may
 	// name a peer's address.
@@ -545,11 +558,11 @@ func (m *Model) drawLine(pre string, ps []piece, post string) string {
 		s, width := draw(pre, ps, post)
 		if width > w {
 			if i := rightmostShort(ps); i >= 0 {
-				ps[i].text, ps[i].short = ps[i].short, ""
+				ps[i].text, ps[i].shorts = ps[i].shorts[0], ps[i].shorts[1:]
 				continue
 			}
 			if len(ps) > 0 {
-				ps = ps[:len(ps)-1]
+				ps = slices.Delete(ps, dropIndex(ps), dropIndex(ps)+1)
 				continue
 			}
 			s, width = ansi.Truncate(s, w, ""), w
@@ -558,11 +571,24 @@ func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	}
 }
 
-// rightmostShort is the index of the rightmost piece with a short form,
-// -1 when none has one.
+// dropIndex is the piece a line too wide drops: the last, except that the
+// tokens go before the cost that prices them, wherever the segments put
+// them, since the cost is the figure a narrow line keeps.
+func dropIndex(ps []piece) int {
+	last := len(ps) - 1
+	if ps[last].name == "cost" {
+		if i := slices.IndexFunc(ps, func(p piece) bool { return p.name == "tokens" }); i >= 0 {
+			return i
+		}
+	}
+	return last
+}
+
+// rightmostShort is the index of the rightmost piece with a short form
+// left, -1 when none has one.
 func rightmostShort(ps []piece) int {
 	for i := len(ps) - 1; i >= 0; i-- {
-		if ps[i].short != "" {
+		if len(ps[i].shorts) > 0 {
 			return i
 		}
 	}
