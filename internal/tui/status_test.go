@@ -67,7 +67,7 @@ func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
 		text   string
 		shorts []string
 	}{
-		{"with cache", cached, "412k↑ (398k cached) / 9.1k↓", []string{"412k↑ / 9.1k↓"}},
+		{"with cache", cached, "412k↑ (398k⚡) / 9.1k↓", []string{"412k↑ / 9.1k↓"}},
 		{"no cache", plain, "412k↑ / 9.1k↓", nil},
 	} {
 		ps := c.pieces(statusIn{v: view.Model{Usage: tc.u}, verified: true})
@@ -77,7 +77,7 @@ func TestTheTokensSegmentSplitsTheSessionsInput(t *testing.T) {
 	}
 	// The line reads the session's totals, not the last call's.
 	v := view.Model{Usage: cached, LastCall: view.ModelCall{Usage: openresponses.Usage{InputTokens: 7}}}
-	if s := drawnLine(v, stateIdle, time.Now(), true, nil); !strings.Contains(s, "412k↑ (398k cached) / 9.1k↓") {
+	if s := drawnLine(v, stateIdle, time.Now(), true, nil); !strings.Contains(s, "412k↑ (398k⚡) / 9.1k↓") {
 		t.Errorf("status lacks the session's split:\n%s", s)
 	}
 	// Too narrow for the split, the line sheds it and keeps the totals.
@@ -273,7 +273,7 @@ func TestAWideStatusLineIsCutAtASegment(t *testing.T) {
 // outlasts the cached part.
 func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
 	short := "48.2k↑ / 1.3k↓"
-	tokens := piece{name: "tokens", text: "48.2k↑ (41.0k cached) / 1.3k↓", shorts: []string{short}}
+	tokens := piece{name: "tokens", text: "48.2k↑ (41.0k⚡) / 1.3k↓", shorts: []string{short}}
 	cache := piece{name: "cache", text: "cache 4m12s"}
 	ps := []piece{tokens, cache}
 	const sep = len(" | ")
@@ -304,7 +304,7 @@ func TestANarrowLineShedsDetailBeforeSegments(t *testing.T) {
 // segments' order.
 func TestANarrowLineKeepsTheCostOverTheTokens(t *testing.T) {
 	ctx := piece{name: "context", text: "ctx 18% 35.1k/200k"}
-	tokens := piece{name: "tokens", text: "1.2M↑ (1.1M cached) / 9.1k↓", shorts: []string{"1.2M↑ / 9.1k↓"}}
+	tokens := piece{name: "tokens", text: "1.2M↑ (1.1M⚡) / 9.1k↓", shorts: []string{"1.2M↑ / 9.1k↓"}}
 	cost := piece{name: "cost", text: "$1.2345"}
 	ps := []piece{ctx, tokens, cost}
 	cw, tw, sw := lipgloss.Width(ctx.text), lipgloss.Width(tokens.shorts[0]), lipgloss.Width(cost.text)
@@ -546,7 +546,7 @@ func TestRunFiguresSplitTheInputOnceAnyWasCached(t *testing.T) {
 		InputTokens: 1_300_000, OutputTokens: 534_000,
 		InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 1_202_000}}}
 	going := view.Model{Run: run, Turn: view.Turn{State: view.Running, RunID: "r2"}}
-	if got, want := runFigures(going, stateRunning, t0.Add(19*time.Second)), "(19s · 1.3M↑ (1.2M cached) / 534k↓)"; got != want {
+	if got, want := runFigures(going, stateRunning, t0.Add(19*time.Second)), "(19s · 1.3M↑ (1.2M⚡) / 534k↓)"; got != want {
 		t.Errorf("cached: %q, want %q", got, want)
 	}
 }

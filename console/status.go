@@ -84,7 +84,7 @@ type StatusLine struct {
 	//   - tokens: its token use, every model call on the line summed,
 	//     sent up and received down, "1.3M↑ / 534k↓"; once the provider
 	//     served any input from its cache, how much of what was sent was
-	//     cached (cache writes are not), "412k↑ (398k cached) / 9.1k↓"
+	//     cached (cache writes are not), "412k↑ (398k⚡) / 9.1k↓"
 	//     (the cached part goes first on a line too wide for the
 	//     terminal, the totals stay)
 	//   - cost: its cost, "$0.4000", or the models [WithCost] has no

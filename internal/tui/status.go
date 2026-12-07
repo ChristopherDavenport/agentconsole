@@ -281,7 +281,7 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 // sent up and received down, "412k↑ / 9.1k↓", the tokens segment's the
 // session's totals, every model call on the line summed ([view.Usage]).
 // Once the provider served any input from its cache, the full form says
-// how much of what was sent was cached, "412k↑ (398k cached) / 9.1k↓";
+// how much of what was sent was cached, "412k↑ (398k⚡) / 9.1k↓";
 // cache writes are counted in input and are not cached. The short form
 // drops the cached part: the sum the thresholds read is the same either
 // way.
@@ -294,14 +294,14 @@ func tokensText(u openresponses.Usage, withCache bool) string {
 }
 
 // cachedPart is how much of the input the provider served from its
-// cache, " (398k cached)", once it served any, else "". Cache writes are
+// cache, " (398k⚡)", once it served any, else "". Cache writes are
 // counted in input and are not cached.
 func cachedPart(u openresponses.Usage) string {
 	c := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
 	if c <= 0 {
 		return ""
 	}
-	return " (" + compactTokens(c) + " cached)"
+	return " (" + compactTokens(c) + "⚡)"
 }
 
 // shortTexts are a built-in segment's text with ever more of its detail

@@ -891,7 +891,7 @@ selects itself.
   spinner in place of its dot while the run goes. The status line keeps
   the session's figures (tokens, cost, model, turn, session). The run
   line's figures say how much of the turn's input was cached once any
-  was, "(19s · 1.3M↑ (1.2M cached) / 534k↓)", in the notation the tokens
+  was, "(19s · 1.3M↑ (1.2M⚡) / 534k↓)", in the notation the tokens
   segment uses (v0.0.34; until then "1.3M↑ = 1.2M cached + 98.0k
   uncached / 534k↓"). A tool
   call in motion carries the run line's spinner in its dot and the run
@@ -1685,12 +1685,13 @@ bottom.
   cache's state only, no token figures: "cache warm", "cache 4m12s",
   "cache cold". The cached input is the `tokens` segment's, over the
   session's totals (`view.Usage` over the line, the same sum the cost
-  prices), in the run line's notation: "412k↑ (398k cached) / 9.1k↓",
-  what was sent up, how much of it the provider served from its cache
-  (cache writes are not), and what was received down; "412k↑ / 9.1k↓"
+  prices), in the run line's notation: "412k↑ (398k⚡) / 9.1k↓",
+  what was sent up, how much of it the provider served from its cache,
+  marked ⚡ for the room the word took (cache writes are not cached),
+  and what was received down; "412k↑ / 9.1k↓"
   when nothing was cached (v0.0.34; until then "tokens 412k sent =
   398k cached + 14.0k uncached · 9.1k received", and until v0.0.33 "in",
-  "new" and "out"). One word, one scope: "cached" is the session's,
+  "new" and "out"). One mark, one scope: ⚡ is the session's,
   and the cache segment, which reads the last request, names no tokens.
   (Until v0.0.28 the cache segment carried the last request's split
   beside the countdown and the tokens segment the session's cached
