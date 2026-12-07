@@ -172,9 +172,12 @@ session, verified, stopped, and segments of its own it updates), in
 colors that can change with a number, as the context does when it
 fills against the window the host gives. A line too wide for the
 terminal drops whole segments from the right. The model segment names the
-model the host says it runs next (this binary's `-model`), and while the
-session's record still names the last run's, that one beside it, "model
-B (record: A until the next run)". Shift-Tab asks the host for its
+model the host says it runs next (this binary's `-model`), by its name
+alone, and while the session's record still names the last run's, that one
+beside it, "B (record: A until the next run)". The context segment splits
+the last call's input into the cached and the new once that call was served
+any from its cache, "ctx 41% 410k/1.0M = 398k cached + 12.0k new"; the run
+line's figures split the turn's input the same way. Shift-Tab asks the host for its
 next mode (a host segment shows the mode); a host without modes, this
 binary among them, refuses, and the refusal shows on the status line. The line above the input is the current turn's: how long it
 has run and the tokens it took in and gave out, and while a run goes,

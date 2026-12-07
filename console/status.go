@@ -90,20 +90,23 @@ type StatusLine struct {
 	//   - cost: its cost, "$0.4000", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", ")
-	//   - model: the model, "model X": [StatusLine.Model]'s when it
+	//   - model: the model's name alone, "X": [StatusLine.Model]'s when it
 	//     names one, with the record's beside it while they differ,
-	//     "model B (record: A until the next run)"
+	//     "B (record: A until the next run)"
 	//   - context: how full the context was at the last model call, of
 	//     the window [StatusLine.Window] gives, "ctx 41% 405k/1M", "-- ctx"
-	//     before a call; green, yellow from 50% and red from 80% unless
-	//     its color is configured
+	//     before a call; once that call was served any input from its
+	//     cache, the input is split as the tokens' is, "ctx 41% 410k/1.0M
+	//     = 398k cached + 12.0k new" (the split goes first on a line too
+	//     wide for the terminal); green, yellow from 50% and red from 80%
+	//     unless its color is configured
 	//   - cache: the provider's prompt cache, by the time
 	//     [StatusLine.CacheTTL] gives since the last model response:
 	//     "cache warm" while a run goes, then the time left, "cache
 	//     4m12s", yellow in its last minute, and "cache cold" (dim) once
 	//     it expired, when the next prompt resends the whole context; its
 	//     number is the seconds left. It says the cache's state only; the
-	//     cached and new input is the tokens segment's. Hidden without a
+	//     cached and new input is the tokens' and the context's. Hidden without a
 	//     TTL, or while no response on the line reported caching
 	//   - retry, turn: the attempt being retried, the turn of the run
 	//   - session: the session's ID, cut to 12 characters

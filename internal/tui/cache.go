@@ -27,7 +27,7 @@ const (
 // cacheReading is the cache segment's state at one moment: left is the
 // time before it expires and refreshed when it was last refreshed, both
 // set while idle. The segment says the cache's state only; the session's
-// cached and new input is the tokens segment's.
+// cached and new input is the tokens' and the context's.
 type cacheReading struct {
 	state     cacheState
 	left      time.Duration

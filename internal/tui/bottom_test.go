@@ -81,7 +81,7 @@ func TestAtTheBottomACopyKeepsTheLineOnScreen(t *testing.T) {
 	if len(r) != 30 {
 		t.Errorf("the screen is %d rows, want 30:\n%s", len(r), s)
 	}
-	if !strings.Contains(r[len(r)-2], "copied") || !strings.Contains(r[len(r)-1], "model scripted") {
+	if !strings.Contains(r[len(r)-2], "copied") || !strings.Contains(r[len(r)-1], "scripted") {
 		t.Errorf("the note and the line are not the last two rows:\n%s", s)
 	}
 }

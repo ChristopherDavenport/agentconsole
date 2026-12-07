@@ -34,7 +34,7 @@ func TestStreamingTextUpdatesInPlaceThenCommitsOnce(t *testing.T) {
 
 	a.submit("hi")
 	g.arrive(t, "one")
-	s := a.waitFor("the first chunk streaming", has("hel"+cursor, "(streaming)", "writing", "turn 1", "model scripted"))
+	s := a.waitFor("the first chunk streaming", has("hel"+cursor, "(streaming)", "writing", "turn 1", "scripted"))
 	if !strings.Contains(s, "user") || !strings.Contains(s, "hi") {
 		t.Errorf("the prompt is not shown:\n%s", s)
 	}
