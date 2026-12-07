@@ -11,8 +11,13 @@ versions may break the API.
 
 - The context segment no longer splits its input into cached and new:
   it says how much of the window is in use, "ctx 41% 410k/1.0M". The
-  session's cached and new input, and its output, are the `tokens`
-  segment's, "tokens 412k in = 398k cached + 14.0k new · 9.1k out".
+  session's cached and uncached input, and its output, are the `tokens`
+  segment's.
+- The tokens segment says what was sent and received, and the input it
+  splits is cached and uncached: "tokens 412k sent = 398k cached +
+  14.0k uncached · 9.1k received" (was "tokens 412k in = 398k cached +
+  14.0k new · 9.1k out"). The run line's split says "uncached" too,
+  "(19s · 1.3M↑ = 1.2M cached + 98.0k uncached / 534k↓)".
 
 ## v0.0.32 - 2026-12-06
 

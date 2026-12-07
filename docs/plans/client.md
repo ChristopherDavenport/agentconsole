@@ -890,8 +890,9 @@ selects itself.
   its words in color, the current turn's figures after them, and a
   spinner in place of its dot while the run goes. The status line keeps
   the session's figures (tokens, cost, model, turn, session). The run
-  line's figures split the turn's input into the cached and the new once
-  any was cached, "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)", the
+  line's figures split the turn's input into the cached and the uncached
+  once any was cached, "(19s · 1.3M↑ = 1.2M cached + 98.0k uncached /
+  534k↓)", the
   same split the tokens segment makes. A tool
   call in motion carries the run line's spinner in its dot and the run
   line's color.
@@ -1586,10 +1587,9 @@ bottom.
   compaction or a branch summary after it, since the context's size is
   then unknown until the next call) over the window the host's
   `Window(model)` gives: "ctx 41% 410k/1.0M"; "-- ctx" before a call;
-  "ctx 410k" when the window is not known. Once the last call was served
-  any input from the cache, the input is split as the tokens segment's
-  is: "ctx 41% 410k/1.0M = 398k cached + 12.0k new" (the split is shed
-  first on a narrow line). The model asked for is the
+  "ctx 410k" when the window is not known. It says how much is in use
+  and nothing of the cache (v0.0.32 split it as the tokens segment does;
+  v0.0.33 dropped that, one place for the split). The model asked for is the
   one the requests carry: the host's (`StatusLine.Model`) when it names
   one, else the record's (the turn's, then the config's), falling back
   to the call's. Between a switch and the next run the last call was
@@ -1683,21 +1683,21 @@ bottom.
   yellow from one minute left, and "cache cold" in dim gray after. Its
   number for thresholds is the seconds left. The segment says the
   cache's state only, no token figures: "cache warm", "cache 4m12s",
-  "cache cold". The input split is the `tokens` segment's (and the `context` segment's,
-  for the last call), over the
+  "cache cold". The input split is the `tokens` segment's, over the
   session's totals (`view.Usage` over the line, the same sum the cost
-  prices): "tokens 412k in = 398k cached + 14.0k new · 9.1k out", the
-  input the provider served from its cache and the rest, cache writes
-  counted in the rest; "tokens 412k in · 9.1k out" when nothing was
-  cached. One word, one scope: "cached" and "new" are the session's,
+  prices): "tokens 412k sent = 398k cached + 14.0k uncached · 9.1k
+  received", the input the provider served from its cache and the rest,
+  cache writes counted in the rest; "tokens 412k sent · 9.1k received"
+  when nothing was cached (until v0.0.33, "in", "new" and "out"). One
+  word, one scope: "cached" and "uncached" are the session's,
   and the cache segment, which reads the last request, names no tokens.
   (Until v0.0.28 the cache segment carried the last request's split
   beside the countdown and the tokens segment the session's cached
   count in parentheses, so "cached" meant two scopes on one line.) Its
   threshold number is unchanged. On a line too wide for the terminal,
   detail is shed before segments: the rightmost piece with a short form
-  takes it first (the tokens' split, leaving "tokens 412k in · 9.1k
-  out"), and only then does the line drop whole segments from the
+  takes it first (the tokens' split, leaving "tokens 412k sent · 9.1k
+  received"), and only then does the line drop whole segments from the
   right. A countdown ticks the
   program once a second, timed to the second it shows, only while the
   segment shows time left: warm, cold or hidden, nothing ticks. The

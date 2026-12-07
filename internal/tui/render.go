@@ -1436,8 +1436,8 @@ func dot(spin string) string {
 // runFigures is what the run line says of the current turn, in parens:
 // how long it has run and the tokens its model calls took in and gave
 // out, as "(19s · 1.3M↑ / 534k↓)", the input split once any was cached,
-// "(19s · 1.3M↑ = 1.2M cached + 98k new / 534k↓)". They are the record's figures for the
-// last run on the line, shown while it goes (once its start entry has
+// "(19s · 1.3M↑ = 1.2M cached + 98.0k uncached / 534k↓)". They are the
+// record's figures for the last run on the line, shown while it goes (once its start entry has
 // landed, so a run before it is never taken for it) and while it waits
 // on a permission, its clock stopped at its end. Idle, there is no
 // current turn and nothing is said.

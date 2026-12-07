@@ -280,28 +280,29 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 // tokensText is the tokens segment's text: the session's totals, every
 // model call on the line summed ([view.Usage]). Once the provider served
 // any input from its cache, the full form splits the input into the
-// cached and the rest, "tokens 412k in = 398k cached + 14k new · 9.1k
-// out"; cache writes are counted in input and are not cached, so they are
-// new. Without cached input, and in the short form, it is "tokens 412k in
-// · 9.1k out": the sum the thresholds read is the same either way.
+// cached and the rest, "tokens 412k sent = 398k cached + 14.0k uncached ·
+// 9.1k received"; cache writes are counted in input and are not cached,
+// so they are uncached. Without cached input, and in the short form, it
+// is "tokens 412k sent · 9.1k received": the sum the thresholds read is
+// the same either way.
 func tokensText(u openresponses.Usage, withCache bool) string {
-	in := compactTokens(u.InputTokens) + " in"
+	in := compactTokens(u.InputTokens) + " sent"
 	if withCache {
 		in += inputSplit(u)
 	}
-	return fmt.Sprintf("tokens %s · %s out", in, compactTokens(u.OutputTokens))
+	return fmt.Sprintf("tokens %s · %s received", in, compactTokens(u.OutputTokens))
 }
 
 // inputSplit is the input's split into the cached and the rest,
-// " = 398k cached + 14.0k new", once the provider served any of it from
-// its cache, else "". Cache writes are counted in input and are not
-// cached, so they are new.
+// " = 398k cached + 14.0k uncached", once the provider served any of it
+// from its cache, else "". Cache writes are counted in input and are not
+// cached, so they are uncached.
 func inputSplit(u openresponses.Usage) string {
 	c := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
 	if c <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(" = %s cached + %s new", compactTokens(c), compactTokens(u.InputTokens-c))
+	return fmt.Sprintf(" = %s cached + %s uncached", compactTokens(c), compactTokens(u.InputTokens-c))
 }
 
 // shortText is a built-in segment's text with its detail shed, "" when it
@@ -364,7 +365,7 @@ func (c StatusConfig) nextModel(v view.Model) string {
 // input tokens, of the window the host gives for the model, as
 // "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
 // "-- ctx" before a call. It says how much is in use, not what was
-// cached: the session's cached and new input are the tokens segment's.
+// cached: the session's cached and uncached input are the tokens segment's.
 func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
 	in := v.LastCall.Usage.InputTokens
 	if in <= 0 {
