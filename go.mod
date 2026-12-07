@@ -7,7 +7,7 @@ require (
 	charm.land/bubbletea/v2 v2.0.10
 	charm.land/glamour/v2 v2.0.1
 	charm.land/lipgloss/v2 v2.0.6
-	github.com/ChristopherDavenport/agentkit v0.0.25
+	github.com/ChristopherDavenport/agentkit v0.0.26
 	github.com/ChristopherDavenport/agentmemory v0.0.15
 	github.com/ChristopherDavenport/agentpolicy v0.0.22
 	github.com/ChristopherDavenport/agentsession v0.0.43

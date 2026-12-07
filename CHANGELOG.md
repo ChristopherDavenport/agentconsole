@@ -19,6 +19,7 @@ versions may break the API.
   "ctx 41% 410k/1.0M" stays before any segment is dropped.
 - The run line's figures split the turn's input into cached and new once
   any was cached: "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)".
+- Dependencies: agentkit v0.0.26 (the binary and the tests).
 
 ## v0.0.31 - 2026-12-06
 
