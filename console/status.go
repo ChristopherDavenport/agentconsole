@@ -95,11 +95,9 @@ type StatusLine struct {
 	//     "B (record: A until the next run)"
 	//   - context: how full the context was at the last model call, of
 	//     the window [StatusLine.Window] gives, "ctx 41% 405k/1M", "-- ctx"
-	//     before a call; once that call was served any input from its
-	//     cache, the input is split as the tokens' is, "ctx 41% 410k/1.0M
-	//     = 398k cached + 12.0k new" (the split goes first on a line too
-	//     wide for the terminal); green, yellow from 50% and red from 80%
-	//     unless its color is configured
+	//     before a call; the cached and new input are the tokens'
+	//     segment's; green, yellow from 50% and red from 80% unless its
+	//     color is configured
 	//   - cache: the provider's prompt cache, by the time
 	//     [StatusLine.CacheTTL] gives since the last model response:
 	//     "cache warm" while a run goes, then the time left, "cache

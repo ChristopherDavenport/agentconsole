@@ -5,6 +5,15 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The context segment no longer splits its input into cached and new:
+  it says how much of the window is in use, "ctx 41% 410k/1.0M". The
+  session's cached and new input, and its output, are the `tokens`
+  segment's, "tokens 412k in = 398k cached + 14.0k new · 9.1k out".
+
 ## v0.0.32 - 2026-12-06
 
 ### Changed

@@ -522,10 +522,10 @@ func TestRunFiguresSplitTheInputOnceAnyWasCached(t *testing.T) {
 	}
 }
 
-// TestTheContextSegmentSplitsTheLastCallsInput: the context segment's
-// input is split once the last call was served any from the cache; its
-// short form sheds the split, and the split goes before a segment does.
-func TestTheContextSegmentSplitsTheLastCallsInput(t *testing.T) {
+// TestTheContextSegmentDoesNotSplitTheInput: the context segment says
+// how much of the window is in use and nothing of the cache, so it has no
+// short form; the cached and new input are the tokens segment's.
+func TestTheContextSegmentDoesNotSplitTheInput(t *testing.T) {
 	window := func(string) int { return 1_000_000 }
 	v := view.Model{Config: "big", Turn: view.Turn{Number: 2}, LastCall: view.ModelCall{Model: "big",
 		Usage: openresponses.Usage{InputTokens: 410_000,
@@ -536,31 +536,8 @@ func TestTheContextSegmentSplitsTheLastCallsInput(t *testing.T) {
 		if len(ps) != 2 {
 			t.Fatalf("powerline %v: pieces %+v, want context and turn", power, ps)
 		}
-		if want := "ctx 41% 410k/1.0M = 398k cached + 12.0k new"; ps[0].text != want {
-			t.Errorf("powerline %v: context %q, want %q", power, ps[0].text, want)
-		}
-		if want := "ctx 41% 410k/1.0M"; ps[0].short != want {
-			t.Errorf("powerline %v: short %q, want %q", power, ps[0].short, want)
-		}
-		draw := m.drawPlain
-		if power {
-			draw = m.drawPowerline
-		}
-		_, full := draw("", ps, "")
-		short := []piece{{name: "context", text: ps[0].short}, ps[1]}
-		_, shortW := draw("", short, "")
-		plain := func(w int) string {
-			mm := &Model{width: w, status: m.status}
-			return strings.TrimRight(ansi.Strip(mm.drawLine("", ps, "")), " ")
-		}
-		if got := plain(full); !strings.Contains(got, "= 398k cached + 12.0k new") || !strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the split and turn", power, full, got)
-		}
-		if got := plain(full - 1); !strings.Contains(got, "ctx 41% 410k/1.0M") || strings.Contains(got, "cached") || !strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the short context and turn", power, full-1, got)
-		}
-		if got := plain(shortW - 1); !strings.Contains(got, "ctx 41%") || strings.Contains(got, "turn 2") {
-			t.Errorf("powerline %v at %d columns: %q, want the turn dropped once the split is shed", power, shortW-1, got)
+		if want := "ctx 41% 410k/1.0M"; ps[0].text != want || ps[0].short != "" {
+			t.Errorf("powerline %v: context %q short %q, want %q and no short form", power, ps[0].text, ps[0].short, want)
 		}
 	}
 }
