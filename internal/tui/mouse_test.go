@@ -238,7 +238,7 @@ func TestADragOnTheStatusLineStaysOnIt(t *testing.T) {
 	a.dragCells(0, 0, 20, lineOf(a.screen(), "hello world"))
 	a.key("ctrl+c")
 	got := a.copied()
-	if len(got) != 1 || strings.Contains(got[0], "\n") || !strings.Contains(got[0], "model scripted") {
+	if len(got) != 1 || strings.Contains(got[0], "\n") || !strings.Contains(got[0], "scripted") {
 		t.Errorf("copied %q, want the status line alone", got)
 	}
 }

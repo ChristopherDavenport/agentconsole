@@ -349,7 +349,7 @@ func TestTheUnconfiguredLineIsTodays(t *testing.T) {
 	}
 	cost := client.Cost(func(string, openresponses.Usage) (float64, bool) { return 0.25, true })
 	got := drawnLine(m, stateIdle, t0.Add(time.Hour), false, cost)
-	want := "time 4m05s | tokens 300 in · 50 out, $0.2500 | model m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
+	want := "time 4m05s | tokens 300 in · 50 out, $0.2500 | m | retry 1 | turn 2 | session 0123456789ab | unverified | last run stopped: turn limit"
 	if got != want {
 		t.Errorf("status\n got %q\nwant %q", got, want)
 	}
@@ -367,17 +367,17 @@ func TestTheModelSegmentNamesTheHostsModel(t *testing.T) {
 		}
 		return ps[0].text
 	}
-	if got := text(view.Model{Config: "a"}); got != "model a" {
+	if got := text(view.Model{Config: "a"}); got != "a" {
 		t.Errorf("no host model: %q", got)
 	}
 	host = "b"
-	if got, want := text(view.Model{Config: "a"}), "model b (record: a until the next run)"; got != want {
+	if got, want := text(view.Model{Config: "a"}), "b (record: a until the next run)"; got != want {
 		t.Errorf("before a run: %q, want %q", got, want)
 	}
-	if got := text(view.Model{}); got != "model b" {
+	if got := text(view.Model{}); got != "b" {
 		t.Errorf("an empty record: %q", got)
 	}
-	if got := text(view.Model{Config: "b"}); got != "model b" {
+	if got := text(view.Model{Config: "b"}); got != "b" {
 		t.Errorf("after a run: %q", got)
 	}
 }
@@ -505,5 +505,62 @@ func TestANewRunClearsTheStoppedSegment(t *testing.T) {
 	m.Turn = view.Turn{State: view.Idle, RunID: "r1", Cause: agentturn.StopContentFilter}
 	if ps := c.pieces(statusIn{v: m}); len(ps) != 1 || ps[0].text != "last run stopped: the provider refused" {
 		t.Errorf("idle after r1: %+v", ps)
+	}
+}
+
+// TestRunFiguresSplitTheInputOnceAnyWasCached: the run line's input is
+// split into what the provider served from its cache and the rest, once
+// any was cached; without cached input it names no split.
+func TestRunFiguresSplitTheInputOnceAnyWasCached(t *testing.T) {
+	t0 := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
+	run := view.Run{ID: "r2", Started: t0, Usage: openresponses.Usage{
+		InputTokens: 1_300_000, OutputTokens: 534_000,
+		InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 1_202_000}}}
+	going := view.Model{Run: run, Turn: view.Turn{State: view.Running, RunID: "r2"}}
+	if got, want := runFigures(going, stateRunning, t0.Add(19*time.Second)), "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)"; got != want {
+		t.Errorf("cached: %q, want %q", got, want)
+	}
+}
+
+// TestTheContextSegmentSplitsTheLastCallsInput: the context segment's
+// input is split once the last call was served any from the cache; its
+// short form sheds the split, and the split goes before a segment does.
+func TestTheContextSegmentSplitsTheLastCallsInput(t *testing.T) {
+	window := func(string) int { return 1_000_000 }
+	v := view.Model{Config: "big", Turn: view.Turn{Number: 2}, LastCall: view.ModelCall{Model: "big",
+		Usage: openresponses.Usage{InputTokens: 410_000,
+			InputTokensDetails: openresponses.InputTokensDetails{CachedTokens: 398_000}}}}
+	for _, power := range []bool{false, true} {
+		m := &Model{status: StatusConfig{Segments: []string{"context", "turn"}, Window: window, Powerline: power}}
+		ps := m.status.pieces(statusIn{v: v, verified: true})
+		if len(ps) != 2 {
+			t.Fatalf("powerline %v: pieces %+v, want context and turn", power, ps)
+		}
+		if want := "ctx 41% 410k/1.0M = 398k cached + 12.0k new"; ps[0].text != want {
+			t.Errorf("powerline %v: context %q, want %q", power, ps[0].text, want)
+		}
+		if want := "ctx 41% 410k/1.0M"; ps[0].short != want {
+			t.Errorf("powerline %v: short %q, want %q", power, ps[0].short, want)
+		}
+		draw := m.drawPlain
+		if power {
+			draw = m.drawPowerline
+		}
+		_, full := draw("", ps, "")
+		short := []piece{{name: "context", text: ps[0].short}, ps[1]}
+		_, shortW := draw("", short, "")
+		plain := func(w int) string {
+			mm := &Model{width: w, status: m.status}
+			return strings.TrimRight(ansi.Strip(mm.drawLine("", ps, "")), " ")
+		}
+		if got := plain(full); !strings.Contains(got, "= 398k cached + 12.0k new") || !strings.Contains(got, "turn 2") {
+			t.Errorf("powerline %v at %d columns: %q, want the split and turn", power, full, got)
+		}
+		if got := plain(full - 1); !strings.Contains(got, "ctx 41% 410k/1.0M") || strings.Contains(got, "cached") || !strings.Contains(got, "turn 2") {
+			t.Errorf("powerline %v at %d columns: %q, want the short context and turn", power, full-1, got)
+		}
+		if got := plain(shortW - 1); !strings.Contains(got, "ctx 41%") || strings.Contains(got, "turn 2") {
+			t.Errorf("powerline %v at %d columns: %q, want the turn dropped once the split is shed", power, shortW-1, got)
+		}
 	}
 }

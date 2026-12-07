@@ -44,9 +44,9 @@ func TestTheHostsModelShowsBeforeTheFirstRun(t *testing.T) {
 	a := newAppWith(t, cfg, recordedUnder("model-a"), nil, tui.WithStatus(tui.StatusConfig{
 		Model: func() string { return "model-b" },
 	}))
-	a.waitFor("the host's model with the record's", has("answered under model-a", "model model-b (record: model-a until the next run)"))
+	a.waitFor("the host's model with the record's", has("answered under model-a", "model-b (record: model-a until the next run)"))
 	a.submit("after the relaunch")
-	a.waitFor("the host's model alone", all(has("answered under b", "model model-b", "idle"), lacks("record:")))
+	a.waitFor("the host's model alone", all(has("answered under b", "model-b", "idle"), lacks("record:")))
 }
 
 // statusRow is the screen's first row, where the status line is.

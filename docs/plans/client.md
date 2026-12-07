@@ -889,7 +889,10 @@ selects itself.
   The run's state left the status line for a run line above the input:
   its words in color, the current turn's figures after them, and a
   spinner in place of its dot while the run goes. The status line keeps
-  the session's figures (tokens, cost, model, turn, session). A tool
+  the session's figures (tokens, cost, model, turn, session). The run
+  line's figures split the turn's input into the cached and the new once
+  any was cached, "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)", the
+  same split the tokens segment makes. A tool
   call in motion carries the run line's spinner in its dot and the run
   line's color.
 - **The spinner turns in the dot, not at the right edge.** The eye is on
@@ -1583,7 +1586,10 @@ bottom.
   compaction or a branch summary after it, since the context's size is
   then unknown until the next call) over the window the host's
   `Window(model)` gives: "ctx 41% 410k/1.0M"; "-- ctx" before a call;
-  "ctx 410k" when the window is not known. The model asked for is the
+  "ctx 410k" when the window is not known. Once the last call was served
+  any input from the cache, the input is split as the tokens segment's
+  is: "ctx 41% 410k/1.0M = 398k cached + 12.0k new" (the split is shed
+  first on a narrow line). The model asked for is the
   one the requests carry: the host's (`StatusLine.Model`) when it names
   one, else the record's (the turn's, then the config's), falling back
   to the call's. Between a switch and the next run the last call was
@@ -1628,8 +1634,9 @@ bottom.
   config entry is written when the next run starts, so after a relaunch
   or a switch the record names the last run's model. The model segment
   names the host's, and while the record's (the turn's, then the
-  config's) differs, the record's beside it: "model B (record: A until
-  the next run)"; once a run under B lands, "model B". `Model` must
+  config's) differs, the record's beside it: "B (record: A until the
+  next run)"; once a run under B lands, "B". The segment's text is the
+  name alone, with no "model " label. `Model` must
   return the name the requests carry (`Request.Model`, which agentturn
   records as the turn's model, not the provider's echo), or the two
   never agree and the record's stays beside it. The view gets no
@@ -1676,7 +1683,8 @@ bottom.
   yellow from one minute left, and "cache cold" in dim gray after. Its
   number for thresholds is the seconds left. The segment says the
   cache's state only, no token figures: "cache warm", "cache 4m12s",
-  "cache cold". The input split is the `tokens` segment's, over the
+  "cache cold". The input split is the `tokens` segment's (and the `context` segment's,
+  for the last call), over the
   session's totals (`view.Usage` over the line, the same sum the cost
   prices): "tokens 412k in = 398k cached + 14.0k new · 9.1k out", the
   input the provider served from its cache and the rest, cache writes

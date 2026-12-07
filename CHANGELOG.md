@@ -5,6 +5,22 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The model segment names the model by its name alone, "X", with the
+  record's beside it while they differ, "B (record: A until the next
+  run)"; the `model ` label is dropped.
+- The context segment splits the last model call's input into the
+  cached and the new once that call was served any from its cache, as
+  the tokens segment does: "ctx 41% 410k/1.0M = 398k cached + 12.0k
+  new". On a line too wide for the terminal the split is shed first, so
+  "ctx 41% 410k/1.0M" stays before any segment is dropped.
+- The run line's figures split the turn's input into cached and new once
+  any was cached: "(19s · 1.3M↑ = 1.2M cached + 98.0k new / 534k↓)".
+- Dependencies: agentkit v0.0.26 (the binary and the tests).
+
 ## v0.0.31 - 2026-12-06
 
 ### Changed
