@@ -98,7 +98,7 @@ func TestTheRunLineListensWhileOpenWorkMayStartARun(t *testing.T) {
 	want := []string{
 		"  task  task · review the diff  since 09:05",
 		"  source  files: ./docs  since 09:05",
-		"  source  github: reviews  since 09:05",
+		"  source  github: reviews  config  since 09:05",
 	}
 	for i, w := range want {
 		if at+1+i >= len(lines) || lines[at+1+i] != w {
@@ -206,7 +206,7 @@ func TestAStoppedFeedIsNotListening(t *testing.T) {
 			at = i
 		}
 	}
-	want := []string{"  open when the record stopped", "  task  task · review the diff  since 09:05", "  source  github: reviews  since 09:05"}
+	want := []string{"  open when the record stopped", "  task  task · review the diff  since 09:05", "  source  github: reviews  config  since 09:05"}
 	for i, w := range want {
 		if at < 0 || at+1+i >= len(lines) || !strings.HasPrefix(lines[at+1+i], w) {
 			t.Errorf("row %d under the run line, want %q:\n%s", i, w, s)
@@ -220,5 +220,49 @@ func TestAStoppedFeedIsNotListening(t *testing.T) {
 	}
 	if got := len(lines); got != 16 {
 		t.Errorf("the frame is %d lines, want 16:\n%s", got, s)
+	}
+}
+
+// Each row shows its consent after the label, dimmed: config, person or
+// a rule. A row with none shows nothing there. On a narrow screen the
+// label is cut first, then the consent goes, and the kind and time stay.
+func TestTheOpenRowsShowTheirConsent(t *testing.T) {
+	_, draw := openModel(t, 80, 16)
+	withRule := task("t2", openAt)
+	withRule.Consent = "rule:user"
+	withPerson := task("t3", openAt)
+	withPerson.Consent = "person"
+	raw := draw(view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{task("t1", openAt), withPerson, withRule, source("s", "github: reviews", "config")}})
+	s := ansi.Strip(raw)
+	for _, w := range []string{
+		"  task  task · review the diff  since 09:05\n",
+		"  task  task · review the diff  person  since 09:05\n",
+		"  task  task · review the diff  rule:user  since 09:05\n",
+		"  source  github: reviews  config  since 09:05\n",
+	} {
+		if !strings.Contains(s, w) {
+			t.Errorf("no row %q:\n%s", w, s)
+		}
+	}
+	row, _ := openRow(raw, "rule:user")
+	if !strings.Contains(row, "\x1b[2m  rule:user") {
+		t.Errorf("the consent is not dim: %q", row)
+	}
+	if strings.Contains(strings.SplitN(row, "rule:user", 2)[0], "\x1b[2m  task") {
+		t.Errorf("a task that may start a run is dim: %q", row)
+	}
+
+	_, narrow := openModel(t, 30, 16)
+	s = ansi.Strip(narrow(view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{withRule}}))
+	if !strings.Contains(s, "\n  task  task · r…  since 09:05\n") {
+		t.Errorf("narrow:\n%s", s)
+	}
+	for l := range strings.SplitSeq(s, "\n") {
+		if w := ansi.StringWidth(l); w > 30 {
+			t.Errorf("a row of %d columns, wider than 30: %q", w, l)
+		}
+		if strings.HasPrefix(l, "  task") && !strings.HasSuffix(l, "since 09:05") {
+			t.Errorf("the time is cut: %q", l)
+		}
 	}
 }

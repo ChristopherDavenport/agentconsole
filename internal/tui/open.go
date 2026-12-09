@@ -75,14 +75,21 @@ func (m *Model) openLines() []string {
 	return lines
 }
 
-// openLine is one open item's row, cut to width: its label is cut first,
-// so the kind and the time stay.
+// openLine is one open item's row, cut to width: the kind, the label
+// (the call's tool and its label, a source's name, else its id), the
+// consent that lets it start a run, dimmed (nothing for none: the row is
+// dim already when it may not start one), and when it started. The label
+// is cut first, then the consent goes, so the kind and the time stay.
 func openLine(o view.Open, width int) string {
 	kind := view.CleanLine(o.Kind)
 	if kind == "" {
 		kind = "work"
 	}
 	head := "  " + kind + "  "
+	cons := ""
+	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
+		cons = "  " + c
+	}
 	tail := ""
 	if !o.Started.IsZero() {
 		tail = "  since " + o.Started.Local().Format("15:04")
@@ -97,17 +104,27 @@ func openLine(o view.Open, width int) string {
 		label = append(label, view.CleanLine(o.ID))
 	}
 	text := strings.Join(label, " · ")
-	if room := width - lipgloss.Width(head) - lipgloss.Width(tail); room >= 8 {
-		if lipgloss.Width(text) > room {
-			text = truncate(text, room-1) + "…"
-		}
-		text = head + text + tail
-	} else {
+	room := width - lipgloss.Width(head) - lipgloss.Width(cons) - lipgloss.Width(tail)
+	if room < 8 {
+		cons = ""
+		room = width - lipgloss.Width(head) - lipgloss.Width(tail)
+	}
+	if room < 8 {
 		text = truncate(head+text+tail, width)
+		if !o.MayStart {
+			return dimStyle.Render(text)
+		}
+		return text
 	}
-	text = truncate(text, width)
+	if lipgloss.Width(text) > room {
+		text = truncate(text, room-1) + "…"
+	}
 	if !o.MayStart {
-		return dimStyle.Render(text)
+		return dimStyle.Render(truncate(head+text+cons+tail, width))
 	}
-	return text
+	out := head + text
+	if cons != "" {
+		out += dimStyle.Render(cons)
+	}
+	return out + tail
 }
