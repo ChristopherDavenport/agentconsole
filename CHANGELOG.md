@@ -21,6 +21,12 @@ versions may break the API.
 - The person's row says what a message holds besides text, on a dim
   line under it: `▣ image image/png 84 KB`, `▣ file name`, `▣ video`.
 
+### Changed
+
+- Dependencies: agentkit v0.0.27, agentsession v0.0.44, agenttool
+  v0.0.35 and agentturn v0.0.47 (tasks and tool events, agenttool RFC
+  0002); the client's contract is unchanged.
+
 ## v0.0.34 - 2026-12-06
 
 ### Changed
