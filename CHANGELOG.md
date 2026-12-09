@@ -28,8 +28,8 @@ versions may break the API.
   label from its arguments or the source, its consent, and `since
   HH:MM` (with the date when not today); a row that may not start a run
   is dim. A short terminal collapses the rows to one summary line. A
-  call that started several works lists each. Needs agenttool's `Background.Consent` and
-  `Background.Source` (unreleased).
+  call that started several works lists each. Needs agenttool v0.0.36
+  (`Background.Consent`, `Background.Source`, `ValidConsent`).
 
 ## v0.0.36 - 2026-12-08
 
