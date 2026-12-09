@@ -84,9 +84,12 @@ func (m *Model) isCopyKey(msg tea.KeyPressMsg) bool {
 	return isChord(msg, m.copyKeys)
 }
 
-// isPasteKey is whether msg pastes the clipboard: a paste chord or ctrl+v.
+// isPasteKey is whether msg pastes the clipboard: a paste chord, ctrl+v,
+// or alt+v, which reaches the client where the terminal keeps ctrl+v for
+// its own paste of text (Windows Terminal, and so WSL) and an image
+// would never arrive.
 func (m *Model) isPasteKey(msg tea.KeyPressMsg) bool {
-	return msg.String() == "ctrl+v" || isChord(msg, m.pasteKeys)
+	return msg.String() == "ctrl+v" || msg.String() == "alt+v" || isChord(msg, m.pasteKeys)
 }
 
 // chordNames is keys as the keys screen writes them: "super+c" as Cmd-C,

@@ -7,13 +7,13 @@ require (
 	charm.land/bubbletea/v2 v2.0.10
 	charm.land/glamour/v2 v2.0.1
 	charm.land/lipgloss/v2 v2.0.6
-	github.com/ChristopherDavenport/agentkit v0.0.26
+	github.com/ChristopherDavenport/agentkit v0.0.27
 	github.com/ChristopherDavenport/agentmemory v0.0.15
 	github.com/ChristopherDavenport/agentpolicy v0.0.22
-	github.com/ChristopherDavenport/agentsession v0.0.43
-	github.com/ChristopherDavenport/agenttool v0.0.34
-	github.com/ChristopherDavenport/agentturn v0.0.46
-	github.com/ChristopherDavenport/agentturn/session v0.0.46
+	github.com/ChristopherDavenport/agentsession v0.0.44
+	github.com/ChristopherDavenport/agenttool v0.0.35
+	github.com/ChristopherDavenport/agentturn v0.0.47
+	github.com/ChristopherDavenport/agentturn/session v0.0.47
 	github.com/ChristopherDavenport/openresponses v0.0.23
 	github.com/alecthomas/chroma/v2 v2.14.0
 	github.com/atotto/clipboard v0.1.4
@@ -29,7 +29,7 @@ require (
 require (
 	github.com/ChristopherDavenport/agentskill v0.0.14 // indirect
 	github.com/ChristopherDavenport/agentsmd v0.0.6 // indirect
-	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.34 // indirect
+	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.35 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/exp/slice v0.0.0-20250327172914-2fdc97757edf // indirect

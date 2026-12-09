@@ -20,6 +20,9 @@ type Line struct {
 	Text string
 	// Running is whether a run was going when the line was taken up.
 	Running bool
+	// Attachments are what the input's pastes put in it that Text still
+	// refers to, in the order their references first appear.
+	Attachments []Attached
 }
 
 // Submission is what the model does with a line, as the submit function
@@ -84,7 +87,7 @@ func (m *Model) handleNext() tea.Cmd {
 	text := m.waiting[0]
 	m.waiting = m.waiting[1:]
 	m.handling, m.handled = true, text
-	fn, ctx, l := m.submit, m.ctx, Line{Text: text, Running: m.running()}
+	fn, ctx, l := m.submit, m.ctx, Line{Text: text, Running: m.running(), Attachments: m.atts.in(text)}
 	cancels := m.cancels
 	return func() tea.Msg {
 		if !m.inflight.begin() {
