@@ -85,8 +85,8 @@ func TestTheRunLineListensWhileOpenWorkMayStartARun(t *testing.T) {
 	listening.Open = []view.Open{task("t1", openAt), source("s1", "files: ./docs", ""), source("s2", "github: reviews", "config")}
 	raw = draw(listening)
 	s = ansi.Strip(raw)
-	if !strings.Contains(s, "◎ listening · 2") || strings.Contains(s, "○ idle") {
-		t.Fatalf("want listening · 2:\n%s", s)
+	if !strings.Contains(s, "◎ listening · 1 task, 1 source\n") || strings.Contains(s, "○ idle") {
+		t.Fatalf("want listening · 1 task, 1 source:\n%s", s)
 	}
 	lines := strings.Split(s, "\n")
 	at := -1
@@ -146,8 +146,8 @@ func TestTheOpenListIsCappedAndFitsTheWidth(t *testing.T) {
 	}
 	raw := draw(vm)
 	s := ansi.Strip(raw)
-	if !strings.Contains(s, "◎ listening · 6") {
-		t.Errorf("want listening · 6:\n%s", s)
+	if !strings.Contains(s, "◎ listening · 6 tasks") {
+		t.Errorf("want listening · 6 tasks:\n%s", s)
 	}
 	if n := strings.Count(s, "  task  task · "); n != 4 {
 		t.Errorf("%d rows listed, want 4:\n%s", n, s)
@@ -263,6 +263,50 @@ func TestTheOpenRowsShowTheirConsent(t *testing.T) {
 		}
 		if strings.HasPrefix(l, "  task") && !strings.HasSuffix(l, "since 09:05") {
 			t.Errorf("the time is cut: %q", l)
+		}
+	}
+}
+
+// The run line counts what may start a run by kind, singular and plural,
+// tasks first, then sources, then other kinds as the rows name them. On
+// a narrow screen the count is cut before the word.
+func TestTheRunLineCountsByKind(t *testing.T) {
+	proc := task("p", openAt)
+	proc.Kind = "process"
+	quiet := source("q", "files", "")
+	vm := view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{
+		proc, source("s1", "github", "config"), task("t1", openAt), quiet, task("t2", openAt), proc,
+	}}
+	_, draw := openModel(t, 80, 20)
+	s := ansi.Strip(draw(vm))
+	if !strings.Contains(s, "\n◎ listening · 2 tasks, 1 source, 2 processes\n") {
+		t.Errorf("want the count by kind:\n%s", s)
+	}
+	for _, c := range []struct {
+		width int
+		want  string
+	}{
+		{30, "◎ listening · 2 tasks, 1 sour…"},
+		{16, "◎ listening · 2…"},
+		{13, "◎ listening"},
+		{8, "◎ listen"},
+	} {
+		_, draw := openModel(t, c.width, 20)
+		lines := strings.Split(ansi.Strip(draw(vm)), "\n")
+		found := false
+		for _, l := range lines {
+			if strings.HasPrefix(l, "◎") {
+				found = true
+				if l != c.want {
+					t.Errorf("width %d: run line %q, want %q", c.width, l, c.want)
+				}
+			}
+			if w := ansi.StringWidth(l); w > c.width {
+				t.Errorf("width %d: a line of %d columns: %q", c.width, w, l)
+			}
+		}
+		if !found {
+			t.Errorf("width %d: no run line", c.width)
 		}
 	}
 }

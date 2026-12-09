@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -38,6 +39,54 @@ func shownState(s runState, m view.Model, live bool) runState {
 		return stateListening
 	}
 	return s
+}
+
+// openCount counts the open items by kind, in words: "2 tasks, 1
+// source". Tasks come first, then sources, then the other kinds in the
+// order the list first names them, each named as its rows name it
+// (openLine), singular or plural. With mayOnly it counts only the items
+// that may start a run. "" when it counts none.
+func openCount(open []view.Open, mayOnly bool) string {
+	n := map[string]int{}
+	order := []string{"task", "source"}
+	for _, o := range open {
+		if mayOnly && !o.MayStart {
+			continue
+		}
+		k := kindOf(o)
+		if n[k] == 0 && !slices.Contains(order, k) {
+			order = append(order, k)
+		}
+		n[k]++
+	}
+	var parts []string
+	for _, k := range order {
+		if c := n[k]; c > 0 {
+			parts = append(parts, itoa(c)+" "+kindPlural(k, c))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// kindOf is an open item's kind as its row names it, "work" for none.
+func kindOf(o view.Open) string {
+	if k := strings.Join(strings.Fields(view.CleanLine(o.Kind)), " "); k != "" {
+		return k
+	}
+	return "work"
+}
+
+// kindPlural is kind for n of it: "work" stays as it is, a word ending in
+// s, x, z, ch or sh takes "es", any other "s".
+func kindPlural(kind string, n int) string {
+	switch {
+	case n == 1 || kind == "work":
+		return kind
+	case strings.HasSuffix(kind, "s"), strings.HasSuffix(kind, "x"), strings.HasSuffix(kind, "z"),
+		strings.HasSuffix(kind, "ch"), strings.HasSuffix(kind, "sh"):
+		return kind + "es"
+	}
+	return kind + "s"
 }
 
 // live reports whether the client is attached to a live harness: both
@@ -81,11 +130,7 @@ func (m *Model) openLines() []string {
 // dim already when it may not start one), and when it started. The label
 // is cut first, then the consent goes, so the kind and the time stay.
 func openLine(o view.Open, width int) string {
-	kind := view.CleanLine(o.Kind)
-	if kind == "" {
-		kind = "work"
-	}
-	head := "  " + kind + "  "
+	head := "  " + kindOf(o) + "  "
 	cons := ""
 	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
 		cons = "  " + c
