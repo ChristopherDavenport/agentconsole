@@ -1312,6 +1312,9 @@ const (
 	stateRunning
 	stateAborting
 	stateRequiresAction
+	// stateListening is idle while open work may start a run
+	// (shownState); turnState never returns it.
+	stateListening
 )
 
 func turnState(m view.Model, busy, aborting bool) runState {
@@ -1335,14 +1338,20 @@ func turnState(m view.Model, busy, aborting bool) runState {
 // figures after it. It is one line at any width: the phase is cut down
 // to the room the figures leave it, and below minPhase columns the
 // figures go first; the state's words are cut only when the figures are
-// gone.
-func runLine(pal Palette, s runState, phase, figures, spin string, width int) string {
+// gone. Listening, it is "◎ listening" and what open items may start
+// a run, counted by kind (listening, from [openCount]: "2 tasks, 1
+// source"), in the run's color: a run may start with nobody prompting
+// it, so the session is not idle. The figures go first, then the count
+// is cut, and the word last.
+func runLine(pal Palette, s runState, phase, figures, spin, listening string, width int) string {
 	pal = pal.or()
 	var word string
 	style := pal.style(pal.Running)
 	switch s {
 	case stateIdle:
 		word, style = "○ idle", dimStyle
+	case stateListening:
+		word = "◎ listening"
 	case stateRequiresAction:
 		word, style = "◆ requires action", warnStyle
 	case stateAborting:
@@ -1360,6 +1369,19 @@ func runLine(pal Palette, s runState, phase, figures, spin string, width int) st
 			}
 		}
 		return style.Render(truncate(lead+phase, width))
+	}
+	if s == stateListening && listening != "" {
+		count := " · " + listening
+		if figures != "" && lipgloss.Width(word+count+" "+figures) > width {
+			figures = ""
+		}
+		if room := width - lipgloss.Width(word); lipgloss.Width(count) > room {
+			count = ""
+			if room >= 5 {
+				count = truncate(" · "+listening, room-1) + "…"
+			}
+		}
+		word += count
 	}
 	if figures != "" {
 		figures = " " + figures

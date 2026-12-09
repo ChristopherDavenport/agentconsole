@@ -1229,7 +1229,7 @@ func (m *Model) relayout() {
 	if m.err != "" {
 		used++
 	}
-	used += len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
+	used += len(m.openLines()) + len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if m.screen == screenKeys {
@@ -1488,7 +1488,9 @@ func (m *Model) frame() string {
 		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
 	}
 	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(m.pal, state, runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.width))
+	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), openCount(m.view.Open, true), m.width))
+	// What is open stays under the run line, whatever has scrolled.
+	parts = append(parts, m.openLines()...)
 	// What waits to join the conversation sits under the run it waits
 	// on, over the input it was typed in.
 	parts = append(parts, m.queuedLines()...)

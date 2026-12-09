@@ -20,6 +20,13 @@ const (
 	// TitleError: the last run failed (an abort is not a failure), or
 	// the record's or the live stream's feed stopped.
 	TitleError TitleState = "error"
+	// TitleListening: no run goes and nothing waits, and work the
+	// session holds open may start one: a task a call started, whose
+	// late result starts a run, or a watched source with consent
+	// (agenttool RFC 0002's listening), while the client is attached to
+	// a live harness: once a feed has stopped it is error, never
+	// listening. It takes idle's place, never stopped's or error's.
+	TitleListening TitleState = "listening"
 )
 
 // Title is what the terminal's title is made from: the session's ID (the

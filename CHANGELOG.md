@@ -5,6 +5,35 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- Listening, and the open work under the run line (agenttool RFC 0002,
+  draft 0.5). The view folds every `agenttool.background` record into
+  `view.Model.Open` (`[]view.Open`: Kind, ID, CallID, Tool, What,
+  Started, Consent, MayStart): the work a call started, a task or a
+  process, until its ended record or a delivered result settles it, and
+  the session's watched sources (kind `source`, beside no call) until
+  their ended record, `lost: the session restarted` included. The latest
+  started record wins, so a `Ref` rewrite lists the work once. While no
+  run goes and nothing waits on the person, open work that may start a
+  run (a task, a source only with consent) makes the run line say
+  `◎ listening · 2 tasks, 1 source` instead of `○ idle`, and the
+  title's state `console.TitleListening`, but only while the client is
+  attached to a live harness: once a feed stops it reads idle, and the
+  rows stay under `open when the record stopped`. Whatever is open is listed under the run
+  line, whatever the conversation's scroll and whether a run goes or
+  not: four rows, then `+N more`, each its kind, the call's tool and a
+  label from its arguments or the source, its consent, and `since
+  HH:MM` (with the date when not today); a row that may not start a run
+  is dim. A short terminal collapses the rows to one summary line. A
+  call that started several works lists each. Needs agenttool v0.0.36
+  (`Background.Consent`, `Background.Source`, `ValidConsent`).
+- Dependencies: agenttool v0.0.36 (the `Background` record's consent
+  and source), agentturn and agentturn/session v0.0.48, and agentkit
+  v0.0.28 (the binary and the tests).
+
 ## v0.0.36 - 2026-12-08
 
 ### Fixed

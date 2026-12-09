@@ -18,6 +18,9 @@ const (
 	TitleWaiting TitleState = "waiting"
 	TitleStopped TitleState = "stopped"
 	TitleError   TitleState = "error"
+	// TitleListening: no run goes and nothing waits, and open work may
+	// start a run (agenttool RFC 0002's listening), while both feeds go.
+	TitleListening TitleState = "listening"
 )
 
 // Title is what the terminal's title is made from.
@@ -56,6 +59,9 @@ func (m *Model) titleOf() Title {
 		t.State = TitleWaiting
 	default:
 		t.State = idleTitle(v, m.feedErr)
+		if t.State == TitleIdle && m.live() && mayStart(v.Open) > 0 {
+			t.State = TitleListening
+		}
 	}
 	return t
 }

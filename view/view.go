@@ -435,6 +435,12 @@ type Model struct {
 	// ended is written again after the run's end by the recorder, so it
 	// stays listed until the next run appends it.
 	Queued []Queued
+	// Open is the work the record holds open, on any branch, in the
+	// order it started: the tasks and other work calls started that go
+	// on, and the watched sources the session listens to (agenttool RFC
+	// 0002). Work a delivered result on the viewed line answers is not
+	// open. Nil when nothing is.
+	Open []Open
 }
 
 type ovItem struct {
@@ -566,6 +572,16 @@ type View struct {
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
+	// works are the calls' works' records, by call, kind and id (a call
+	// may start several), and sources the watched sources' records, by
+	// id: what Model.Open is read from. seqOpen counts what was first
+	// seen, the order of works that started at the same time.
+	works   map[workKey]openCallWork
+	sources map[string]openSource
+	seqOpen int
+	// callLabels are short labels of the record's function calls, from
+	// their arguments, by call ID (callLabel).
+	callLabels map[string]string
 	// callTools are the tools of the function calls the record holds, on
 	// any branch, by call ID: a delivered result names the call that
 	// started its work, which may be far from it (Delivery.CallTool).
@@ -844,8 +860,8 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedItems = map[string][]landedItem{}
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
-	v.background = nil
-	v.callTools = nil
+	v.background, v.works, v.sources, v.seqOpen = nil, nil, nil, 0
+	v.callTools, v.callLabels = nil, nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
 	v.parent = map[string]string{}
 	v.links = nil
@@ -1105,6 +1121,12 @@ func (v *View) landItem(item openresponses.Item, responseID string) {
 			v.callTools = map[string]string{}
 		}
 		v.callTools[x.CallID] = x.Name
+		if l := callLabel(x.Arguments); l != "" {
+			if v.callLabels == nil {
+				v.callLabels = map[string]string{}
+			}
+			v.callLabels[x.CallID] = l
+		}
 		v.dropItems(func(o *ovItem) bool { return o.key.call && o.key.id == x.CallID })
 	case *openresponses.FunctionCallOutput:
 		v.landedOuts[x.CallID] = true
@@ -1587,8 +1609,8 @@ func (v *View) Model() Model {
 			m.Rows[i].Delivery = &cp
 		}
 	}
+	results := map[string]delivered{}
 	if len(v.background) > 0 {
-		results := map[string]delivered{}
 		for _, r := range m.Rows {
 			if r.ResultOf == "" {
 				continue
@@ -1607,6 +1629,7 @@ func (v *View) Model() Model {
 			}
 		}
 	}
+	m.Open = v.openWork(results)
 	m.Permissions = append([]Permission(nil), v.perms...)
 	m.CutOff = append([]Permission(nil), v.cut...)
 	m.Questions = append([]agentturn.Question(nil), v.asked...)
