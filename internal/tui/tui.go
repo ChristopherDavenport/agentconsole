@@ -142,11 +142,16 @@ type Model struct {
 	// a prompt or a steer. waiting are the lines it has not been handed
 	// yet, handling whether it has one now and handled that line, and
 	// answer the rows of its last reply (submit.go).
-	submit   func(context.Context, Line) (Submission, error)
-	waiting  []string
-	handling bool
-	handled  string
-	answer   []string
+	submit func(context.Context, Line) (Submission, error)
+	// pasteAttach is the host's paste of what is not text
+	// (WithPasteAttachment), and atts what its pastes put in the input
+	// (attach.go).
+	pasteAttach func(context.Context) (Attachment, bool, error)
+	atts        attachments
+	waiting     []string
+	handling    bool
+	handled     string
+	answer      []string
 
 	// decided are the answers given so far to the permissions out, by call.
 	decided map[string]client.CallAnswer
@@ -696,7 +701,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.interrupt()
 	case tea.PasteMsg:
 		m.clearSelection()
+		if msg.Content == "" && m.pasteAttach != nil {
+			// A terminal's paste with no text: the clipboard may hold
+			// an image, which no terminal pastes.
+			return m, m.pasteAttachment(nil)
+		}
 		return m, m.paste(msg)
+	case attachMsg:
+		return m, m.attached(msg)
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+shift+c" {
 			m.apart = true
@@ -961,7 +973,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.keyBeforeSettle(msg)
 	}
 	if m.isPasteKey(msg) {
-		return m, m.readClipboard()
+		return m, m.pasteAttachment(readClipboard)
 	}
 	if q, _, ok := m.question(); ok {
 		return m.questionKey(msg, q)
@@ -989,15 +1001,15 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // command (xclip, wl-paste, pbpaste), and the person may have left the
 // conversation by the time it answers, so the text goes through paste,
 // which puts it in the input only while the input is on screen. A
-// clipboard that cannot be read pastes nothing, as before.
-func (m *Model) readClipboard() tea.Cmd {
-	return func() tea.Msg {
-		s, err := clipboard.ReadAll()
-		if err != nil || s == "" {
-			return nil
-		}
-		return tea.PasteMsg{Content: s}
+// clipboard that cannot be read pastes nothing, as before. It runs in
+// the paste's tea.Cmd, after the host's paste function found nothing
+// that is not text (pasteAttachment).
+func readClipboard() tea.Msg {
+	s, err := clipboard.ReadAll()
+	if err != nil || s == "" {
+		return nil
 	}
+	return tea.PasteMsg{Content: s}
 }
 
 // newline breaks the input's line at the cursor, as a pasted line break
@@ -1180,7 +1192,7 @@ func (m *Model) send() (tea.Model, tea.Cmd) {
 	if m.submit != nil {
 		return m.submitted(text)
 	}
-	item := openresponses.UserText(text)
+	item := openresponses.UserMessage(Content(text, m.atts.in(text))...)
 	m.err = ""
 	if m.running() {
 		m.relayout()

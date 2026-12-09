@@ -2593,3 +2593,39 @@ and the view reads it.
   clock moves while nothing runs.
 - **Never quiet.** A call whose work is in motion is kept out of a
   quiet run, as a running call is.
+
+## Decided in implementation, pasted images
+
+A person shows the agent a screenshot by pasting it, as they would in a
+chat. No terminal pastes an image (a bracketed paste is text), so the
+client asks the host for one when a paste is pressed, and the host reads
+the platform's clipboard (dax reads Windows' through powershell.exe
+under WSL, wl-paste, xclip, osascript).
+
+- **`console.WithPasteAttachment(fn)`**: a paste (the paste chords,
+  Ctrl-V, Alt-V, a terminal's paste with no text) asks `fn` first;
+  `ok` false pastes the clipboard's text as before, an error is shown
+  over the input as `paste: ...`. Alt-V is a paste key everywhere
+  because Windows Terminal keeps Ctrl-V for its own paste of text and
+  never passes it on.
+- **A reference in the input.** What `fn` gives (`console.Attachment`:
+  Kind, Part) goes in the input as `[image #n]` at the cursor, through
+  the paste path, so a selection is replaced and nothing is pasted while
+  a panel waits. The count runs for the program's life and the
+  references stay good for it: a line given back after a refusal, or
+  walked back from the history, still sends what it names. The input
+  is text only; a reference is edited, and deleted, as text.
+- **`console.Line.Attachments`** (`[]console.Attached`: Ref, Kind,
+  Part) are the attachments the line's text still refers to, in the
+  order their references first appear. **`Line.Content()`** is the
+  message's content: the text up to and with each reference, then its
+  part, so the model reads the person's own words about each image
+  beside it. Without `WithSubmit` the client sends that content itself.
+- **The client reads no file and no image clipboard.** Whether the
+  model takes images, and the size and type it accepts, is the host's
+  to judge in `fn`, where the person learns it at the paste.
+- **The person's row** says the parts that are not text on one dim
+  line under the words: `▣ image image/png 84 KB` (a data URL's type
+  and size, a web URL itself, nothing more of a sidecar reference),
+  `▣ file name`, `▣ video`, for any message, an image attached by a
+  host's own syntax (dax's `@shot.png`) included.

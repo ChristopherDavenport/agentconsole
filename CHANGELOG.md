@@ -5,6 +5,22 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- Pasted images. `console.WithPasteAttachment` has a paste (the paste
+  chords, Ctrl-V, and now Alt-V, which Windows Terminal passes on where
+  it keeps Ctrl-V; or a terminal's paste with no text) ask the host for
+  what the clipboard holds that is not text, and puts it in the input
+  as `[image #1]` at the cursor; paste again for `[image #2]`. A line
+  sends each attachment its text still refers to:
+  `console.Line.Attachments` (`console.Attached`) and
+  `console.Line.Content`, the text with each image just after its
+  reference. Without `WithSubmit` the client sends that content.
+- The person's row says what a message holds besides text, on a dim
+  line under it: `▣ image image/png 84 KB`, `▣ file name`, `▣ video`.
+
 ## v0.0.34 - 2026-12-06
 
 ### Changed

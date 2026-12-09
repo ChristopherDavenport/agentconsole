@@ -527,6 +527,7 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 			} else {
 				body = ansi.Wrap(body, max(width-2, 1), "")
 			}
+			body = withAttachments(body, it.Content, width-2)
 			if r := view.Clean(refusals(it)); r != "" {
 				if body != "" {
 					body += "\n"
@@ -547,6 +548,7 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 			// A role this client does not know is the record's string.
 			label = dimStyle.Render(view.CleanLine(string(it.Role)))
 		}
+		body = withAttachments(body, it.Content, width)
 		if r := view.Clean(refusals(it)); r != "" {
 			if body != "" {
 				body += "\n"

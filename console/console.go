@@ -71,6 +71,7 @@ type config struct {
 	tools   toolview.Renderers
 	sums    toolview.Summarizers
 	submit  func(context.Context, Line) (Submit, error)
+	attach  func(context.Context) (Attachment, bool, error)
 	past    []string
 	record  func(string)
 	history bool
@@ -230,12 +231,76 @@ func WithCopyKeys(keys ...string) Option { return func(c *config) { c.copyKeys =
 // a terminal's own paste arrives as a bracketed paste.
 func WithPasteKeys(keys ...string) Option { return func(c *config) { c.pasteKeys = keys } }
 
+// Attachment is a paste that is not text, as the host's paste function
+// ([WithPasteAttachment]) made it from the clipboard: Part is what the
+// line sends at its place (an [openresponses.InputImage]), and Kind
+// names it in the reference the input shows ("image" reads [image #1]).
+type Attachment struct {
+	Kind string
+	Part openresponses.Content
+}
+
+// Attached is an attachment a submitted line holds: Ref is the
+// reference to it in the line's text ("[image #1]").
+type Attached struct {
+	Ref  string
+	Kind string
+	Part openresponses.Content
+}
+
+// WithPasteAttachment has a paste ask fn first for what the clipboard
+// holds that is not text, an image, which no terminal pastes: the paste
+// chords ([WithPasteKeys]), Ctrl-V, Alt-V (which reaches the client
+// where the terminal keeps Ctrl-V for its own paste, as Windows Terminal
+// does), and a terminal's paste that brings no text. What fn makes is
+// put in the input as a reference, [image #1], at the cursor; a line
+// sends each attachment its text still refers to (Line.Attachments,
+// [Line.Content]), and one whose reference was deleted is not sent. ok
+// false is nothing of the kind, and the clipboard's text is pasted as
+// before; an error is shown and nothing is pasted. fn runs off the
+// program's goroutine. The client reads no file and no clipboard of
+// images: what to read, and whether the model may be sent it, is fn's.
+func WithPasteAttachment(fn func(ctx context.Context) (a Attachment, ok bool, err error)) Option {
+	return func(c *config) { c.attach = fn }
+}
+
 // Line is a line the user submitted in the client's input.
 type Line struct {
 	// Text is what was typed, without the space around it.
 	Text string
 	// Running is whether a run was going when the line was taken up.
 	Running bool
+	// Attachments are what the input's pastes put in it
+	// ([WithPasteAttachment]) that Text still refers to, in the order
+	// their references first appear. A reference stays good for the
+	// program's life, so a line given back to the input, or brought
+	// back from the history, still holds what it names.
+	Attachments []Attached
+}
+
+// Content is the line as a message's content: its text with each
+// attachment just after the first place its reference appears, the
+// reference kept in the text so the model reads what the person wrote
+// of it. With no attachments it is the text alone, as
+// [openresponses.UserText] makes it.
+func (l Line) Content() openresponses.Contents {
+	return tui.Content(l.Text, tuiAttached(l.Attachments))
+}
+
+func tuiAttached(as []Attached) []tui.Attached {
+	out := make([]tui.Attached, len(as))
+	for i, a := range as {
+		out[i] = tui.Attached(a)
+	}
+	return out
+}
+
+func lineOf(l tui.Line) Line {
+	out := Line{Text: l.Text, Running: l.Running}
+	for _, a := range l.Attachments {
+		out.Attachments = append(out.Attachments, Attached(a))
+	}
+	return out
 }
 
 // Submit is what the client does with a submitted line. Prompt starts a
@@ -355,8 +420,14 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 	}
 	if fn := cfg.submit; fn != nil {
 		topts = append(topts, tui.WithSubmit(func(ctx context.Context, l tui.Line) (tui.Submission, error) {
-			s, err := fn(ctx, Line(l))
+			s, err := fn(ctx, lineOf(l))
 			return tui.Submission(s), err
+		}))
+	}
+	if fn := cfg.attach; fn != nil {
+		topts = append(topts, tui.WithPasteAttachment(func(ctx context.Context) (tui.Attachment, bool, error) {
+			a, ok, err := fn(ctx)
+			return tui.Attachment(a), ok, err
 		}))
 	}
 	m := tui.New(ctx, rec, src, act, topts...)

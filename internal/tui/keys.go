@@ -26,7 +26,7 @@ var keyGroups = []keyGroup{
 		{"Ctrl-G", "edit the input in $VISUAL or $EDITOR; what is saved comes back unsent"},
 		{"Ctrl-C", "copy the selection when one is drawn; otherwise cancel what is in flight (the run, input not sent yet) and a second one exits; idle, quit"},
 		{copyRow, "copy the selection, where the terminal passes the chord on"},
-		{pasteRow, "paste the clipboard into the input; Ctrl-V too"},
+		{pasteRow, "paste the clipboard into the input, an image as [image #n]; Ctrl-V and Alt-V too"},
 		{"PgUp PgDn", "scroll a page"},
 		{"Ctrl-Up Ctrl-Down", "scroll a line; Up Down on the input's first or last line: the history"},
 		{"Ctrl-Home Ctrl-End", "scroll to the top or the bottom"},
