@@ -1312,6 +1312,9 @@ const (
 	stateRunning
 	stateAborting
 	stateRequiresAction
+	// stateListening is idle while open work may start a run
+	// (shownState); turnState never returns it.
+	stateListening
 )
 
 func turnState(m view.Model, busy, aborting bool) runState {
@@ -1335,14 +1338,18 @@ func turnState(m view.Model, busy, aborting bool) runState {
 // figures after it. It is one line at any width: the phase is cut down
 // to the room the figures leave it, and below minPhase columns the
 // figures go first; the state's words are cut only when the figures are
-// gone.
-func runLine(pal Palette, s runState, phase, figures, spin string, width int) string {
+// gone. Listening, it is "◎ listening" and how many open items may
+// start a run (listening), in the run's color: a run may start with
+// nobody prompting it, so the session is not idle.
+func runLine(pal Palette, s runState, phase, figures, spin string, listening, width int) string {
 	pal = pal.or()
 	var word string
 	style := pal.style(pal.Running)
 	switch s {
 	case stateIdle:
 		word, style = "○ idle", dimStyle
+	case stateListening:
+		word = "◎ listening · " + itoa(listening)
 	case stateRequiresAction:
 		word, style = "◆ requires action", warnStyle
 	case stateAborting:
