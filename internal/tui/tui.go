@@ -1488,7 +1488,7 @@ func (m *Model) frame() string {
 		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
 	}
 	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(m.pal, shownState(state, m.view), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), mayStart(m.view.Open), m.width))
+	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), mayStart(m.view.Open), m.width))
 	// What is open stays under the run line, whatever has scrolled.
 	parts = append(parts, m.openLines()...)
 	// What waits to join the conversation sits under the run it waits

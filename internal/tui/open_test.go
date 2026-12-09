@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,9 +18,11 @@ import (
 var openAt = time.Date(2026, 12, 8, 9, 5, 0, 0, time.Local)
 
 // openModel is a program over a hand-made view model, sized width by
-// height, and the frame it draws for vm.
+// height, and the frame it draws for vm. Its clock reads an hour after
+// openAt, the same day, unless opts set another.
 func openModel(t *testing.T, width, height int, opts ...tui.Option) (*tui.Model, func(view.Model) string) {
 	t.Helper()
+	opts = append([]tui.Option{tui.WithClock(func() time.Time { return openAt.Add(time.Hour) })}, opts...)
 	a := newApp(t, cfgWith(say(nil, nil, "hi")))
 	a.mu.Lock()
 	m := tui.New(a.ctx, a.record, a.ctl, client.Direct(a.ctl), opts...)
@@ -178,5 +181,44 @@ func TestTheTitleSaysListening(t *testing.T) {
 	draw(view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{source("s", "x", "")}})
 	if got := m.View().WindowTitle; got != "idle" {
 		t.Errorf("title %q, want idle", got)
+	}
+}
+
+// A client whose feed has stopped is attached to no live harness: the
+// run line and the title say no listening, and the rows stay, what was
+// open when the record stopped, under a dim header saying so.
+func TestAStoppedFeedIsNotListening(t *testing.T) {
+	m, draw := openModel(t, 80, 16, tui.WithTitle(func(t tui.Title) string { return string(t.State) }))
+	vm := view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{task("t1", openAt), source("s2", "github: reviews", "config")}}
+	if s := ansi.Strip(draw(vm)); !strings.Contains(s, "◎ listening") || strings.Contains(s, "open when the record stopped") {
+		t.Fatalf("live, want listening and no header:\n%s", s)
+	}
+	m.Update(tui.FeedErrMsg{Stream: "live", Err: errors.New("connection reset")})
+	raw := m.View().Content
+	s := ansi.Strip(raw)
+	if strings.Contains(s, "listening") || !strings.Contains(s, "○ idle") {
+		t.Errorf("feed stopped, want idle, not listening:\n%s", s)
+	}
+	lines := strings.Split(s, "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.Contains(l, "○ idle") {
+			at = i
+		}
+	}
+	want := []string{"  open when the record stopped", "  task  task · review the diff  since 09:05", "  source  github: reviews  since 09:05"}
+	for i, w := range want {
+		if at < 0 || at+1+i >= len(lines) || !strings.HasPrefix(lines[at+1+i], w) {
+			t.Errorf("row %d under the run line, want %q:\n%s", i, w, s)
+		}
+	}
+	if row, ok := openRow(raw, "open when the record stopped"); !ok || !strings.Contains(row, "\x1b[2m") {
+		t.Errorf("the header is not dim: %q", row)
+	}
+	if got := m.View().WindowTitle; got == "listening" {
+		t.Errorf("title %q with the feed stopped", got)
+	}
+	if got := len(lines); got != 16 {
+		t.Errorf("the frame is %d lines, want 16:\n%s", got, s)
 	}
 }

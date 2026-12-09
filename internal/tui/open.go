@@ -8,6 +8,9 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
+// stoppedHeader heads the open rows once the feed has stopped.
+const stoppedHeader = "open when the record stopped"
+
 // openMax is how many open items are listed under the run line; the rest
 // are counted.
 const openMax = 4
@@ -26,26 +29,42 @@ func mayStart(open []view.Open) int {
 }
 
 // shownState is the run line's state: the run's, with idle read as
-// listening while open work may start a run.
-func shownState(s runState, m view.Model) runState {
-	if s == stateIdle && mayStart(m.Open) > 0 {
+// listening while open work may start a run and the client is attached
+// to a live harness (live). Without one nothing can start a run, so the
+// session reads as idle, whatever the record holds open (agenttool RFC
+// 0002, What a client shows).
+func shownState(s runState, m view.Model, live bool) runState {
+	if s == stateIdle && live && mayStart(m.Open) > 0 {
 		return stateListening
 	}
 	return s
 }
 
+// live reports whether the client is attached to a live harness: both
+// of its feeds still go. Once one has stopped (feedErr) the view is
+// frozen and nothing it shows is in motion any more, as far as the
+// client can tell; the live stream itself ends only with the client.
+func (m *Model) live() bool { return m.feedErr == "" }
+
 // openLines lists what the record holds open, under the run line, one row
 // each, whatever the conversation's scroll and whether a run goes or not:
 // the kind, what it is (the call's tool and its label, a source's name)
 // and when it started, as clock time. An item that may not start a run is
-// dim. At most openMax are listed, then how many more there are. The
-// session's, not a read-only view's: it is what is in motion now.
+// dim. At most openMax are listed, then how many more there are. It is
+// the followed session's, read from the live view (m.view) and never
+// from a read-only view of another line or session (m.frozen), which
+// changes only what the conversation shows. Once the feed has stopped
+// the rows are what was open when the record stopped, under a dim
+// header that says so: nothing is listening to them.
 func (m *Model) openLines() []string {
 	open := m.view.Open
 	if len(open) == 0 {
 		return nil
 	}
 	var lines []string
+	if !m.live() {
+		lines = append(lines, dimStyle.Render(truncate("  "+stoppedHeader, m.width)))
+	}
 	for i, o := range open {
 		if i == openMax {
 			lines = append(lines, dimStyle.Render(truncate("  +"+itoa(len(open)-openMax)+" more", m.width)))

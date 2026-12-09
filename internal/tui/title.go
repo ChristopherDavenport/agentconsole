@@ -19,7 +19,7 @@ const (
 	TitleStopped TitleState = "stopped"
 	TitleError   TitleState = "error"
 	// TitleListening: no run goes and nothing waits, and open work may
-	// start a run (agenttool RFC 0002's listening).
+	// start a run (agenttool RFC 0002's listening), while both feeds go.
 	TitleListening TitleState = "listening"
 )
 
@@ -59,7 +59,7 @@ func (m *Model) titleOf() Title {
 		t.State = TitleWaiting
 	default:
 		t.State = idleTitle(v, m.feedErr)
-		if t.State == TitleIdle && mayStart(v.Open) > 0 {
+		if t.State == TitleIdle && m.live() && mayStart(v.Open) > 0 {
 			t.State = TitleListening
 		}
 	}
