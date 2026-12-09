@@ -310,3 +310,23 @@ func TestTheRunLineCountsByKind(t *testing.T) {
 		}
 	}
 }
+
+// An item that started today shows the clock time; one that started on
+// another day shows the day too, in local time, and another year's the
+// year.
+func TestTheAgeHasADateWhenNotToday(t *testing.T) {
+	_, draw := openModel(t, 80, 20, tui.WithClock(func() time.Time { return openAt.Add(24 * time.Hour) }))
+	vm := view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{
+		task("t1", openAt.Add(23*time.Hour)), task("t2", openAt), task("t3", openAt.AddDate(-1, 0, 0)),
+	}}
+	s := ansi.Strip(draw(vm))
+	for _, w := range []string{
+		"  task  task · review the diff  since 08:05\n",
+		"  task  task · review the diff  since Dec 8 09:05\n",
+		"  task  task · review the diff  since Dec 8 2025 09:05\n",
+	} {
+		if !strings.Contains(s, w) {
+			t.Errorf("no row %q:\n%s", w, s)
+		}
+	}
+}

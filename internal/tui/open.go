@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -119,17 +120,32 @@ func (m *Model) openLines() []string {
 			lines = append(lines, dimStyle.Render(truncate("  +"+itoa(len(open)-openMax)+" more", m.width)))
 			break
 		}
-		lines = append(lines, openLine(o, m.width))
+		lines = append(lines, openLine(o, m.width, m.now()))
 	}
 	return lines
+}
+
+// since is when an open item started, in local time: the clock time
+// when it is today by now, with the day ("Dec 7 15:04") when it is not,
+// and the year as well when it is not this year. It does not tick.
+func since(at, now time.Time) string {
+	at, now = at.Local(), now.Local()
+	switch {
+	case at.Year() != now.Year():
+		return at.Format("Jan 2 2006 15:04")
+	case at.YearDay() != now.YearDay():
+		return at.Format("Jan 2 15:04")
+	}
+	return at.Format("15:04")
 }
 
 // openLine is one open item's row, cut to width: the kind, the label
 // (the call's tool and its label, a source's name, else its id), the
 // consent that lets it start a run, dimmed (nothing for none: the row is
-// dim already when it may not start one), and when it started. The label
-// is cut first, then the consent goes, so the kind and the time stay.
-func openLine(o view.Open, width int) string {
+// dim already when it may not start one), and when it started (since).
+// The label is cut first, then the consent goes, so the kind and the
+// time stay.
+func openLine(o view.Open, width int, now time.Time) string {
 	head := "  " + kindOf(o) + "  "
 	cons := ""
 	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
@@ -137,7 +153,7 @@ func openLine(o view.Open, width int) string {
 	}
 	tail := ""
 	if !o.Started.IsZero() {
-		tail = "  since " + o.Started.Local().Format("15:04")
+		tail = "  since " + since(o.Started, now)
 	}
 	var label []string
 	for _, s := range []string{o.Tool, o.What} {
