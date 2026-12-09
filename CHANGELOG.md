@@ -30,6 +30,9 @@ versions may break the API.
   is dim. A short terminal collapses the rows to one summary line. A
   call that started several works lists each. Needs agenttool v0.0.36
   (`Background.Consent`, `Background.Source`, `ValidConsent`).
+- Dependencies: agenttool v0.0.36 (the `Background` record's consent
+  and source), agentturn and agentturn/session v0.0.48, and agentkit
+  v0.0.28 (the binary and the tests).
 
 ## v0.0.36 - 2026-12-08
 
