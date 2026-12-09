@@ -2632,9 +2632,14 @@ listening session as idle. Both are read from the record alone.
   state is the run's alone ("background calls": not the run's), and
   reconcilePending and every reader of `Turn.State` keep their meaning.
   The TUI reads idle as listening (`shownState`, `stateListening`) when
-  an open item may start a run: the run line says `◎ listening · N`, N
-  the items that may, in the run's color with no spinner (nothing
-  moves until something arrives). Running, aborting and requires action
+  an open item may start a run and the client is attached to a live
+  harness (both feeds go: no `feedErr`): the run line says
+  `◎ listening · 2 tasks, 1 source`, counting by kind only the items
+  that may, the count cut before the word on a narrow line, in the
+  run's color with no spinner (nothing moves until something arrives).
+  Once a feed has stopped nothing can start a run as far as the client
+  can tell, so it reads idle, and the rows stay under a dim
+  `open when the record stopped`. Running, aborting and requires action
   keep precedence; listening takes idle's place only.
 - **`console.TitleListening`** ("listening"), a new title state, takes
   `TitleIdle`'s place on the same condition, never stopped's or
@@ -2644,11 +2649,19 @@ listening session as idle. Both are read from the record alone.
 - **The rows under the run line.** Between the run line and the queued
   inputs, on every screen, so they stay whatever has scrolled and
   whether a run goes or not: at most four, then a dim `+N more`. A row
-  is `  <kind>  <tool> · <what>  since HH:MM` (local clock time), the
+  is `  <kind>  <tool> · <what>  <consent>  since HH:MM` (local time), the
   label cut with `…` to the room the kind and the time leave it, and the
   whole row cut to the width when there is no room. A row that may not
-  start a run is dim (the dim style). They are the live session's
-  (`m.view`), not a read-only view's. relayout counts them.
+  start a run is dim (the dim style). A row shows its consent after the
+  label, dim (`config`, `person`, `rule:user`), nothing for none. The
+  time is `since HH:MM` today and `since Dec 7 15:04` otherwise, never
+  ticking. On a short terminal the rows collapse to one summary line
+  (`3 open: 2 tasks, 1 source`). They are the followed session's
+  (`m.view`), never a read-only view's (`m.frozen`). relayout counts
+  them, collapsed or not.
+- **A call's works are keyed by call, kind and id**, so a call that
+  started two works lists both; the call's row (`CallBackground`) is
+  still one per call.
 
 ## Decided in implementation, pasted images
 

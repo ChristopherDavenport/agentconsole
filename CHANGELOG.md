@@ -19,12 +19,16 @@ versions may break the API.
   started record wins, so a `Ref` rewrite lists the work once. While no
   run goes and nothing waits on the person, open work that may start a
   run (any call's, a source only with consent) makes the run line say
-  `◎ listening · N` instead of `○ idle`, and the title's state
-  `console.TitleListening`. Whatever is open is listed under the run
+  `◎ listening · 2 tasks, 1 source` instead of `○ idle`, and the
+  title's state `console.TitleListening`, but only while the client is
+  attached to a live harness: once a feed stops it reads idle, and the
+  rows stay under `open when the record stopped`. Whatever is open is listed under the run
   line, whatever the conversation's scroll and whether a run goes or
   not: four rows, then `+N more`, each its kind, the call's tool and a
-  label from its arguments or the source, and `since HH:MM`; a row that
-  may not start a run is dim. Needs agenttool's `Background.Consent` and
+  label from its arguments or the source, its consent, and `since
+  HH:MM` (with the date when not today); a row that may not start a run
+  is dim. A short terminal collapses the rows to one summary line. A
+  call that started several works lists each. Needs agenttool's `Background.Consent` and
   `Background.Source` (unreleased).
 
 ## v0.0.36 - 2026-12-08
