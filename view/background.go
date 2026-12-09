@@ -68,7 +68,7 @@ type Open struct {
 	Consent string
 	// MayStart is whether it may start a run: true for a task a call
 	// started (kind "task"), since its late result may, and for a
-	// source only when it has consent. Other work a call left running (a
+	// source only when it has a consent agenttool.ValidConsent takes. Other work a call left running (a
 	// process run as no task) is listed but may not: what it delivers
 	// waits for a run something else starts (agenttool RFC 0002, Every
 	// run nobody asked for is declared).
@@ -229,7 +229,7 @@ func (v *View) openWork(results map[string]delivered) []Open {
 			what = s.id
 		}
 		all = append(all, item{Open{Kind: agenttool.BackgroundKindSource, ID: s.id, What: what, Started: s.started,
-			Consent: s.consent, MayStart: s.consent != ""}, s.seq})
+			Consent: s.consent, MayStart: s.consent != "" && agenttool.ValidConsent(s.consent)}, s.seq})
 	}
 	slices.SortFunc(all, func(a, b item) int {
 		if c := a.o.Started.Compare(b.o.Started); c != 0 {

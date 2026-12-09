@@ -82,6 +82,8 @@ func TestASourceIsOpenAndMayStartOnlyWithConsent(t *testing.T) {
 	}{
 		{"with the user's configuration", agenttool.ConsentConfig, true},
 		{"with no consent", "", false},
+		{"with a rule of the user's", agenttool.ConsentRule("user"), true},
+		{"with a consent no harness writes", "anyone", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := newRecordsLog(t)
