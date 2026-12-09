@@ -18,7 +18,7 @@ versions may break the API.
   their ended record, `lost: the session restarted` included. The latest
   started record wins, so a `Ref` rewrite lists the work once. While no
   run goes and nothing waits on the person, open work that may start a
-  run (any call's, a source only with consent) makes the run line say
+  run (a task, a source only with consent) makes the run line say
   `◎ listening · 2 tasks, 1 source` instead of `○ idle`, and the
   title's state `console.TitleListening`, but only while the client is
   attached to a live harness: once a feed stops it reads idle, and the

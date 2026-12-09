@@ -2623,11 +2623,13 @@ listening session as idle. Both are read from the record alone.
   `command`, `cmd`, `prompt`, `task`, `query`, `path`, `url`, `name`
   in its arguments, on one line and cut to 80 runes. Both are the
   record's text and the TUI cleans them where it draws them.
-- **MayStart is the RFC's.** True for any open call-scoped item, whatever
-  its consent, since a task's late result may always start a run (a
-  process a tool left running is read the same way: its exit is
-  delivered as a result); for a source only when its consent is
-  non-empty. Consent is carried for a reader, not judged.
+- **MayStart is the RFC's.** True for an open task (kind `task`),
+  whatever its consent, since a task's late result may always start a
+  run; for a source only when its consent is non-empty. Other work a
+  call left running (kind `process`, a process run as no task) is listed
+  but dim: what it delivers waits for a run something else starts, under
+  the RFC's rule that a run nobody asked for comes from a declared
+  producer. Consent is carried for a reader, not judged.
 - **Listening is the TUI's, not a `view.TurnState`.** The view's turn
   state is the run's alone ("background calls": not the run's), and
   reconcilePending and every reader of `Turn.State` keep their meaning.

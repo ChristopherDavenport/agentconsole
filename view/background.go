@@ -66,9 +66,12 @@ type Open struct {
 	// started record declares it ("config", "person", "rule:..."), ""
 	// for none.
 	Consent string
-	// MayStart is whether it may start a run: true for work a call
-	// started, since its late result may, and for a source only when it
-	// has consent.
+	// MayStart is whether it may start a run: true for a task a call
+	// started (kind "task"), since its late result may, and for a
+	// source only when it has consent. Other work a call left running (a
+	// process run as no task) is listed but may not: what it delivers
+	// waits for a run something else starts (agenttool RFC 0002, Every
+	// run nobody asked for is declared).
 	MayStart bool
 }
 
@@ -215,7 +218,7 @@ func (v *View) openWork(results map[string]delivered) []Open {
 			continue
 		}
 		all = append(all, item{Open{Kind: k.kind, ID: k.id, CallID: k.call, Tool: v.callTools[k.call], What: v.callLabels[k.call],
-			Started: w.started, Consent: w.consent, MayStart: true}, w.seq})
+			Started: w.started, Consent: w.consent, MayStart: k.kind == agenttool.BackgroundKindTask}, w.seq})
 	}
 	for _, s := range v.sources {
 		if s.ended {

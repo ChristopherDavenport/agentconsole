@@ -268,18 +268,19 @@ func TestTheOpenRowsShowTheirConsent(t *testing.T) {
 }
 
 // The run line counts what may start a run by kind, singular and plural,
-// tasks first, then sources, then other kinds as the rows name them. On
-// a narrow screen the count is cut before the word.
+// tasks first, then sources; a process run as no task, listed, may not
+// and is not counted. On a narrow screen the count is cut before the
+// word.
 func TestTheRunLineCountsByKind(t *testing.T) {
 	proc := task("p", openAt)
-	proc.Kind = "process"
+	proc.Kind, proc.MayStart = "process", false
 	quiet := source("q", "files", "")
 	vm := view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{
 		proc, source("s1", "github", "config"), task("t1", openAt), quiet, task("t2", openAt), proc,
 	}}
 	_, draw := openModel(t, 80, 20)
 	s := ansi.Strip(draw(vm))
-	if !strings.Contains(s, "\n◎ listening · 2 tasks, 1 source, 2 processes\n") {
+	if !strings.Contains(s, "\n◎ listening · 2 tasks, 1 source\n") {
 		t.Errorf("want the count by kind:\n%s", s)
 	}
 	for _, c := range []struct {

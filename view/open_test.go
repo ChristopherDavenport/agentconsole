@@ -164,7 +164,7 @@ func TestACallsSeveralWorksAreListedApart(t *testing.T) {
 	l.append(bgRecord(t, "c_task", agenttool.Background{Phase: agenttool.BackgroundStarted, Kind: "process", ID: "4242", At: bgStart.Add(time.Second)}))
 	both := []Open{
 		{Kind: "task", ID: "t1", CallID: "c_task", Tool: "task", What: "review the diff", Started: bgStart, Consent: "person", MayStart: true},
-		{Kind: "process", ID: "4242", CallID: "c_task", Tool: "task", What: "review the diff", Started: bgStart.Add(time.Second), MayStart: true},
+		{Kind: "process", ID: "4242", CallID: "c_task", Tool: "task", What: "review the diff", Started: bgStart.Add(time.Second)},
 	}
 	wantOpen(t, openOf(t, l), both)
 
