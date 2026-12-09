@@ -5,6 +5,16 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- The client no longer freezes on an empty code block. A fence with no
+  lines under it, which every code block is for a moment as a reply
+  streams, sent the layout of its lines into a loop that never ended,
+  on the program's goroutine: the screen stopped on a half-written
+  reply and no key, Ctrl-C included, was read. Since v0.0.30.
+
 ## v0.0.35 - 2026-12-08
 
 ### Added

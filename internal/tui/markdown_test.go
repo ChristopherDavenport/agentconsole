@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
@@ -349,5 +350,40 @@ func TestOnlyTheAssistantsMessagesAreMarkdown(t *testing.T) {
 	// The row's wrap to the conversation's width keeps the hyperlink.
 	if !strings.Contains(out, "\x1b]8;") || !strings.Contains(out, ";https://example.com\a") {
 		t.Errorf("the hyperlink is lost in the conversation: %q", out)
+	}
+}
+
+// A code block with no lines, which every fence is as a stream opens it,
+// is rendered: laying it out once took the line holding both of its
+// marks for a block again, forever, and the program's goroutine with it.
+func TestMarkdownRendersAnEmptyCodeBlock(t *testing.T) {
+	for _, src := range []string{
+		"a\n\n```",
+		"a\n\n```sh",
+		"a\n\n```sh\n",
+		"a\n\n```sh\n```",
+		"a\n\n```sh\n```\n\nb",
+		"- a\n\n  ```sh\n",
+		"> ```\n",
+		"```\n```\n\n```\nx\n```",
+	} {
+		t.Run(src, func(t *testing.T) {
+			done := make(chan string, 1)
+			go func() { done <- newMarkdown().render(src, 40) }()
+			select {
+			case out := <-done:
+				if strings.Contains(out, "agentconsole:") {
+					t.Errorf("a mark is left in %q", out)
+				}
+				if !strings.Contains(src, "a") {
+					return
+				}
+				if !strings.Contains(ansi.Strip(out), "a") {
+					t.Errorf("the text before the block is gone: %q", out)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the render did not return")
+			}
+		})
 	}
 }
