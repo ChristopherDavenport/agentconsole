@@ -117,17 +117,56 @@ func (v *View) noteBackground(c *agentsession.CustomEntry) {
 	}
 	if v.background == nil {
 		v.background = map[string]CallBackground{}
-		v.bgConsent = map[string]string{}
-		v.bgSeq = map[string]int{}
-	}
-	if _, seen := v.bgSeq[c.CallID]; !seen {
-		v.seqOpen++
-		v.bgSeq[c.CallID] = v.seqOpen
-	}
-	if b.Phase == agenttool.BackgroundStarted {
-		v.bgConsent[c.CallID] = b.Consent
 	}
 	v.background[c.CallID] = cur
+	v.noteWork(c.CallID, b, at)
+}
+
+// workKey names one piece of work a call started: a call may start
+// several (a process and a task), each with its own records.
+type workKey struct{ call, kind, id string }
+
+// openCallWork is what the view keeps of one piece of a call's work.
+type openCallWork struct {
+	started time.Time
+	ended   bool
+	consent string
+	seq     int
+}
+
+// noteWork reads a call's background record as the record of the work
+// it names, by its kind and id. A started record opens that work, its
+// consent the record's. An ended one ends every work of the call it
+// matches: the call's works of its kind and id, a field it leaves out
+// matching any, so an ended record naming neither ends them all; one
+// that matches none is kept as ended.
+func (v *View) noteWork(callID string, b agenttool.Background, at time.Time) {
+	if v.works == nil {
+		v.works = map[workKey]openCallWork{}
+	}
+	key := workKey{callID, b.Kind, b.ID}
+	if b.Phase == agenttool.BackgroundStarted {
+		w, seen := v.works[key]
+		if !seen {
+			v.seqOpen++
+			w.seq = v.seqOpen
+		}
+		w.started, w.ended, w.consent = at, false, b.Consent
+		v.works[key] = w
+		return
+	}
+	matched := false
+	for k, w := range v.works {
+		if k.call != callID || (b.Kind != "" && k.kind != b.Kind) || (b.ID != "" && k.id != b.ID) {
+			continue
+		}
+		w.ended, matched = true, true
+		v.works[k] = w
+	}
+	if !matched {
+		v.seqOpen++
+		v.works[key] = openCallWork{ended: true, seq: v.seqOpen}
+	}
 }
 
 // noteSource reads a session-scoped background record, one of kind
@@ -159,23 +198,24 @@ func (v *View) noteSource(b agenttool.Background, at time.Time) {
 	v.sources[b.ID] = cur
 }
 
-// openWork is what is open, by the records on any branch: each call's
-// work whose latest record is started and that no delivered result on
-// the line (results) has settled, and each source whose latest record
-// is started, in the order they started.
+// openWork is what is open, by the records on any branch: each work a
+// call started (by its kind and id: a call may start several) whose
+// latest record is started and that no delivered result on the line
+// (results) has settled, and each source whose latest record is
+// started, in the order they started. A delivered result answers the
+// call, so it settles every work of the call no ended record has.
 func (v *View) openWork(results map[string]delivered) []Open {
 	type item struct {
 		o   Open
 		seq int
 	}
 	var all []item
-	for callID := range v.background {
-		b := v.backgroundOf(callID, results)
-		if b.Ended || b.Started.IsZero() {
+	for k, w := range v.works {
+		if _, settled := results[k.call]; w.ended || settled || w.started.IsZero() {
 			continue
 		}
-		all = append(all, item{Open{Kind: b.Kind, ID: b.ID, CallID: callID, Tool: v.callTools[callID], What: v.callLabels[callID],
-			Started: b.Started, Consent: v.bgConsent[callID], MayStart: true}, v.bgSeq[callID]})
+		all = append(all, item{Open{Kind: k.kind, ID: k.id, CallID: k.call, Tool: v.callTools[k.call], What: v.callLabels[k.call],
+			Started: w.started, Consent: w.consent, MayStart: true}, w.seq})
 	}
 	for _, s := range v.sources {
 		if s.ended {
@@ -192,7 +232,10 @@ func (v *View) openWork(results map[string]delivered) []Open {
 		if c := a.o.Started.Compare(b.o.Started); c != 0 {
 			return c
 		}
-		return cmp.Compare(a.seq, b.seq)
+		if c := cmp.Compare(a.seq, b.seq); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.o.ID, b.o.ID)
 	})
 	var out []Open
 	for _, it := range all {

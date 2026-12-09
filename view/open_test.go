@@ -153,3 +153,28 @@ func TestCallLabel(t *testing.T) {
 		t.Errorf("a long label: %d runes, %q", len(got), string(got))
 	}
 }
+
+// A call that starts two works lists both, each by its kind and id; an
+// ended record ends only the work it names, and one naming neither kind
+// nor id ends every work of the call. The call's own background state
+// stays one per call.
+func TestACallsSeveralWorksAreListedApart(t *testing.T) {
+	l := newRecordsLog(t)
+	taskCall(t, l, "person")
+	l.append(bgRecord(t, "c_task", agenttool.Background{Phase: agenttool.BackgroundStarted, Kind: "process", ID: "4242", At: bgStart.Add(time.Second)}))
+	both := []Open{
+		{Kind: "task", ID: "t1", CallID: "c_task", Tool: "task", What: "review the diff", Started: bgStart, Consent: "person", MayStart: true},
+		{Kind: "process", ID: "4242", CallID: "c_task", Tool: "task", What: "review the diff", Started: bgStart.Add(time.Second), MayStart: true},
+	}
+	wantOpen(t, openOf(t, l), both)
+
+	l.append(bgRecord(t, "c_task", agenttool.Background{Phase: agenttool.BackgroundEnded, Kind: agenttool.BackgroundKindTask, ID: "t1", At: bgEnd, Reason: "completed"}))
+	wantOpen(t, openOf(t, l), both[1:])
+
+	l.append(bgRecord(t, "c_task", agenttool.Background{Phase: agenttool.BackgroundStarted, Kind: agenttool.BackgroundKindTask, ID: "t2", At: bgEnd}))
+	if got := openOf(t, l); len(got) != 2 || got[1].ID != "t2" {
+		t.Fatalf("a second task of the call: %+v", got)
+	}
+	l.append(bgRecord(t, "c_task", agenttool.Background{Phase: agenttool.BackgroundEnded, At: bgEnd.Add(time.Minute), Reason: "stopped"}))
+	wantOpen(t, openOf(t, l), nil)
+}

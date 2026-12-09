@@ -572,14 +572,13 @@ type View struct {
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
-	// bgConsent is the consent of each call's latest started background
-	// record, bgSeq the order the calls' records were first seen in, and
-	// sources the watched sources' records, by id: what Model.Open is
-	// read from. seqOpen counts what was first seen.
-	bgConsent map[string]string
-	bgSeq     map[string]int
-	sources   map[string]openSource
-	seqOpen   int
+	// works are the calls' works' records, by call, kind and id (a call
+	// may start several), and sources the watched sources' records, by
+	// id: what Model.Open is read from. seqOpen counts what was first
+	// seen, the order of works that started at the same time.
+	works   map[workKey]openCallWork
+	sources map[string]openSource
+	seqOpen int
 	// callLabels are short labels of the record's function calls, from
 	// their arguments, by call ID (callLabel).
 	callLabels map[string]string
@@ -861,7 +860,7 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedItems = map[string][]landedItem{}
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
-	v.background, v.bgConsent, v.bgSeq, v.sources, v.seqOpen = nil, nil, nil, nil, 0
+	v.background, v.works, v.sources, v.seqOpen = nil, nil, nil, 0
 	v.callTools, v.callLabels = nil, nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
 	v.parent = map[string]string{}
