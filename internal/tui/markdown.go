@@ -300,6 +300,15 @@ func hangCode(s string, width int, codes [][]string, margin int) string {
 			src = codes[k]
 		}
 		k++
+		if j == i {
+			// An empty block (a fence a stream has just opened) has
+			// both marks on one line and nothing to lay out: the line
+			// goes as it is, or it would be taken for a block again,
+			// forever.
+			out = append(out, lines[i])
+			i++
+			continue
+		}
 		if j == len(lines) {
 			out = append(out, lines[i:]...)
 			break
