@@ -68,10 +68,11 @@ type Open struct {
 	Consent string
 	// MayStart is whether it may start a run: true for a task a call
 	// started (kind "task"), since its late result may, and for a
-	// source only when it has a consent agenttool.ValidConsent takes. Other work a call left running (a
-	// process run as no task) is listed but may not: what it delivers
-	// waits for a run something else starts (agenttool RFC 0002, Every
-	// run nobody asked for is declared).
+	// source only when it has a consent agenttool.ValidConsent takes.
+	// Other work a call left running (a process run as no task) is
+	// listed but may not: what it delivers waits for a run something
+	// else starts (agenttool RFC 0002, Every run nobody asked for is
+	// declared).
 	MayStart bool
 }
 
