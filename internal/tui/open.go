@@ -10,6 +10,11 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
+// openFullHeight is the fewest terminal rows the open items are listed
+// one a row in; below it they are one summary line ("3 open: 2 tasks, 1
+// source"), so the conversation keeps its room.
+const openFullHeight = 16
+
 // stoppedHeader heads the open rows once the feed has stopped.
 const stoppedHeader = "open when the record stopped"
 
@@ -105,11 +110,24 @@ func (m *Model) live() bool { return m.feedErr == "" }
 // from a read-only view of another line or session (m.frozen), which
 // changes only what the conversation shows. Once the feed has stopped
 // the rows are what was open when the record stopped, under a dim
-// header that says so: nothing is listening to them.
+// header that says so: nothing is listening to them. On a terminal under
+// openFullHeight rows they are one summary line instead, counted by kind,
+// dim when none may start a run. relayout counts these lines.
 func (m *Model) openLines() []string {
 	open := m.view.Open
 	if len(open) == 0 {
 		return nil
+	}
+	if m.height < openFullHeight {
+		text := " open: "
+		if !m.live() {
+			text = " " + stoppedHeader + ": "
+		}
+		line := truncate("  "+itoa(len(open))+text+openCount(open, false), m.width)
+		if !m.live() || mayStart(open) == 0 {
+			line = dimStyle.Render(line)
+		}
+		return []string{line}
 	}
 	var lines []string
 	if !m.live() {

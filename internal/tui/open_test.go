@@ -330,3 +330,48 @@ func TestTheAgeHasADateWhenNotToday(t *testing.T) {
 		}
 	}
 }
+
+// On a short terminal the open items are one summary line, counted by
+// kind, and the frame still fills the screen exactly: relayout counts the
+// collapsed form. Stopped, the line says what was open.
+func TestAShortTerminalCollapsesTheOpenRows(t *testing.T) {
+	m, draw := openModel(t, 80, 12)
+	vm := view.Model{Turn: view.Turn{State: view.Idle}, Open: []view.Open{
+		task("t1", openAt), source("s1", "files: ./docs", ""), task("t2", openAt),
+	}}
+	raw := draw(vm)
+	s := ansi.Strip(raw)
+	lines := strings.Split(s, "\n")
+	if got := len(lines); got != 12 {
+		t.Errorf("the frame is %d lines, want 12:\n%s", got, s)
+	}
+	at := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "◎ listening · 2 tasks") {
+			at = i
+		}
+	}
+	if at < 0 || at+1 >= len(lines) || lines[at+1] != "  3 open: 2 tasks, 1 source" {
+		t.Fatalf("want one summary line under the run line:\n%s", s)
+	}
+	if strings.Contains(s, "review the diff") {
+		t.Errorf("a row is listed on a short terminal:\n%s", s)
+	}
+	if row, _ := openRow(raw, "3 open:"); strings.Contains(row, "\x1b[2m") {
+		t.Errorf("the summary is dim while items may start a run: %q", row)
+	}
+
+	m.Update(tui.FeedErrMsg{Stream: "record", Err: errors.New("closed")})
+	s = ansi.Strip(m.View().Content)
+	if !strings.Contains(s, "\n  3 open when the record stopped: 2 tasks, 1 source\n") || strings.Contains(s, "listening") {
+		t.Errorf("stopped, want the stopped summary and no listening:\n%s", s)
+	}
+	if got := len(strings.Split(s, "\n")); got != 12 {
+		t.Errorf("stopped, the frame is %d lines, want 12", got)
+	}
+
+	_, tall := openModel(t, 80, 16)
+	if s := ansi.Strip(tall(vm)); strings.Contains(s, "3 open:") || strings.Count(s, "review the diff") != 2 {
+		t.Errorf("16 rows lists them one a row:\n%s", s)
+	}
+}
