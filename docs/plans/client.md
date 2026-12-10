@@ -509,6 +509,20 @@ headless) changed the sketch in these places.
   list needs the store's `List`. A call's dispatches on a fork's origin
   (`agentsession.OriginDispatches`) are not followed in the detail. The
   pane is clipped to half the screen and does not scroll.
+- **A child that began from its parent's conversation shows its own
+  entries.** A subsession that is a fork, one whose header carries both
+  `base` and `spawned_by`, has its parent's path to the base on its
+  line. The view leaves those entries out of the rows, the calls, the
+  usage, the last run and time worked, and the links, which are the
+  child's own; the last call and the cache read the whole line, since
+  the child's requests carry it. `view.Origin.Inherited` says how many
+  entries were left out, and the TUI draws one line for them above the
+  rows, which is no row and no stop for the cursor. The parent's
+  entries are not replayed as the child's either, so its links, its
+  runs and its open work stay the parent's. An ordinary fork, with no
+  `spawned_by`, is shown whole: a person forked it to go on from the
+  conversation, and it is that conversation's continuation. The record
+  detail's session pane still counts a child's whole path.
 
 ## Decided in implementation, step 5 (the library)
 
