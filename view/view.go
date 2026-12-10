@@ -868,7 +868,14 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.runTip, v.tipOwner, v.runOrder = map[string]string{}, map[string]string{}, nil
 	v.setSession(s, leafOf(s))
 	v.replaying = true
+	// A subsession that is a fork holds its parent's entries to the
+	// base, which are the parent's record and not the child's: its
+	// links, its runs and its open work are not replayed as the child's.
+	spawnedFork := s != nil && s.Header().Base != "" && s.Header().SpawnedBy != ""
 	for _, e := range s.Entries() {
+		if spawnedFork && s.Prefix(e.Base().ID) {
+			continue
+		}
 		v.land(e)
 	}
 	v.replaying = false
@@ -921,6 +928,16 @@ func (v *View) setSession(s *agentsession.Session, leaf string) {
 	v.entries = s.Len()
 	h := s.Header()
 	v.origin = Origin{ParentSession: h.ParentSession, Base: h.Base, SpawnedBy: h.SpawnedBy}
+	if h.Base != "" && h.SpawnedBy != "" {
+		// A subsession that is a fork: the line opens with its parent's
+		// path to the base, which is the parent's to show.
+		for _, e := range v.path {
+			if !s.Prefix(e.Base().ID) {
+				break
+			}
+			v.origin.Inherited++
+		}
+	}
 }
 
 // resting reads an entry as the item its branch rests on. A run end, a
@@ -1535,11 +1552,17 @@ func (v *View) Model() Model {
 	}
 	m.Turn.Incomplete = incomplete.Copy(v.turn.Incomplete)
 	m.Branches = append([]Branch(nil), v.branches...)
+	// What the session spent and did is its own entries'; what its next
+	// request holds is the whole line's (Origin.Inherited).
+	own := v.path[min(v.origin.Inherited, len(v.path)):]
 	m.Calls = Calls(v.path)
+	// The calls are in path order, so the inherited ones come first;
+	// taken over the whole path, each keeps the model in force for it.
+	m.Calls = m.Calls[len(Calls(v.path[:len(v.path)-len(own)])):]
 	m.Usage, m.UsageByModel = Sum(m.Calls)
 	m.LastCall = lastCall(v.path)
 	m.Cache = cacheOf(v.path)
-	m.Run, m.Worked = lastRun(v.path), worked(v.path)
+	m.Run, m.Worked = lastRun(own), worked(own)
 	committed := map[string]*agentsession.Call{}
 	for _, c := range agentsession.Calls(v.path) {
 		committed[c.Entry.ID] = c
@@ -1547,7 +1570,15 @@ func (v *View) Model() Model {
 	leftOut := v.leftOutNow()
 	at := map[string]time.Time{} // the item entries' times, by entry ID
 	var settings agentsession.Settings
-	for _, e := range v.path {
+	for i, e := range v.path {
+		if i < v.origin.Inherited {
+			// Inherited: no row, but the settings in force for the
+			// session's own entries start from these.
+			if x, ok := e.(*agentsession.ConfigEntry); ok {
+				settings = settings.Apply(x)
+			}
+			continue
+		}
 		switch x := e.(type) {
 		case *agentsession.ConfigEntry:
 			prev := settings

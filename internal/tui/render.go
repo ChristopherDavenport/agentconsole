@@ -104,6 +104,18 @@ func hiddenOutputs(m view.Model) map[int]bool {
 // gutter is the width of the cursor's column while a row is selected.
 const gutter = 2
 
+// inheritedLine is the line a child's view opens with when the child
+// began from its parent's conversation (view.Origin.Inherited): where
+// it was forked, and how much of its line is the parent's and left out.
+func inheritedLine(o view.Origin) string {
+	n := "entries"
+	if o.Inherited == 1 {
+		n = "entry"
+	}
+	return dimStyle.Render(fmt.Sprintf("── forked from session %s at entry %s: %d %s of its conversation inherited, shown there ──",
+		shortID(o.ParentSession), shortID(o.Base), o.Inherited, n))
+}
+
 // renderRows renders the conversation, wrapped to width, each row with o
 // flipped by its entry's flips, and each call by its tool's renderer in
 // tools, if it has one. With a row selected (sel is its entry),
@@ -177,6 +189,18 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		out.WriteString(gap + b)
 		at += h
 		prev.any, prev.header, prev.work, prev.height = true, header, work, h
+	}
+	if o := m.Origin; o.Inherited > 0 {
+		// A child that began from its parent's conversation: one line
+		// stands for what it inherited, which the parent shows. It is no
+		// row, so the cursor passes it.
+		b := wrap(inheritedLine(o), w)
+		if sel != "" {
+			b = "  " + strings.ReplaceAll(b, "\n", "\n  ")
+		}
+		out.WriteString(b)
+		prev.any, prev.height = true, lipgloss.Height(b)
+		at += prev.height
 	}
 	for _, it := range layout(m, gp) {
 		switch it.kind {

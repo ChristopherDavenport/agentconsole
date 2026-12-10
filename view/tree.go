@@ -77,6 +77,16 @@ type Origin struct {
 	// SpawnedBy is the header's spawned_by: the call that spawned the
 	// session, for a subsession.
 	SpawnedBy string
+	// Inherited is how many entries the viewed line opens with that the
+	// session did not write, for a subsession that is a fork: one whose
+	// header carries both Base and SpawnedBy, a child that began from
+	// its parent's conversation. They are the parent's, shown in the
+	// parent, and the model leaves them out of Rows, Calls, Usage, Run,
+	// Worked and Links, which are the child's own; LastCall and Cache
+	// read them, since the child's requests carry them. It is zero for
+	// every other session, an ordinary fork included, whose line is
+	// shown whole.
+	Inherited int
 }
 
 // labelHops bounds the walk behind a tip that looks for a message and a
