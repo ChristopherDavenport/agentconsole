@@ -22,6 +22,13 @@ versions may break the API.
   the cursor passes. An ordinary fork, with no `spawned_by`, is shown
   whole as before.
 
+### Changed
+
+- Dependencies: agentsession v0.0.45 (format 0.24, in which delegated
+  work is counted once across a session and the children that inherit
+  its conversation), and agentturn and agentturn/session v0.0.49 (a
+  call's child as a fork of its caller).
+
 ## v0.0.37 - 2026-12-08
 
 ### Added

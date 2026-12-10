@@ -10,10 +10,10 @@ require (
 	github.com/ChristopherDavenport/agentkit v0.0.28
 	github.com/ChristopherDavenport/agentmemory v0.0.15
 	github.com/ChristopherDavenport/agentpolicy v0.0.22
-	github.com/ChristopherDavenport/agentsession v0.0.44
+	github.com/ChristopherDavenport/agentsession v0.0.45
 	github.com/ChristopherDavenport/agenttool v0.0.36
-	github.com/ChristopherDavenport/agentturn v0.0.48
-	github.com/ChristopherDavenport/agentturn/session v0.0.48
+	github.com/ChristopherDavenport/agentturn v0.0.49
+	github.com/ChristopherDavenport/agentturn/session v0.0.49
 	github.com/ChristopherDavenport/openresponses v0.0.23
 	github.com/alecthomas/chroma/v2 v2.14.0
 	github.com/atotto/clipboard v0.1.4
