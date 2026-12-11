@@ -5,6 +5,16 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- The run line counts the peers the session has reached, after the
+  state: `○ idle · 2 peers`, `◎ listening · 1 task · 1 peer`. A peer is
+  a callee in another system, a subsession or peer link with a URL,
+  counted once by endpoint. Peers are not work that may start a run,
+  so they never turn idle into listening.
+
 ## v0.0.38 - 2026-12-10
 
 ### Added

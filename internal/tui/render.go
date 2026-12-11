@@ -1366,8 +1366,9 @@ func turnState(m view.Model, busy, aborting bool) runState {
 // a run, counted by kind (listening, from [openCount]: "2 tasks, 1
 // source"), in the run's color: a run may start with nobody prompting
 // it, so the session is not idle. The figures go first, then the count
-// is cut, and the word last.
-func runLine(pal Palette, s runState, phase, figures, spin, listening string, width int) string {
+// is cut, and the word last. Peers (from [peerCount]) follow the word,
+// idle or listening, and change neither: "○ idle · 2 peers".
+func runLine(pal Palette, s runState, phase, figures, spin, listening, peers string, width int) string {
 	pal = pal.or()
 	var word string
 	style := pal.style(pal.Running)
@@ -1406,6 +1407,14 @@ func runLine(pal Palette, s runState, phase, figures, spin, listening string, wi
 			}
 		}
 		word += count
+	}
+	// Peers are no work that may start a run, so they change neither
+	// state: they are counted after it, in idle and in listening alike.
+	if peers != "" && (s == stateIdle || s == stateListening) {
+		count := " · " + peers
+		if room := width - lipgloss.Width(word); lipgloss.Width(count) <= room {
+			word += count
+		}
 	}
 	if figures != "" {
 		figures = " " + figures

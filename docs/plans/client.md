@@ -2657,6 +2657,10 @@ listening session as idle. Both are read from the record alone.
   can tell, so it reads idle, and the rows stay under a dim
   `open when the record stopped`. Running, aborting and requires action
   keep precedence; listening takes idle's place only.
+- **Peers on the run line.** The callees in other systems the record
+  links (a subsession or peer link with a URL, each endpoint once) are
+  counted after the state, idle or listening: `○ idle · 2 peers`. They
+  are not open work and do not make the session listen.
 - **`console.TitleListening`** ("listening"), a new title state, takes
   `TitleIdle`'s place on the same condition, never stopped's or
   error's. `console.Title` gains no field: the title carries the state,

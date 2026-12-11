@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ChristopherDavenport/agentconsole/view"
+	"github.com/ChristopherDavenport/agentsession"
 )
 
 // openFullHeight is the fewest terminal rows the open items are listed
@@ -72,6 +73,28 @@ func openCount(open []view.Open, mayOnly bool) string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// peerCount counts the callees in other systems the session has reached
+// (a subsession or peer link with a URL: an A2A agent, a peer made in
+// process), each endpoint once, in words: "2 peers". They are not work
+// that may start a run, so they never make the session listen, and they
+// are no open items. "" when it counts none.
+func peerCount(links []view.Link) string {
+	seen := map[string]bool{}
+	for _, l := range links {
+		if l.URL != "" && (l.Rel == agentsession.RelPeer || l.Rel == agentsession.RelSubsession) {
+			seen[l.URL] = true
+		}
+	}
+	switch n := len(seen); n {
+	case 0:
+		return ""
+	case 1:
+		return "1 peer"
+	default:
+		return itoa(n) + " peers"
+	}
 }
 
 // kindOf is an open item's kind as its row names it, "work" for none.

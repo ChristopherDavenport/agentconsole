@@ -13,6 +13,7 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/client"
 	"github.com/ChristopherDavenport/agentconsole/internal/tui"
 	"github.com/ChristopherDavenport/agentconsole/view"
+	"github.com/ChristopherDavenport/agentsession"
 )
 
 var openAt = time.Date(2026, 12, 8, 9, 5, 0, 0, time.Local)
@@ -374,5 +375,33 @@ func TestAShortTerminalCollapsesTheOpenRows(t *testing.T) {
 	_, tall := openModel(t, 80, 16)
 	if s := ansi.Strip(tall(vm)); strings.Contains(s, "3 open:") || strings.Count(s, "review the diff") != 2 {
 		t.Errorf("16 rows lists them one a row:\n%s", s)
+	}
+}
+
+// Peers are counted after the state, idle or listening, once each by
+// endpoint, and make the session neither listen nor busy.
+func TestThePeersAreCountedOnTheRunLineAndLeaveTheStateAlone(t *testing.T) {
+	_, draw := openModel(t, 80, 16)
+	link := func(rel, url string) view.Link { return view.Link{Rel: rel, URL: url} }
+	idle := view.Model{Turn: view.Turn{State: view.Idle}}
+	idle.Links = []view.Link{
+		link(agentsession.RelPeer, "https://a.example"),
+		link(agentsession.RelSubsession, "inprocess:reviewer"),
+		link(agentsession.RelSubsession, "inprocess:reviewer"),
+		{Rel: agentsession.RelSubsession, Session: "child"}, // a sub-agent of this store: no peer
+	}
+	s := ansi.Strip(draw(idle))
+	if !strings.Contains(s, "○ idle · 2 peers\n") || strings.Contains(s, "listening") {
+		t.Fatalf("want idle · 2 peers:\n%s", s)
+	}
+
+	idle.Links = idle.Links[:1]
+	if s = ansi.Strip(draw(idle)); !strings.Contains(s, "○ idle · 1 peer\n") {
+		t.Errorf("want idle · 1 peer:\n%s", s)
+	}
+
+	idle.Open = []view.Open{task("t1", openAt)}
+	if s = ansi.Strip(draw(idle)); !strings.Contains(s, "◎ listening · 1 task · 1 peer\n") {
+		t.Errorf("want listening · 1 task · 1 peer:\n%s", s)
 	}
 }
