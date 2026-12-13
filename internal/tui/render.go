@@ -186,7 +186,8 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		if entry != "" || deco > 0 {
 			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco, role: role})
 		}
-		out.WriteString(gap + b)
+		out.WriteString(gap)
+		out.WriteString(b)
 		at += h
 		prev.any, prev.header, prev.work, prev.height = true, header, work, h
 	}
@@ -207,6 +208,9 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		prev.any, prev.height = true, lipgloss.Height(b)
 		at += prev.height
 	}
+	// The conversation's text is the size of the last layout's, near
+	// enough: one allocation for it, not a regrow per block.
+	rc.growTo(&out)
 	for _, it := range layout(m, gp) {
 		switch it.kind {
 		case itemTurn:
@@ -270,6 +274,7 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	}
 	md.sweep()
 	rc.sweep()
+	rc.noteSize(out.Len())
 	return out.String(), spans
 }
 

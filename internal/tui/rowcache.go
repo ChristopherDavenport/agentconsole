@@ -2,6 +2,7 @@ package tui
 
 import (
 	"reflect"
+	"strings"
 
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
@@ -42,6 +43,28 @@ type rowCache struct {
 	cache, used map[rowKey]rowBlock
 	// hits counts the blocks served from the cache, for the tests.
 	hits int
+	// lastSize is the length of the conversation renderRows drew last, the
+	// size the next layout's builder is grown to (growTo).
+	lastSize int
+}
+
+// growTo gives out room for the conversation the last layout drew, with an
+// eighth to spare, so the layout writes its blocks without regrowing the
+// builder. A nil cache has no last layout, so it grows nothing.
+func (c *rowCache) growTo(out *strings.Builder) {
+	if c == nil {
+		return
+	}
+	out.Grow(c.lastSize + c.lastSize/8)
+}
+
+// noteSize keeps n as the size of the conversation the layout drew. A nil
+// cache keeps nothing.
+func (c *rowCache) noteSize(n int) {
+	if c == nil {
+		return
+	}
+	c.lastSize = n
 }
 
 // get is the block drawn for key k from a row r (and its linked call), if
