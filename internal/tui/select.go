@@ -239,9 +239,8 @@ func (m *Model) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 			return nil
 		}
 	}
-	var cmd tea.Cmd
-	m.vp, cmd = m.vp.Update(msg)
-	return cmd
+	m.vp.Update(msg)
+	return nil
 }
 
 // clearSelection drops the client's drawn selection: any key does, as a

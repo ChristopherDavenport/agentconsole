@@ -27,7 +27,6 @@ import (
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
@@ -74,7 +73,7 @@ type Model struct {
 	verified bool
 
 	view view.Model // the latest the feed sent
-	vp   viewport.Model
+	vp   pager
 	in   textarea.Model
 	// spinner turns on the run line and the calls in motion while a run
 	// goes; spinning is whether its ticks are coming, so a second chain
@@ -360,7 +359,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		act:         act,
 		verified:    rec.Verified(),
 		rec:         rec,
-		vp:          viewport.New(),
+		vp:          pager{},
 		in:          in,
 		spinner:     spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		md:          newMarkdown(),
@@ -1313,10 +1312,12 @@ func (m *Model) layoutParts(fill bool) {
 }
 
 // setContent fills the viewport and keeps its lines, for a selection on
-// them to copy.
+// them to copy. The content is split once, and the viewport and the
+// selection share the lines: neither changes them.
 func (m *Model) setContent(s string) {
-	m.vp.SetContent(s)
-	m.content = strings.Split(s, "\n")
+	lines := strings.Split(s, "\n")
+	m.vp.SetContentLines(lines)
+	m.content = lines
 }
 
 // showLine scrolls the viewport so lines line..line+height-1 are visible,
