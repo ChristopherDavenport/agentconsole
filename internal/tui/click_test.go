@@ -77,6 +77,7 @@ func TestClickingAWrappedRowOfTheInput(t *testing.T) {
 // the row shown under it.
 func TestClickingAScrolledInput(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, "hello world")))
+	a.resize(100, 15) // a third of it: an input of five rows
 	a.paste("line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8")
 	// The textarea keeps the cursor's row in view as soon as the paste is
 	// in: no key is needed to scroll it.

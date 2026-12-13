@@ -45,10 +45,20 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
-// inputMaxRows is how tall the prompt grows before it scrolls: a wrap
-// with room to read what is typed, instead of one line that scrolls
-// sideways.
-const inputMaxRows = 5
+// The prompt grows with what is typed, up to a third of the screen, before
+// it scrolls: a wrap with room to read a long prompt, instead of one line
+// that scrolls sideways, while the conversation keeps two thirds. A short
+// screen still gets inputMinRows, and a tall one no more than inputCapRows.
+const (
+	inputMinRows = 5
+	inputCapRows = 15
+)
+
+// inputMaxRows is how tall the prompt grows on this screen before it
+// scrolls.
+func (m *Model) inputMaxRows() int {
+	return min(max(m.height/3, inputMinRows), inputCapRows)
+}
 
 // intentDoneMsg says the controller took an intent, or refused it with
 // err. kind names the intent for the error line.
@@ -345,7 +355,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 	in.Prompt = "> "
 	in.Placeholder = "say something (ctrl+/ for keys)"
 	in.ShowLineNumbers = false
-	in.MaxHeight = inputMaxRows
+	in.MaxHeight = inputMinRows // until the screen's height is known (inputMaxRows)
 	in.KeyMap.InsertNewline.SetEnabled(false)
 	// ctrl+v is the model's (readClipboard), so the clipboard's text
 	// arrives as a tea.PasteMsg and is held to what a paste is.
@@ -1231,7 +1241,8 @@ func (m *Model) layoutParts(fill bool) {
 	panel := m.panel()
 	pane := m.paneLines()
 	rows := inputRowsUsed(m.in.Value(), m.in.Width())
-	visible := min(rows, inputMaxRows)
+	m.in.MaxHeight = m.inputMaxRows()
+	visible := min(rows, m.in.MaxHeight)
 	m.in.SetHeight(visible)
 	used := 3 // the run line and the blank over it, the hint the input's place takes
 	if m.typing() {
@@ -1569,7 +1580,8 @@ func (m *Model) typing() bool {
 // paste, ctrl+v's read of the clipboard) then loses its bidi controls
 // (dropBidi).
 func (m *Model) updateInput(msg tea.Msg) tea.Cmd {
-	m.in.SetHeight(inputMaxRows)
+	m.in.MaxHeight = m.inputMaxRows()
+	m.in.SetHeight(m.in.MaxHeight)
 	var cmd tea.Cmd
 	m.in, cmd = m.in.Update(msg)
 	m.dropBidi()
