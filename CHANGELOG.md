@@ -20,6 +20,9 @@ versions may break the API.
   every line on each refill for a horizontal scroll the TUI never uses.
   At 800 turns (26,000 lines) a key went from 267 ms to 0.06 ms, a
   spinner tick or a model update from 267 ms to 13 ms.
+- The input grows with what is typed to a third of the screen before it
+  scrolls, where it stopped at five rows: no fewer than five on a short
+  screen, no more than fifteen on a tall one.
 
 ## v0.0.38 - 2026-12-10
 

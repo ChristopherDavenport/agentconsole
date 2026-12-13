@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -41,44 +42,82 @@ func (a *app) inputSelection() string {
 	return a.m.InputSelection()
 }
 
-// inputLines pastes n lines, in1..inN, into the input: more than the
-// input's five rows show.
-func (a *app) inputLines(n int) {
+// inputLines pastes n lines, in1..inN, into the input, and returns them
+// as the input's value.
+func (a *app) inputLines(n int) string {
 	var ls []string
 	for i := 1; i <= n; i++ {
 		ls = append(ls, fmt.Sprintf("in%d", i))
 	}
-	a.paste(strings.Join(ls, "\n"))
+	v := strings.Join(ls, "\n")
+	a.paste(v)
+	return v
 }
 
 func TestTheWheelOverAnInputThatOverflowsScrollsTheInput(t *testing.T) {
 	a := newApp(t, cfgWith(say(nil, nil, longAnswer(40))))
 	a.submit("hi")
 	a.waitFor("the answer", all(has("line 40", "idle"), lacks("(not committed yet)")))
-	a.inputLines(9)
+	n := inputRows + 4 // more than the input's rows show
+	last := fmt.Sprintf("in%d", n)
+	want := a.inputLines(n)
 	s := a.screen()
-	if strings.Contains(s, "> in1") || !strings.Contains(s, "in9") {
+	if showsRow(s, "in1") || !showsRow(s, last) {
 		t.Fatalf("the input does not show its last rows; the test proves nothing:\n%s", s)
 	}
-	y := lineOf(s, "in9")
-	for range 8 {
+	y := lineOf(s, last)
+	for range n - 1 {
 		a.send(tea.MouseWheelMsg{X: 4, Y: y, Button: tea.MouseWheelUp})
 	}
 	s = a.screen()
-	if !strings.Contains(s, "> in1") {
+	if !showsRow(s, "in1") {
 		t.Errorf("the wheel over the input did not scroll it to its top:\n%s", s)
 	}
 	if !strings.Contains(s, "line 40") {
 		t.Errorf("the wheel over the input scrolled the conversation:\n%s", s)
 	}
-	for range 8 {
+	for range n - 1 {
 		a.send(tea.MouseWheelMsg{X: 4, Y: y, Button: tea.MouseWheelDown})
 	}
-	if s := a.screen(); !strings.Contains(s, "in9") || strings.Contains(s, "> in1") {
+	if s := a.screen(); !showsRow(s, last) || showsRow(s, "in1") {
 		t.Errorf("the wheel down over the input did not scroll it back to its end:\n%s", s)
 	}
-	if got := a.inputValue(); got != "in1\nin2\nin3\nin4\nin5\nin6\nin7\nin8\nin9" {
+	if got := a.inputValue(); got != want {
 		t.Errorf("the wheel changed the input to %q", got)
+	}
+}
+
+// inputRow is a screen line showing one of inputLines' rows.
+var inputRow = regexp.MustCompile(`\bin\d+\b`)
+
+// showsRow is whether the screen shows the input row holding row alone,
+// so in1 is not taken for in10.
+func showsRow(s, row string) bool {
+	for _, l := range strings.Split(s, "\n") {
+		if f := strings.Fields(l); len(f) == 2 && f[0] == ">" && f[1] == row {
+			return true
+		}
+	}
+	return false
+}
+
+// The input grows with its value to a third of the screen, no fewer than
+// five rows on a short one and no more than fifteen on a tall one.
+func TestTheInputGrowsToAThirdOfTheScreen(t *testing.T) {
+	for _, c := range []struct{ height, rows int }{{30, 10}, {12, 5}, {60, 15}} {
+		a := newApp(t, cfgWith(say(nil, nil, "hi")))
+		a.resize(100, c.height)
+		a.inputLines(20)
+		s := a.screen()
+		shown := 0
+		for _, l := range strings.Split(s, "\n") {
+			if inputRow.MatchString(l) {
+				shown++
+			}
+		}
+		if shown != c.rows {
+			t.Errorf("on a screen of %d rows the input shows %d rows of 20, want %d:\n%s", c.height, shown, c.rows, s)
+		}
 	}
 }
 

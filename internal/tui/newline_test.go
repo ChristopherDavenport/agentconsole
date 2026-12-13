@@ -40,8 +40,9 @@ func TestNewlineKeysBreakTheInputsLine(t *testing.T) {
 	}
 }
 
-// inputRows is how many rows the input shows before it scrolls.
-const inputRows = 5
+// inputRows is how many rows the input shows before it scrolls on the
+// harness's screen: a third of its 30 rows.
+const inputRows = 10
 
 // A typed line break is not held to the rows the input shows: the value
 // grows past them and scrolls, as a paste does.
