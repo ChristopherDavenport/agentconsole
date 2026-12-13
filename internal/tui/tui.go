@@ -251,6 +251,9 @@ type Model struct {
 	inputY int
 	// drawn is the screen the viewport's content was last laid out for.
 	drawn screen
+	// filledWidth is the width the conversation's content was last laid
+	// out at, for resize to tell whether it still fits.
+	filledWidth int
 	// note is the last thing a client action did, shown on the status line
 	// until the next one.
 	note string
@@ -1205,7 +1208,18 @@ func (m *Model) send() (tea.Model, tea.Cmd) {
 
 // relayout sizes the parts and refills the viewport, keeping it at the
 // bottom if it was there.
-func (m *Model) relayout() {
+func (m *Model) relayout() { m.layoutParts(true) }
+
+// resize sizes the parts and keeps the viewport's content when nothing it
+// is drawn from has changed: a key in the input changes only how tall the
+// input is, and laying the whole conversation out again for it costs
+// what the session's length costs. The conversation's content is filled
+// again when it was last filled at another width, or on another screen.
+func (m *Model) resize() { m.layoutParts(false) }
+
+// layoutParts sizes the parts and, with fill or when the content on hand
+// was not laid out for this screen and width, refills the viewport.
+func (m *Model) layoutParts(fill bool) {
 	if !m.ready {
 		return
 	}
@@ -1232,6 +1246,12 @@ func (m *Model) relayout() {
 	used += len(m.openLines()) + len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
+	if !fill && m.screen == screenConversation && m.drawn == m.screen && m.filledWidth == m.width {
+		if atBottom {
+			m.vp.GotoBottom()
+		}
+		return
+	}
 	if m.screen == screenKeys {
 		m.setContent(wrap(renderKeys(m.copyKeys, m.pasteKeys, m.apart), max(m.width, 10)))
 		if m.drawn != m.screen {
@@ -1255,6 +1275,7 @@ func (m *Model) relayout() {
 	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
 	m.setContent(content)
 	m.spans = spans
+	m.filledWidth = m.width
 	switch {
 	case m.reveal && m.curEntry != "":
 		for _, sp := range spans {
@@ -1546,7 +1567,7 @@ func (m *Model) updateInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	m.in, cmd = m.in.Update(msg)
 	m.dropBidi()
-	m.relayout()
+	m.resize()
 	return tea.Batch(cmd, m.askCompletion())
 }
 
