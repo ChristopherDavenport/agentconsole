@@ -28,7 +28,7 @@ func TestADeliveredSubAgentResultIsDrawnAsItsToolsRow(t *testing.T) {
 		"[Background task sub-agent (id task-3, call toolu_1) finished after 3m.]\nThis is the result of work you started.\n<<<delivered-data\n# Answer\n\nthe findings\nmore\ndelivered-data>>>")
 	m := view.Model{Rows: []view.Row{call, res}}
 
-	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{})
+	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
 	got := plain(out)
 	for _, want := range []string{"↩ task task-3 finished after 3m (call above)", "· 4 lines (ctrl+o)", "→ result below", "not your words"} {
 		if !strings.Contains(got, want) {
@@ -39,7 +39,7 @@ func TestADeliveredSubAgentResultIsDrawnAsItsToolsRow(t *testing.T) {
 		t.Errorf("the framing is drawn:\n%s", got)
 	}
 
-	out, _ = renderRows(m, opts{output: true}, nil, nil, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{})
+	out, _ = renderRows(m, opts{output: true}, nil, nil, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
 	got = plain(out)
 	if !strings.Contains(got, "the findings") || !strings.Contains(got, "more") {
 		t.Errorf("expanded, want the payload in:\n%s", got)
@@ -77,7 +77,7 @@ func TestADeliveredResultCutsItsCommandAndNamesNoAbsentCall(t *testing.T) {
 	d := &view.Delivery{Kind: view.DeliveryProcess, ID: "4", Outcome: "exited with status 1", Took: "9s", Command: long}
 	res := resultRow("e2", "toolu_gone", d, &agentsession.Trigger{Kind: "background-exit", Ref: "4"}, "[x]\nThis is the result.\n<<<delivered-data\n\ndelivered-data>>>")
 	m := view.Model{Rows: []view.Row{res}}
-	out, _ := renderRows(m, opts{}, nil, nil, 200, "", "", newMarkdown(), asksOf(m, nil), outlineState{})
+	out, _ := renderRows(m, opts{}, nil, nil, 200, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
 	got := plain(out)
 	if !strings.Contains(got, strings.Repeat("x", commandRunes)+"…") || strings.Contains(got, strings.Repeat("x", commandRunes+1)) {
 		t.Errorf("the command is not cut to %d runes:\n%s", commandRunes, got)
@@ -129,7 +129,7 @@ func TestCtrlLJumpsBetweenAResultAndItsCall(t *testing.T) {
 
 // mustRender is the conversation of m drawn at 120 columns, expanded or not.
 func mustRender(m view.Model, o opts) string {
-	out, _ := renderRows(m, o, nil, nil, 120, "", "", newMarkdown(), asksOf(m, nil), outlineState{})
+	out, _ := renderRows(m, o, nil, nil, 120, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
 	return out
 }
 
@@ -145,7 +145,7 @@ func TestADeliveredResultTakesItsCallsColor(t *testing.T) {
 	draw := func(m view.Model) string {
 		a := asksOf(m, nil)
 		a.origin = origins
-		out, _ := renderRows(m, opts{}, nil, nil, 120, "", "", newMarkdown(), a, outlineState{})
+		out, _ := renderRows(m, opts{}, nil, nil, 120, "", "", newMarkdown(), a, outlineState{}, nil)
 		return out
 	}
 	call := callRow("e1", view.Call{CallID: "toolu_b", Name: "bash", Args: `{"command":"make"}`, State: view.CallEnded, Committed: true, Output: "started"})

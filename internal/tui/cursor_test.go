@@ -164,7 +164,7 @@ func TestAPressOnABusyTurnSaysSoAndKeepsTheFold(t *testing.T) {
 func TestABareHeadThatCleansToNothingFallsBack(t *testing.T) {
 	tools := toolview.Renderers{"bash": nothing{}}
 	m := view.Model{Rows: []view.Row{callRow("e1", view.Call{CallID: "c1", Name: "bash", Args: `{"command":"ls"}`, State: view.CallEnded, Output: strings.Repeat("x\n", 8), Committed: true})}}
-	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	if got := plain(out); !strings.Contains(got, `○ bash command="ls"`) {
 		t.Errorf("no fallback:\n%s", got)
 	}
@@ -194,7 +194,7 @@ func TestASummarizersLongLineIsCutToTheWidth(t *testing.T) {
 		if open {
 			quiet["e_c1"] = true
 		}
-		out, _ := renderRows(m, opts{}, nil, nil, 50, "", "", newMarkdown(), asks{}, outlineState{quiet: quiet, sums: toolview.Summarizers{"bash": longSum{}}})
+		out, _ := renderRows(m, opts{}, nil, nil, 50, "", "", newMarkdown(), asks{}, outlineState{quiet: quiet, sums: toolview.Summarizers{"bash": longSum{}}}, nil)
 		n := 0
 		for _, l := range strings.Split(plain(out), "\n") {
 			if strings.Contains(l, "word") {

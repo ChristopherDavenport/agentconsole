@@ -123,8 +123,9 @@ func inheritedLine(o view.Origin) string {
 // spin is the spinner's frame, drawn in the dot of the calls in
 // motion. md renders the assistant's messages. The spans say where each committed row's block sits, so the
 // viewport can scroll to the selected one and a click can find the row
-// under it.
-func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Renderers, width int, sel, spin string, md *markdown, ask asks, gp outlineState) (content string, spans []rowSpan) {
+// under it. rc keeps the blocks of settled rows between layouts (rowcache.go),
+// nil for none.
+func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Renderers, width int, sel, spin string, md *markdown, ask asks, gp outlineState, rc *rowCache) (content string, spans []rowSpan) {
 	if width < 10 {
 		width = 10
 	}
@@ -141,17 +142,17 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		any, header, work bool
 		height            int
 	}
-	// add lays one drawn block out: wrapped, with the gutter's marker
-	// when it is the selected one, and a span for entry if it has one.
-	// A blank line goes between blocks, but none between a header and
-	// what is under it, nor between two lines of work that are one line
-	// each, collapsed: a list of calls and thoughts that only say what
-	// ran reads as a list, while a message, a call that draws a body (a
-	// diff, an excerpt) and reasoning shown stand apart.
-	add := func(b, entry string, it item, deco int, role string) {
+	// place lays one block of h lines out, b being wrapped already: with
+	// the gutter's marker when it is the selected one, and a span for
+	// entry if it has one. A blank line goes between blocks, but none
+	// between a header and what is under it, nor between two lines of work
+	// that are one line each, collapsed: a list of calls and thoughts that
+	// only say what ran reads as a list, while a message, a call that draws
+	// a body (a diff, an excerpt) and reasoning shown stand apart. The
+	// gutter adds no line, so h is the height before it.
+	place := func(b string, h int, entry string, it item, deco int, role string) {
 		header := it.kind == itemTurn
 		work := it.kind == itemQuiet || (it.kind == itemRow && workRow(m.Rows[it.row]))
-		b = wrap(b, w)
 		if sel != "" {
 			mark := "  "
 			if entry != "" && entry == sel {
@@ -167,7 +168,6 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			}
 			b = strings.Join(ls, "\n")
 		}
-		h := lipgloss.Height(b)
 		gap := "\n\n"
 		switch {
 		case !prev.any:
@@ -186,9 +186,15 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		if entry != "" || deco > 0 {
 			spans = append(spans, rowSpan{entry: entry, start: at, height: h, deco: deco, role: role})
 		}
-		out.WriteString(gap + b)
+		out.WriteString(gap)
+		out.WriteString(b)
 		at += h
 		prev.any, prev.header, prev.work, prev.height = true, header, work, h
+	}
+	// add lays out a block wrapped to w, see place.
+	add := func(b, entry string, it item, deco int, role string) {
+		b, h := rc.wrapped(b, w)
+		place(b, h, entry, it, deco, role)
 	}
 	if o := m.Origin; o.Inherited > 0 {
 		// A child that began from its parent's conversation: one line
@@ -202,6 +208,9 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		prev.any, prev.height = true, lipgloss.Height(b)
 		at += prev.height
 	}
+	// The conversation's text is the size of the last layout's, near
+	// enough: one allocation for it, not a regrow per block.
+	rc.growTo(&out)
 	for _, it := range layout(m, gp) {
 		switch it.kind {
 		case itemTurn:
@@ -222,12 +231,34 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 				// files, which can be kilobytes.
 				ro.output = flips[r.EntryID].output
 			}
-			if b := renderRow(r, ro, tools, spin, w, md, ask); b != "" {
+			// A settled row's block is kept from the layout before (rowcache.go).
+			linked, hasLinked, settled := settledRow(r, ask)
+			var blk rowBlock
+			hit := false
+			if settled {
+				k := rowKey{entry: r.EntryID, o: ro, w: w, pal: ask.pal, mdGen: md.gen, resultBack: r.Call != nil && ask.results[r.Call.CallID]}
+				blk, hit = rc.get(k, r, linked, hasLinked)
+				if !hit {
+					blk = rowBlock{row: r, linked: linked, hasLinked: hasLinked, b: renderRow(r, ro, tools, spin, w, md, ask)}
+					if blk.b != "" {
+						blk.b = wrap(blk.b, w)
+						blk.h = lipgloss.Height(blk.b)
+					}
+					rc.put(k, blk)
+				}
+			} else {
+				blk.b = renderRow(r, ro, tools, spin, w, md, ask)
+				if blk.b != "" {
+					blk.b = wrap(blk.b, w)
+					blk.h = lipgloss.Height(blk.b)
+				}
+			}
+			if blk.b != "" {
 				deco, role := 0, roleWord(r, ro)
 				if role != "" {
 					deco = 2 // dotted's dot and space, or its indent
 				}
-				add(b, it.stop, it, deco, role)
+				place(blk.b, blk.h, it.stop, it, deco, role)
 			}
 		}
 	}
@@ -242,6 +273,8 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 		out.WriteString(b)
 	}
 	md.sweep()
+	rc.sweep()
+	rc.noteSize(out.Len())
 	return out.String(), spans
 }
 

@@ -46,6 +46,11 @@ type markdown struct {
 	// light one (WithMarkdownCode).
 	inline    [2]string
 	renderers map[int]goldmark.Markdown
+	// gen is the theme's generation: it goes up each time the colors the
+	// rendering draws in change (setDark, setInline, the terminal's
+	// profile), so a row's block rendered in one theme is not kept for
+	// another. The row cache keys on it (rowKey.mdGen).
+	gen int
 	// cache is what the last layout rendered; used what this one has so
 	// far, which replaces it at the layout's end.
 	cache, used map[mdKey]string
@@ -100,6 +105,7 @@ func (r *markdown) setDark(dark bool) {
 		return
 	}
 	r.dark = dark
+	r.gen++
 	r.renderers = map[int]goldmark.Markdown{}
 	r.cache, r.used = map[mdKey]string{}, map[mdKey]string{}
 }
@@ -114,6 +120,7 @@ func (r *markdown) setInline(dark, light string) {
 		light = r.inline[1]
 	}
 	r.inline = [2]string{dark, light}
+	r.gen++
 	r.renderers = map[int]goldmark.Markdown{}
 	r.cache, r.used = map[mdKey]string{}, map[mdKey]string{}
 }

@@ -52,13 +52,13 @@ func longRow(id, resp string) view.Row {
 func TestALoudRenderersCallIsNeverFolded(t *testing.T) {
 	tools := toolview.Renderers{"edit": change{}}
 	m := view.Model{Rows: []view.Row{quietRow("c1", "bash", "r1"), editRow("c2", "r2"), quietRow("c3", "bash", "r3")}}
-	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)})
+	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)}, nil)
 	got := plain(out)
 	if !strings.Contains(got, "turns 1–3 · 3 calls") || !strings.Contains(got, "○ edit a.go\n  - old\n  + new") || strings.Count(got, "○ ran 1 bash") != 2 {
 		t.Errorf("the edit is not a row with its change between two summaries:\n%s", got)
 	}
 	// Without the renderer saying so, a short output folds.
-	out, _ = renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	out, _ = renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	if got := plain(out); !strings.Contains(got, "○ ran 2 bash, 1 edit") || strings.Contains(got, "- old") {
 		t.Errorf("a call nothing keeps out did not fold:\n%s", got)
 	}
@@ -75,7 +75,7 @@ func TestARendererWhoseLoudPanicsIsNotLoud(t *testing.T) {
 	}
 	tools := toolview.Renderers{"edit": brokenLoud{}}
 	m := view.Model{Rows: []view.Row{quietRow("c1", "bash", "r1"), editRow("c2", "r2")}}
-	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)})
+	out, _ := renderRows(m, opts{}, nil, tools, 80, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)}, nil)
 	if got := plain(out); !strings.Contains(got, "○ ran 1 bash, 1 edit") {
 		t.Errorf("the call of a renderer whose Loud panics did not fold:\n%s", got)
 	}
@@ -92,7 +92,7 @@ func TestOneLineCallsAreAListAndATallerOneStandsApart(t *testing.T) {
 		assistantRow("m9", "r4", "done"),
 	}}
 	for _, sel := range []string{"", "e_b"} {
-		out, spans := renderRows(m, opts{}, nil, tools, 80, sel, "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)})
+		out, spans := renderRows(m, opts{}, nil, tools, 80, sel, "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)}, nil)
 		lines := strings.Split(plain(out), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimRight(lines[i], " ")
@@ -142,11 +142,11 @@ func TestACountThatDoesNotFitStaysUnderItsCall(t *testing.T) {
 	long := callRow("e_l", view.Call{CallID: "l", Name: "bash", Args: `{"command":"` + strings.Repeat("go test ./... && ", 3) + `true"}`, State: view.CallEnded, Committed: true, Output: strings.Repeat("x\n", 8)})
 	long.ResponseID = "r1"
 	m := view.Model{Rows: []view.Row{long}}
-	wide, _ := renderRows(m, opts{}, nil, nil, 200, "", "", newMarkdown(), asks{}, outlineState{})
+	wide, _ := renderRows(m, opts{}, nil, nil, 200, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	if got := plain(wide); !strings.Contains(got, `true"  · 8 lines (ctrl+o)`) {
 		t.Errorf("wide: the count is not on the call's line:\n%s", got)
 	}
-	narrow, _ := renderRows(m, opts{}, nil, nil, 60, "", "", newMarkdown(), asks{}, outlineState{})
+	narrow, _ := renderRows(m, opts{}, nil, nil, 60, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	if got := plain(narrow); !strings.Contains(got, "\n  · 8 lines (ctrl+o)") {
 		t.Errorf("narrow: the count is not whole on a line under the call:\n%s", got)
 	}
@@ -208,7 +208,7 @@ func TestAddedAndRemovedLinesAreBands(t *testing.T) {
 	// the width.
 	tools := toolview.Renderers{"edit": change{}}
 	m := view.Model{Rows: []view.Row{editRow("c1", "r1")}}
-	out, _ := renderRows(m, opts{}, nil, tools, 40, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)})
+	out, _ := renderRows(m, opts{}, nil, tools, 40, "", "", newMarkdown(), asks{}, outlineState{loud: loudOf(tools)}, nil)
 	for _, l := range strings.Split(out, "\n") {
 		if ansi.StringWidth(l) > 40 {
 			t.Errorf("a line is wider than the screen: %q", l)
@@ -232,7 +232,7 @@ func TestCollapsedReasoningAndCallsAreAList(t *testing.T) {
 		reasoningRow("t2", "r2", "then this"), longRow("b", "r2"),
 		assistantRow("m9", "r3", "done"),
 	}}
-	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	want := strings.Join([]string{
 		"turns 1–2 · 2 calls",
 		"▸ reasoning (10 chars, ctrl+r to show)",
@@ -247,7 +247,7 @@ func TestCollapsedReasoningAndCallsAreAList(t *testing.T) {
 		t.Errorf("collapsed, drawn\n%s\nwant\n%s", got, want)
 	}
 	// Shown, reasoning is a block of its own, with a blank line around it.
-	out, _ = renderRows(m, opts{reasoning: true}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	out, _ = renderRows(m, opts{reasoning: true}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	if got := plain(out); !strings.Contains(got, "▾ reasoning\nlook first\n\n○ bash") || !strings.Contains(got, "(ctrl+o)\n\n▾ reasoning\nthen this") {
 		t.Errorf("shown reasoning does not stand apart:\n%s", got)
 	}

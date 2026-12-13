@@ -30,7 +30,7 @@ func TestAForkedChildOpensWithALineForWhatItInherited(t *testing.T) {
 		{name: "an ordinary fork", m: view.Model{Origin: view.Origin{ParentSession: origin.ParentSession, Base: origin.Base}, Rows: []view.Row{row}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, spans := renderRows(tc.m, opts{}, nil, nil, 120, tc.sel, "", newMarkdown(), asks{}, outlineState{})
+			out, spans := renderRows(tc.m, opts{}, nil, nil, 120, tc.sel, "", newMarkdown(), asks{}, outlineState{}, nil)
 			lines := strings.Split(ansi.Strip(out), "\n")
 			has := strings.Contains(lines[0], "forked from session 0193aaaa at entry 01234567: 7 entries")
 			if has != tc.line {

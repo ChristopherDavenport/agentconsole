@@ -5,6 +5,22 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- A long session no longer slows typing, the spinner or scrolling. A
+  key in the input resizes the conversation's viewport and keeps its
+  content, where it laid the whole conversation out again. A layout
+  keeps the drawn blocks of settled rows (committed, with no call in
+  motion, in the background or asked about) and the wrapping of turn
+  headers and quiet lines, so a spinner tick or a streamed delta draws
+  only what changed. The conversation is paged by the TUI's own
+  viewport, which measures only the lines on screen; bubbles' measured
+  every line on each refill for a horizontal scroll the TUI never uses.
+  At 800 turns (26,000 lines) a key went from 267 ms to 0.06 ms, a
+  spinner tick or a model update from 267 ms to 13 ms.
+
 ## v0.0.38 - 2026-12-10
 
 ### Added
