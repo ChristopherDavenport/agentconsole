@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
@@ -41,6 +43,9 @@ type rowBlock struct {
 // block a hit returns is the one a fresh render would draw.
 type rowCache struct {
 	cache, used map[rowKey]rowBlock
+	// wraps and wrapsUsed are the same for the blocks drawn outside the
+	// rows, by their text and width (wrapped).
+	wraps, wrapsUsed map[wrapKey]rowBlock
 	// hits counts the blocks served from the cache, for the tests.
 	hits int
 	// lastSize is the length of the conversation renderRows drew last, the
@@ -107,12 +112,44 @@ func (c *rowCache) put(k rowKey, blk rowBlock) {
 	c.used[k] = blk
 }
 
+// wrapKey is a block drawn outside the rows (a turn's header, a quiet
+// run's line) and the width it is wrapped to.
+type wrapKey struct {
+	s string
+	w int
+}
+
+// wrapped is s wrapped to w and the number of its lines. A wrapping is a
+// function of the text and the width alone, so the blocks drawn outside
+// the rows are kept by their text, in the same two generations as the
+// rows' blocks. A nil cache wraps every time.
+func (c *rowCache) wrapped(s string, w int) (string, int) {
+	if c == nil {
+		b := wrap(s, w)
+		return b, lipgloss.Height(b)
+	}
+	k := wrapKey{s, w}
+	blk, ok := c.wrapsUsed[k]
+	if !ok {
+		if blk, ok = c.wraps[k]; !ok {
+			blk.b = wrap(s, w)
+			blk.h = lipgloss.Height(blk.b)
+		}
+		if c.wrapsUsed == nil {
+			c.wrapsUsed = map[wrapKey]rowBlock{}
+		}
+		c.wrapsUsed[k] = blk
+	}
+	return blk.b, blk.h
+}
+
 // sweep ends a layout: what it did not draw is dropped.
 func (c *rowCache) sweep() {
 	if c == nil {
 		return
 	}
 	c.cache, c.used = c.used, map[rowKey]rowBlock{}
+	c.wraps, c.wrapsUsed = c.wrapsUsed, map[wrapKey]rowBlock{}
 }
 
 // settledRow is whether row r is settled, so its block may be cached, and

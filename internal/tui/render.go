@@ -193,8 +193,8 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	}
 	// add lays out a block wrapped to w, see place.
 	add := func(b, entry string, it item, deco int, role string) {
-		b = wrap(b, w)
-		place(b, lipgloss.Height(b), entry, it, deco, role)
+		b, h := rc.wrapped(b, w)
+		place(b, h, entry, it, deco, role)
 	}
 	if o := m.Origin; o.Inherited > 0 {
 		// A child that began from its parent's conversation: one line
