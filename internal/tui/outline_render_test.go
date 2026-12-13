@@ -29,7 +29,7 @@ func TestARunningCallIsNotSummarized(t *testing.T) {
 	running := callRow("e_3", view.Call{CallID: "c3", Name: "bash", Args: `{"command":"sleep 9"}`, State: view.CallRunning})
 	running.ResponseID = "r3"
 	m := view.Model{Rows: []view.Row{quietRow("c1", "bash", "r1"), quietRow("c2", "bash", "r2"), running}}
-	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+	out, _ := renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	got := plain(out)
 	for _, want := range []string{"turns 1–3 · 3 calls", "○ ran 2 bash (ctrl+o to expand)", "bash command=", "[running]"} {
 		if !strings.Contains(got, want) {
@@ -41,7 +41,7 @@ func TestARunningCallIsNotSummarized(t *testing.T) {
 	}
 	// Expanded, the quiet run shows its two calls as rows, with no header
 	// between them though they are of two turns.
-	out, _ = renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{quiet: map[string]bool{"e_c1": true}})
+	out, _ = renderRows(m, opts{}, nil, nil, 80, "", "", newMarkdown(), asks{}, outlineState{quiet: map[string]bool{"e_c1": true}}, nil)
 	got = plain(out)
 	if !strings.Contains(got, "▾ ran 2 bash (ctrl+o to collapse)") || strings.Count(got, "○ bash") != 2 || strings.Contains(got, "turn 1 ·") || strings.Contains(got, "turn 2 ·") {
 		t.Errorf("expanded:\n%s", got)
@@ -76,7 +76,7 @@ func TestATurnHeaderIsOneLineWithNoGapUnderIt(t *testing.T) {
 	}
 
 	m := view.Model{Rows: []view.Row{assistantRow("m1", "r1", "hello"), assistantRow("m2", "r2", "bye")}}
-	out, spans := renderRows(m, opts{}, nil, nil, 40, "", "", newMarkdown(), asks{}, outlineState{})
+	out, spans := renderRows(m, opts{}, nil, nil, 40, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 	lines := strings.Split(plain(out), "\n")
 	if !strings.HasPrefix(lines[0], "turn 1 · answer") || !strings.HasPrefix(lines[1], "● hello") {
 		t.Errorf("a gap under the header:\n%q", lines)
@@ -88,7 +88,7 @@ func TestATurnHeaderIsOneLineWithNoGapUnderIt(t *testing.T) {
 	}
 	// A folded header has nothing under it: the next header is a block of
 	// its own, a blank line below.
-	out, spans = renderRows(m, opts{}, nil, nil, 40, "", "", newMarkdown(), asks{}, outlineState{folded: map[string]bool{"r1": true}})
+	out, spans = renderRows(m, opts{}, nil, nil, 40, "", "", newMarkdown(), asks{}, outlineState{folded: map[string]bool{"r1": true}}, nil)
 	lines = strings.Split(plain(out), "\n")
 	if !strings.HasPrefix(lines[0], "▸ turn 1") || strings.TrimSpace(lines[1]) != "" || !strings.HasPrefix(lines[2], "turn 2") {
 		t.Errorf("folded then header:\n%q", lines)

@@ -128,7 +128,7 @@ func TestOnlyTheRowsFlipOpensTheInstructions(t *testing.T) {
 	text := instructionsText([2]string{"AGENTS.md", "# Rules\n"})
 	m := view.Model{Rows: []view.Row{instructionsMsg("u1", text, agentsmd("AGENTS.md"))}}
 	draw := func(o opts, flips map[string]opts) string {
-		out, _ := renderRows(m, o, flips, nil, 80, "", "", newMarkdown(), asks{}, outlineState{})
+		out, _ := renderRows(m, o, flips, nil, 80, "", "", newMarkdown(), asks{}, outlineState{}, nil)
 		return plain(out)
 	}
 	if got := draw(opts{output: true}, nil); !strings.HasPrefix(got, "▸ instructions") {

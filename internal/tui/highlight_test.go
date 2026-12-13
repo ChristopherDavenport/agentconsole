@@ -112,7 +112,7 @@ func TestCodeInAChangeIsColoredOverItsBand(t *testing.T) {
 	draw := func(p colorprofile.Profile) string {
 		md := newMarkdown()
 		md.profile = p
-		out, _ := renderRows(m, opts{}, nil, tools, 60, "", "", md, asks{}, outlineState{loud: loudOf(tools)})
+		out, _ := renderRows(m, opts{}, nil, tools, 60, "", "", md, asks{}, outlineState{loud: loudOf(tools)}, nil)
 		return out
 	}
 	out := draw(colorprofile.TrueColor)

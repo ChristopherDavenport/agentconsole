@@ -183,6 +183,9 @@ type Model struct {
 	tools toolview.Renderers
 	// sums are the summarizers of quiet runs, by tool name.
 	sums toolview.Summarizers
+	// rows keeps the rendered blocks of the settled rows between layouts
+	// (rowcache.go).
+	rows *rowCache
 
 	// screen is the conversation or the tree; pane the detail under the
 	// conversation; frozen a read-only look at another line, nil when the
@@ -361,6 +364,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		in:          in,
 		spinner:     spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		md:          newMarkdown(),
+		rows:        &rowCache{},
 		flips:       map[string]opts{},
 		quietOpen:   map[string]bool{},
 		turnsFolded: map[string]bool{},
@@ -671,6 +675,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.wantPane()
 	case tea.ColorProfileMsg:
 		m.md.profile = msg.Profile
+		m.md.gen++ // the colors drawn change: the row cache must not keep them
 		m.relayout()
 		return m, nil
 	case tea.KeyboardEnhancementsMsg:
@@ -1272,7 +1277,7 @@ func (m *Model) layoutParts(fill bool) {
 	ask := asksOf(m.shown(), m.offers)
 	ask.now, ask.timeout = m.now(), m.callTimeout
 	ask.pal, ask.origin = m.pal, m.origin
-	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState())
+	content, spans := renderRows(m.shown(), m.o, m.flips, m.tools, m.width, m.curEntry, m.spinner.View(), m.md, ask, m.outlineState(), m.rows)
 	m.setContent(content)
 	m.spans = spans
 	m.filledWidth = m.width
