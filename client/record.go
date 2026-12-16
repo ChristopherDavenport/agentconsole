@@ -19,7 +19,8 @@ import (
 //
 // The followed session is rec's at the call: a head move rebases the
 // recorder within its session, which a follower sees as a head change.
-// The record is a [Lister] too, listing through the store's List.
+// The record is a [Lister] too, listing through the store's List, and a
+// [SessionFollower], following through the store's Follow.
 func RecordOf(rec *session.Recorder) (Record, error) {
 	f, ok := rec.Store().(agentsession.Follower)
 	if !ok {
@@ -54,6 +55,15 @@ type record struct {
 
 func (r record) Follow(ctx context.Context, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
 	return r.store.Follow(ctx, r.rec.SessionID(), from)
+}
+
+// FollowSession follows the session on the recorder's store, so it
+// works beside whatever writes it, as Follow does.
+func (r record) FollowSession(ctx context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
+	if id == "" {
+		id = r.rec.SessionID()
+	}
+	return r.store.Follow(ctx, id, from)
 }
 
 func (record) Verified() bool { return true }

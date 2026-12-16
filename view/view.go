@@ -1110,7 +1110,7 @@ func (v *View) landLink(x *agentsession.LinkEntry) {
 	if slices.ContainsFunc(v.links, func(l Link) bool { return l.Entry == x.ID }) {
 		return
 	}
-	v.links = append(v.links, Link{Rel: x.Rel, Session: x.Session, CallID: x.CallID, Entry: x.ID, URL: x.URL, Task: x.Task, Context: x.Context})
+	v.links = append(v.links, Link{Rel: x.Rel, Session: x.Session, CallID: x.CallID, SpawnID: x.SpawnID, Entry: x.ID, Time: x.Timestamp, URL: x.URL, Task: x.Task, Context: x.Context})
 }
 
 // callee reports whether a link of the relation names a call's callee.

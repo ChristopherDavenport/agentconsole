@@ -48,8 +48,13 @@ type Link struct {
 	// CallID is the call that spawned a subsession or reached a peer,
 	// when the link says.
 	CallID string
+	// SpawnID is set instead of CallID on the link to a child the host
+	// started itself, and not a call.
+	SpawnID string
 	// Entry is the link entry's own ID.
 	Entry string
+	// Time is when the link entry was written.
+	Time time.Time
 	// URL, Task and Context name a callee in another system, reached
 	// over a protocol such as A2A, on a subsession or peer link: the
 	// endpoint the call was sent to, the callee's task (empty when it
