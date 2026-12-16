@@ -1669,15 +1669,14 @@ func wrapLine(runes []rune, width int) [][]rune {
 
 func repeatSpaces(n int) []rune { return []rune(strings.Repeat(" ", n)) }
 
+// truncate is s, one line, cut to w columns; a w of none cuts nothing. It
+// reads no further than the cut, so a long line (a provider's error, a
+// host's reply) costs a frame no more than a short one.
 func truncate(s string, w int) string {
-	if w <= 0 || lipgloss.Width(s) <= w {
+	if w <= 0 {
 		return s
 	}
-	r := []rune(s)
-	for len(r) > 0 && lipgloss.Width(string(r)) > w {
-		r = r[:len(r)-1]
-	}
-	return string(r)
+	return ansi.Truncate(s, w, "")
 }
 
 // beginAnswerText clears the input for a refusal's reason or a note,
