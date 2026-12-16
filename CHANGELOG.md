@@ -5,6 +5,14 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- A long line cut to the screen, such as an error of several kilobytes,
+  no longer slows every key and redraw. It was cut a character at a time,
+  measuring the whole rest each time; it is now cut in one pass.
+
 ## v0.0.39 - 2026-12-13
 
 ### Changed
