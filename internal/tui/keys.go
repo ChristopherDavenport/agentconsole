@@ -65,8 +65,9 @@ var keyGroups = []keyGroup{
 		{"Esc  q  Ctrl-T", "back to the conversation"},
 	}},
 	{"Read-only view", [][2]string{
-		{"Esc", "back to the live session"},
-		{"c", "continue from the cursor's row, or the branch's tip"},
+		{"Esc", "back one level, and from the first to the live session"},
+		{"c", "on a branch: continue from the cursor's row, or the branch's tip"},
+		{"Ctrl-C", "in a view of another session: copy the selection when one is drawn, else back one level; it cancels and quits nothing"},
 	}},
 }
 

@@ -249,13 +249,19 @@ func newAppOn(t *testing.T, cfg agentturn.Config, start starter) *app {
 // policy of its own, so cfg's hooks decide.
 func newAppWith(t *testing.T, cfg agentturn.Config, start starter, wrap func(agentturn.Control) agentturn.Control, opts ...tui.Option) *app {
 	t.Helper()
-	return newAppFrom(t, start, func(ctx context.Context, rec *session.Recorder) (*agentkit.Kit, *agentturn.Agent, error) {
+	return newAppFrom(t, start, plainKit(cfg), wrap, opts...)
+}
+
+// plainKit builds the agent of cfg as it is written, beside a kit with no
+// policy of its own.
+func plainKit(cfg agentturn.Config) func(context.Context, *session.Recorder) (*agentkit.Kit, *agentturn.Agent, error) {
+	return func(ctx context.Context, rec *session.Recorder) (*agentkit.Kit, *agentturn.Agent, error) {
 		kit, err := agentkit.New(ctx, agentkit.WithModel(cfg.Model, cfg.ModelName), agentkit.WithRecorder(rec), agentkit.WithQuestionEvents())
 		if err != nil {
 			return nil, nil, err
 		}
 		return kit, agentturn.New(cfg), nil
-	}, wrap, opts...)
+	}
 }
 
 // newKitApp is an app whose agent a kit built with kopts assembles: its

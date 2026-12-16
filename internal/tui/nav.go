@@ -58,6 +58,10 @@ type frozen struct {
 	model   view.Model
 	// other is set when it is not the followed session.
 	other bool
+	// followed is set when the view follows the session's record
+	// (follow.go), and stopped says why it no longer does.
+	followed bool
+	stopped  string
 	// select is the row the view opens with the cursor on: the entry a
 	// fork was made at, in its origin.
 	selected string
@@ -404,10 +408,22 @@ func (m *Model) paneKey() string {
 		if entry == "" {
 			return ""
 		}
-		key := sh.Session + "|" + sh.Tail + "|" + entry
+		// A followed child that runs moves its tail with every entry:
+		// the detail waits for its row's call to move, or the run's end.
+		tail, child := sh.Tail, m.followGoing()
+		if child {
+			tail = "going"
+		}
+		key := sh.Session + "|" + tail + "|" + entry
 		for _, row := range sh.Rows {
-			if row.EntryID == entry && row.Call != nil && !row.Call.Committed {
+			if row.EntryID != entry || row.Call == nil {
+				continue
+			}
+			if !row.Call.Committed {
 				key += fmt.Sprintf("|%d", sh.Entries)
+			}
+			if child {
+				key += fmt.Sprintf("|%v", row.Call.State)
 			}
 		}
 		return key
@@ -415,7 +431,7 @@ func (m *Model) paneKey() string {
 		// While a run goes the pane would be recomputed for every entry;
 		// it waits for the run, and the model's own status shows progress.
 		size := sh.Entries
-		if m.frozen == nil && m.running() && m.panes.have != "" {
+		if (m.frozen == nil && m.running() || m.followGoing()) && m.panes.have != "" {
 			size = -1
 		}
 		return fmt.Sprintf("session|%s|%s|%d", sh.Session, sh.Tail, size)
@@ -514,36 +530,18 @@ func (m *Model) paneLines() []string {
 	return out
 }
 
-// openMsg is a read-only view that is ready.
+// openMsg is a read-only view that is ready, or why it is not.
 type openMsg struct {
 	frozen *frozen
 	err    error
-}
-
-// open reads a session and shows the line ending at leaf, read-only. An
-// empty leaf is the session's own head; mark, when the line holds it, is
-// where the cursor starts, and when it does not the line is the one ending
-// at mark, so a fork's origin opens on its own head with the fork point
-// marked, or on the fork point when the origin has gone on elsewhere.
-func (m *Model) open(title, sessionID, leaf, mark string) tea.Cmd {
-	rec, ctx, live := m.rec, m.ctx, m.view.Session
-	return func() tea.Msg {
-		s, err := rec.Read(ctx, sessionID)
-		if err != nil {
-			return openMsg{err: fmt.Errorf("open %s: %w", title, err)}
-		}
-		mod := view.At(s, leaf)
-		sel := ""
-		if mark != "" {
-			if slices.Contains(selectable(mod, outlineState{all: true}), mark) {
-				sel = mark
-			} else if _, ok := s.Entry(mark); ok {
-				mod = view.At(s, mark)
-				sel = mark
-			}
-		}
-		return openMsg{frozen: &frozen{title: title, session: s.ID(), model: mod, other: s.ID() != live, selected: sel}}
-	}
+	// seq is the open's number: one overtaken is dropped.
+	seq int
+	// from is where the person was when it was asked for, and deeper
+	// that it opens over that view rather than in place of the stack.
+	from   viewLevel
+	deeper bool
+	// follow is the follow the view goes on with, nil for a snapshot.
+	follow *follow
 }
 
 // continueMsg says ContinueFrom returned.
@@ -793,26 +791,61 @@ func (m *Model) openTreeItem() tea.Cmd {
 		m.setNote(it.closed)
 		return nil
 	}
+	from := m.place()
 	m.screen = screenConversation
 	if it.branch && it.leaf == m.view.Leaf {
-		m.frozen = nil // the head's own line is the live view
+		m.dropViews() // the head's own line is the live view
 		m.keepCursor()
 		m.relayout()
 		return nil
 	}
 	m.relayout()
 	if it.branch {
-		return m.open(it.title, m.view.Session, it.leaf, "")
+		return m.open(it.title, m.view.Session, it.leaf, "", from)
 	}
-	return m.open(it.title, it.session, "", it.at)
+	return m.open(it.title, it.session, "", it.at, from)
 }
 
-// frozenBanner is the status line's note on a read-only view.
+// frozenBanner is the status line's note on a read-only view. That the
+// main session waits comes first, so a narrow line does not cut it off.
 func (m *Model) frozenBanner() string {
 	if m.frozen == nil {
 		return ""
 	}
-	return "VIEWING " + m.frozen.title + " (read only; esc: back, c: continue from here)"
+	var waits string
+	if m.mainWaits() {
+		waits = "the main session waits for your answer | "
+	}
+	if !m.frozen.other {
+		return waits + "VIEWING " + m.frozen.title + " (read only; esc: back, c: continue from here)"
+	}
+	return waits + "VIEWING " + m.frozen.title + m.frozenState() + " (read only; esc: back)"
+}
+
+// frozenState is what the banner says of another session's run: that the
+// view stopped updating, that the run goes (only a followed view can
+// tell) or when it ended, and nothing for a session with no run.
+func (m *Model) frozenState() string {
+	run := m.frozen.model.Run
+	switch {
+	case m.frozen.stopped != "":
+		return " · stopped updating: " + m.frozen.stopped
+	case m.followGoing():
+		return " · running " + elapsed(m.now().Sub(run.Started))
+	case !run.Ended.IsZero():
+		return " · ended " + since(run.Ended, m.now())
+	}
+	return ""
+}
+
+// mainWaits is whether the followed session waits on the person: what
+// question and pending would ask on the live view.
+func (m *Model) mainWaits() bool {
+	if _, _, ok := m.unreplied(); ok {
+		return true
+	}
+	_, _, ok := m.undecided()
+	return ok
 }
 
 // noteHead is the status line's note that the head moved.

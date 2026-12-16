@@ -4,6 +4,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
 // Reads is how many times the model's inspector read the session, for a
@@ -53,3 +55,13 @@ var (
 // The armed exit lasts a moment in the tests, whose cleanup waits for
 // every command, the disarm's tick included.
 var ShortArmed = WithArmedFor(500 * time.Millisecond)
+
+// OpenDeeper opens another session over the view shown, for a test of the
+// stack of views.
+func (m *Model) OpenDeeper(title, sessionID string) tea.Cmd { return m.openDeeper(title, sessionID) }
+
+// FollowUpdate is the message of the follow numbered gen bringing mod,
+// for a test to play one that lands after its view was left.
+func FollowUpdate(gen int, mod view.Model) tea.Msg {
+	return followMsg{gen: gen, u: viewUpdate{model: mod, ok: true}}
+}

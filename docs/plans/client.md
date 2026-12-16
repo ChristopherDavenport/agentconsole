@@ -396,8 +396,9 @@ headless) changed the sketch in these places.
   that is `--session`.
 - **The contract grew by three methods.** `Control.ContinueFrom`,
   `Record.Read(ctx, id)` (a session whole, as the caller's own: the panes
-  and the read-only views are computed from snapshots, never from the
-  follower's session) and `Record.Refs(ctx, id)` (the refs that point at a
+  and the read-only views of branches are computed from snapshots, never
+  from the follower's session; another session is followed, see
+  "Decided in implementation, following another session") and `Record.Refs(ctx, id)` (the refs that point at a
   session; `ErrNoRefs` when the store keeps none).
 - **What the view added.** `Model.Branches` (each tip labelled by its
   newest message, its run and its time; newest first), `Links` (the
@@ -484,9 +485,9 @@ headless) changed the sketch in these places.
   places come from the last layout, so the click lands on what was
   drawn), `tab` cycles the pane under the conversation: the selected
   row's detail, the session summary, none; `ctrl+b` continues from the
-  selected row; in a read-only view `esc` returns to the live session, `c`
-  continues from the cursor row or the viewed branch's tip, and the input
-  is off.
+  selected row; in a read-only view `esc` goes back a level, `c` on a
+  branch continues from the cursor row or the viewed branch's tip, and the
+  input is off.
 - **ContinueFrom validates, refuses and undoes.** It refuses a leaf label
   and an entry on a fork's prefix above the base before anything moves
   (agentsession's `mayRestOn` is unexported, so the rule is repeated), and
@@ -2714,3 +2715,39 @@ under WSL, wl-paste, xclip, osascript).
   and size, a web URL itself, nothing more of a sidecar reference),
   `▣ file name`, `▣ video`, for any message, an image attached by a
   host's own syntax (dax's `@shot.png`) included.
+
+## Decided in implementation, following another session
+
+A child or a peer records into the same store as it runs, so following its
+record shows it live, read only: items appear as each is recorded, not
+word by word, and the client needs no events of the child's.
+
+- **`client.SessionFollower`** is an optional `Record`
+  (`FollowSession(ctx, id, from)`), tested for as `Lister` is; `RecordOf`
+  implements it with the store's `Follow`. A record that scopes what
+  `Read` may read scopes this alike. Without it another session is the
+  snapshot it was.
+- **`view.Link`** gains `SpawnID` (a child the host started, not a call)
+  and `Time` (the link entry's).
+- **A followed view** is its own goroutine, context and `view.View`, which
+  offers the latest model in a slot of one, so a burst of changes is one
+  redraw; `Update` never calls the feed or the follow. Another session is
+  followed; a branch is a snapshot, as is a fork's origin opened off its
+  head, at the fork point. A run goes while the model's last run has
+  started and not ended, which the banner counts (a snapshot says only
+  when a run ended). A follow that fails keeps what is shown and says why.
+  `Drain` cancels the follows and waits for them, before the host closes
+  the store. The follow's view does not list what the record marks hidden,
+  whatever the host's `WithHidden`.
+- **A stack of views.** Opening a session over a view of another goes one
+  level deeper, Esc goes up one level and from the first to the live
+  session, and each level keeps its scroll and row. Only the top level is
+  followed; returning to one follows it again. Opening from the tree
+  replaces the stack. Nothing opens a level deeper yet.
+- **The main session's ask** (an unreplied question, or an undecided
+  permission with no run going) is said at the front of every read-only
+  view's banner, so a narrow line keeps it; it is answered after Esc.
+- **ctrl+c** in a view of another session copies a selection, else goes
+  back a level (from the tree or the keys screen, back to the view), and
+  never drops, aborts or quits. A signal interrupts as before, and in a
+  view of a branch ctrl+c is as before.

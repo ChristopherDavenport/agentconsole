@@ -33,7 +33,8 @@ committed, and live events carry only what is not committed yet.
     `Controller`, `Direct`, `Live` (a source's events, copied, queued),
     `Copy` (what the view keeps of an event), `RecordOf` (a `Record`
     over a `session.Recorder`'s store), `Lister` (a `Record` that lists
-    the sessions made from one, optional), `Cost`.
+    the sessions made from one, optional), `SessionFollower` (a `Record`
+    that follows another session, optional), `Cost`.
   - `view`: the reconciler. A pure model: record `Change`s and
     agentturn's events in, what a client renders out. No goroutines, no
     I/O, no terminal. `Clean` drops the control and bidi characters

@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -202,6 +203,20 @@ type Model struct {
 	screen screen
 	pane   pane
 	frozen *frozen
+	// back are the levels under frozen, the live view first, and follow
+	// the follow of the view shown, nil for a snapshot (follow.go).
+	// openSeq and followGen number the opens and the follows, so a late
+	// message is told apart; follows counts the follows' goroutines,
+	// which followCtx ends. convOff and convBottom are the
+	// conversation's scroll as it was last left for another screen.
+	back               []viewLevel
+	follow             *follow
+	openSeq, followGen int
+	follows            *sync.WaitGroup
+	followCtx          context.Context
+	endFollows         context.CancelFunc
+	convOff            int
+	convBottom         bool
 	// curEntry is the row the cursor rests on, by its entry; reveal asks
 	// the next layout to scroll it into view.
 	curEntry string
@@ -383,6 +398,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		replied:     map[string]bool{},
 		steers:      &steerQueue{},
 		inputY:      -1,
+		follows:     &sync.WaitGroup{},
 		exec:        tea.ExecProcess,
 		now:         time.Now,
 		armedFor:    defaultArmedFor,
@@ -393,6 +409,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		o(m)
 	}
 	m.chordKeys()
+	m.followCtx, m.endFollows = context.WithCancel(ctx)
 	inspOpts := []inspect.Option{}
 	if m.cost != nil {
 		inspOpts = append(inspOpts, inspect.WithCost(m.cost))
@@ -465,8 +482,10 @@ func (m *Model) settle() {
 
 // ticking is whether the spinner's ticks are wanted: a run goes, or a
 // call shown has work in the background, whose row spins and counts
-// while nothing runs.
-func (m *Model) ticking() bool { return m.running() || anyBackground(m.shown()) }
+// while nothing runs, or a followed session runs, whose banner counts.
+func (m *Model) ticking() bool {
+	return m.running() || anyBackground(m.shown()) || m.followGoing()
+}
 
 // spin starts the spinner's ticks when a run goes, or a call's work goes
 // on in the background, and they are not coming already. They stop at
@@ -486,6 +505,12 @@ func (m *Model) question() (agentturn.Question, int, bool) {
 	if m.frozen != nil || m.screen != screenConversation {
 		return agentturn.Question{}, 0, false
 	}
+	return m.unreplied()
+}
+
+// unreplied is the first question of the followed session with no reply
+// yet, whatever is shown.
+func (m *Model) unreplied() (agentturn.Question, int, bool) {
 	for i, q := range m.view.Questions {
 		if !m.replied[q.ID] {
 			return q, i, true
@@ -497,7 +522,16 @@ func (m *Model) question() (agentturn.Question, int, bool) {
 // pending is the permission being asked about: the first of the ones out
 // that has no answer yet.
 func (m *Model) pending() (view.Permission, int, bool) {
-	if m.running() || m.frozen != nil || m.screen != screenConversation {
+	if m.frozen != nil || m.screen != screenConversation {
+		return view.Permission{}, 0, false
+	}
+	return m.undecided()
+}
+
+// undecided is the first permission of the followed session with no
+// answer yet, with no run going, whatever is shown.
+func (m *Model) undecided() (view.Permission, int, bool) {
+	if m.running() {
 		return view.Permission{}, 0, false
 	}
 	for i, p := range m.view.Permissions {
@@ -594,25 +628,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.relayout()
 		return m, nil
 	case openMsg:
-		if msg.err != nil {
-			m.err = msg.err.Error()
-		} else {
-			m.frozen, m.err, m.curEntry = msg.frozen, "", msg.frozen.selected
-			m.panes = paneState{}
-			// The selected row may be one a collapsed line draws: the cursor
-			// goes to the stop that stands for it.
-			m.keepCursor()
-			m.reveal = m.curEntry != ""
-		}
-		m.relayout()
-		return m, m.wantPane()
+		return m, m.opened(msg)
+	case followMsg:
+		return m, m.followed(msg)
 	case continueMsg:
 		m.moving = false
 		m.err = ""
 		if msg.err != nil {
 			m.err = "continue from here: " + msg.err.Error()
 		} else {
-			m.frozen, m.curEntry = nil, ""
+			m.dropViews()
+			m.curEntry = ""
 			m.noteHead(msg.entry)
 			m.screen = screenConversation
 		}
@@ -863,6 +889,9 @@ func (m *Model) Settle(timeout time.Duration) bool {
 // model.
 func (m *Model) Drain(timeout time.Duration) bool {
 	start := time.Now()
+	// A follow reads the store, which the host closes after this.
+	m.endFollows()
+	m.follows.Wait()
 	if !m.Settle(timeout) {
 		return false
 	}
@@ -898,6 +927,17 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "ctrl+c":
+		// In a view of another session ctrl+c leaves it, and cancels
+		// nothing of the followed one.
+		if m.frozen != nil && m.frozen.other {
+			m.disarmQuit()
+			if m.screen != screenConversation {
+				m.screen = screenConversation
+				m.relayout()
+				return m, nil
+			}
+			return m, m.up()
+		}
 		return m.interrupt()
 	case "shift+tab":
 		return m, m.intend(modeKind, client.NextMode{})
@@ -967,9 +1007,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.frozen != nil {
 		switch msg.String() {
 		case "esc":
-			m.frozen, m.curEntry, m.panes = nil, "", paneState{}
-			m.relayout()
-			return m, m.wantPane()
+			return m, m.up()
 		case "c":
 			if m.curEntry != "" {
 				return m, m.continueFrom(m.cursorEntry())
@@ -1238,6 +1276,9 @@ func (m *Model) layoutParts(fill bool) {
 		return
 	}
 	atBottom := m.vp.AtBottom() || m.drawn != m.screen
+	if m.drawn == screenConversation && m.screen != screenConversation {
+		m.convOff, m.convBottom = m.vp.YOffset(), m.vp.AtBottom()
+	}
 	panel := m.panel()
 	pane := m.paneLines()
 	rows := inputRowsUsed(m.in.Value(), m.in.Width())
@@ -1542,6 +1583,8 @@ func (m *Model) frame() string {
 		parts = append(parts, dimStyle.Render(truncate("tree: up/down select, enter view the branch, c continue from here, esc back", m.width)))
 	case m.screen == screenKeys:
 		parts = append(parts, dimStyle.Render(truncate("keys: esc, q or ctrl+/ back; pgup/pgdn scroll", m.width)))
+	case m.frozen != nil && m.frozen.other:
+		parts = append(parts, dimStyle.Render(truncate("read only: esc back, tab detail", m.width)))
 	case m.frozen != nil:
 		parts = append(parts, dimStyle.Render(truncate("read only: esc back to the live session, c continue from here, tab detail", m.width)))
 	default:
