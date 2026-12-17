@@ -233,6 +233,20 @@ type Model struct {
 	childLine  int
 	childGen   int
 	childEvery time.Duration
+	// feed is the follows of the open list, childFollows the cancel of
+	// each child's, childSeen when each child was last linked as of the
+	// last look, and childTicking whether a tick is coming.
+	feed         *childFeed
+	childFollows map[string]context.CancelFunc
+	childSeen    map[string]time.Time
+	childTicking bool
+	// opening is the follow of the view being opened, nil for none or a
+	// snapshot, and openingNote the note said while one is being opened.
+	opening     *follow
+	openingNote string
+	// showHidden has the views of other sessions and branches list what
+	// the record marks hidden, as the live one does (WithHidden).
+	showHidden bool
 	// forks are the sessions forked from the followed one, as the
 	// record's Lister last listed them (nav.go), for the session forksOf.
 	forks   []fork
@@ -338,6 +352,11 @@ func WithGrantOffer(fn func(context.Context, view.Permission) client.GrantOffer)
 	return func(m *Model) { m.offer = fn }
 }
 
+// WithHidden has the views the model builds itself, of other sessions and
+// of branches, list what the record marks hidden, as [view.WithHidden]
+// does the live one.
+func WithHidden() Option { return func(m *Model) { m.showHidden = true } }
+
 // WithClock sets the clock the panel's settle and the prompt cache's
 // countdown are measured on.
 func WithClock(now func() time.Time) Option { return func(m *Model) { m.now = now } }
@@ -408,7 +427,6 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		replied:     map[string]bool{},
 		steers:      &steerQueue{},
 		inputY:      -1,
-		childFacts:  map[string]childFacts{},
 		childEvery:  childRefresh,
 		follows:     &sync.WaitGroup{},
 		exec:        tea.ExecProcess,
@@ -567,6 +585,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	} else {
 		next, cmd = m.update(msg)
 	}
+	// Leaving the list by any way ends its follows.
+	if m.screen != screenChildren {
+		m.endChildren()
+	}
 	if c := m.cacheStep(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
@@ -591,6 +613,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncPermissions()
 		m.syncQuestions()
 		m.keepCursor()
+		if m.screen == screenChildren {
+			m.syncChildren()
+		}
 		m.relayout()
 		return m, tea.Batch(m.wantPane(), m.spin(), m.askOffers())
 	case offerMsg:
@@ -953,13 +978,15 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "ctrl+c":
+		// On the list of children ctrl+c closes it, and cancels nothing.
+		if m.screen == screenChildren {
+			m.disarmQuit()
+			return m, m.closeChildren()
+		}
 		// In a view of another session ctrl+c leaves it, and cancels
 		// nothing of the followed one.
 		if m.frozen != nil && m.frozen.other {
 			m.disarmQuit()
-			if m.screen == screenChildren {
-				return m, m.closeChildren()
-			}
 			if m.screen != screenConversation {
 				m.screen = screenConversation
 				m.relayout()
@@ -974,6 +1001,12 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.openChildren()
 	case "shift+tab":
+		// The mode is the followed session's: changing it from a view of
+		// another would not be seen.
+		if m.frozen != nil && m.frozen.other {
+			m.setNote("the mode is the main session's: esc first")
+			return m, nil
+		}
 		return m, m.intend(modeKind, client.NextMode{})
 	case "ctrl+t":
 		if m.screen == screenTree {
@@ -1039,6 +1072,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.continueFrom(m.cursorEntry())
 	case "ctrl+l":
 		return m, m.jumpResult()
+	}
+	if m.frozen == nil && msg.String() == "esc" && m.cancelOpening() {
+		m.relayout()
+		return m, nil
 	}
 	if m.frozen != nil {
 		switch msg.String() {

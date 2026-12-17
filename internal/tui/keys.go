@@ -70,6 +70,7 @@ var keyGroups = []keyGroup{
 		{"Enter", "watch it, read only"},
 		{"click", "select the row; click it again to open it"},
 		{"Esc  q  Ctrl-X", "back to the conversation"},
+		{"Ctrl-C", "close the list; it cancels and quits nothing"},
 	}},
 	{"Read-only view", [][2]string{
 		{"Esc", "back one level, and from the first to the live session"},

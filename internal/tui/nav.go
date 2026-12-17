@@ -422,7 +422,7 @@ func (m *Model) paneKey() string {
 			if row.EntryID != entry || row.Call == nil {
 				continue
 			}
-			if !row.Call.Committed {
+			if !row.Call.Committed && !child {
 				key += fmt.Sprintf("|%d", sh.Entries)
 			}
 			if child {

@@ -66,6 +66,7 @@ func FollowUpdate(gen int, mod view.Model) tea.Msg {
 	return followMsg{gen: gen, u: viewUpdate{model: mod, ok: true}}
 }
 
-// WithChildRefresh sets the time between two reads of the list of
-// children, for a test that does not wait for the real one.
+// WithChildRefresh sets the tick of the open list of children and the
+// wait before a child's session is tried again, for a test that does not
+// wait for the real one.
 func WithChildRefresh(d time.Duration) Option { return func(m *Model) { m.childEvery = d } }

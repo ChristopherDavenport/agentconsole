@@ -2749,8 +2749,14 @@ word by word, and the client needs no events of the child's.
   view's banner, so a narrow line keeps it; it is answered after Esc.
 - **ctrl+c** in a view of another session copies a selection, else goes
   back a level (from the tree or the keys screen, back to the view), and
-  never drops, aborts or quits. A signal interrupts as before, and in a
-  view of a branch ctrl+c is as before.
+  never drops, aborts or quits. On the list of children it closes the
+  list, whatever is under it. A signal interrupts as before, and in a view
+  of a branch ctrl+c is as before.
+- **shift+tab** in a view of another session only says the mode is the main
+  session's: a change there would not be seen.
+- **An open that waits** says "opening ..."; a later open, a move between
+  levels, Esc or `Drain` cancels its follow. The views the client builds
+  itself list what the record marks hidden as the live one does.
 
 ## Decided in implementation, the list of children
 
@@ -2762,14 +2768,23 @@ has set going is its own screen.
   text. It lists the peer and subsession links of the session shown (a
   branch has the followed one's) that name a session, one a session, and
   counts those that name none. Enter opens one a level deeper, followed.
-- **What a row says** is read by commands (`Record.Read`, `view.At`), one
-  refresh at a time, two seconds apart, while the list is open: the 32
-  newest linked, and then those not read, failed or with a run unended. An
-  older one says only when it was linked. A child that ended and is sent
-  more work shows as ended until the list is opened again. Running ones
-  come first, each group newest activity first, and the cursor stays on its
-  session.
-- **`view.Model.LastEntry`** is the newest of the session's own entries.
+- **What a row says** comes from following, not polling, so a child sent
+  more work changes while the list is open. The 32 newest linked (a session
+  ranked by its newest link) are followed while the list is open, four
+  loading at a time, under one context that ends however the list is left;
+  no `view.Model` is built, only the last run entry and the newest time of
+  the session's own entries. A newly linked one takes the place of the
+  oldest linked that is not going; an older one says only when it was
+  linked. What they learn reaches the program together, one redraw a burst,
+  and a 2 s tick only moves the times while a child runs. A follow that
+  fails keeps the last state, or says "cannot be read here" if it read
+  nothing, and is tried when the list is opened again; a session not there
+  yet (a link written ahead of the child's first entry) is tried every 2 s.
+  A record with no `SessionFollower` is read once, as the list opens.
+  Running ones come first, each group newest activity first, and the cursor
+  stays on its session.
+- **`view.Model.LastEntry`** is when the last entry of the line that the
+  session wrote itself was written.
   **A quiet run:** a run with no end that has written nothing for 30
   minutes is "no end recorded", not running: a process that died leaves no
   end. It does not tick; if entries land again it is running again. A

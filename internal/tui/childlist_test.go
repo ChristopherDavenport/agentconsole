@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"context"
+	"iter"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -9,6 +12,7 @@ import (
 
 	"github.com/ChristopherDavenport/agentsession"
 
+	"github.com/ChristopherDavenport/agentconsole/client"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
@@ -49,8 +53,9 @@ func TestTheNewestChildrenAreReadAndAQuietOneSaysSo(t *testing.T) {
 	for i := range childReads + 3 {
 		links = append(links, view.Link{Rel: agentsession.RelSubsession, Session: itoa(i), SpawnID: itoa(i), Time: now.Add(time.Duration(i) * time.Second)})
 	}
-	ids := newestChildren(links)
-	if len(ids) != childReads || ids[0] != itoa(childReads+2) || ids[len(ids)-1] != "3" {
+	all, _ := childLinks(view.Model{Links: links})
+	ids := newestChildren(all)
+	if len(ids) != childReads || ids[0].Session != itoa(childReads+2) || ids[len(ids)-1].Session != "3" {
 		t.Errorf("read %v", ids)
 	}
 	m := &Model{view: view.Model{Links: links[:1]}, now: func() time.Time { return now }, width: 80,
@@ -58,4 +63,97 @@ func TestTheNewestChildrenAreReadAndAQuietOneSaysSo(t *testing.T) {
 	if list, _ := m.childList(); list[0].state != "running 4m00s · quiet 2m" || !list[0].going {
 		t.Errorf("state = %q", list[0].state)
 	}
+}
+
+// silent is a record whose follows of other sessions say nothing until
+// they are cancelled, and are counted.
+type silent struct {
+	client.Record
+	going *atomic.Int64
+}
+
+func (silent) Verified() bool { return true }
+
+func (s silent) FollowSession(ctx context.Context, _ string, _ agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
+	return func(func(agentsession.Change, error) bool) {
+		s.going.Add(1)
+		defer s.going.Add(-1)
+		<-ctx.Done()
+	}
+}
+
+// The list follows 32 children at most, loads four at a time, and a newly
+// linked one takes the place of the oldest linked that is not going.
+func TestTheListsFollowsAreBounded(t *testing.T) {
+	var going atomic.Int64
+	m := New(context.Background(), silent{going: &going}, nil, nil)
+	at := time.Now().Add(-time.Hour)
+	link := func(i int) view.Link {
+		return view.Link{Rel: agentsession.RelSubsession, Session: itoa(i), SpawnID: itoa(i), Time: at.Add(time.Duration(i) * time.Second)}
+	}
+	for i := range 40 {
+		m.view.Links = append(m.view.Links, link(i))
+	}
+	m.openChildren()
+	defer func() {
+		m.endFollows()
+		m.follows.Wait()
+	}()
+	followed := func(want int, has, lacks []int) {
+		t.Helper()
+		if len(m.childFollows) != want {
+			t.Fatalf("%d follows, want %d", len(m.childFollows), want)
+		}
+		for _, i := range has {
+			if _, ok := m.childFollows[itoa(i)]; !ok {
+				t.Errorf("%d is not followed", i)
+			}
+		}
+		for _, i := range lacks {
+			if _, ok := m.childFollows[itoa(i)]; ok {
+				t.Errorf("%d is followed", i)
+			}
+		}
+	}
+	add := func(i int) {
+		m.view.Links = append(m.view.Links, link(i))
+		m.syncChildren()
+	}
+	followed(childReads, []int{8, 39}, []int{7})
+	deadline := time.Now().Add(10 * time.Second)
+	for going.Load() < childLoads && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := going.Load(); n != childLoads {
+		t.Errorf("%d follows load at once, want %d", n, childLoads)
+	}
+
+	add(40)
+	followed(childReads, []int{9, 40}, []int{8})
+	// The oldest is going: the next oldest makes room.
+	m.childFacts["9"] = childFacts{run: view.Run{Started: time.Now()}, last: time.Now()}
+	add(41)
+	followed(childReads, []int{9, 41}, []int{10, 8})
+	m.syncChildren() // the ones given up are not taken back
+	followed(childReads, []int{9, 41}, []int{10, 8})
+	for id := range m.childFollows {
+		m.childFacts[id] = m.childFacts["9"]
+	}
+	add(42)
+	followed(childReads, []int{9, 41}, []int{42})
+
+	// A session linked again is ranked by its newest link, and followed.
+	for id := range m.childFacts {
+		delete(m.childFacts, id)
+	}
+	again := link(3)
+	again.Time = at.Add(time.Hour)
+	m.view.Links = append(m.view.Links, again)
+	links, _ := childLinks(m.view)
+	if first := newestChildren(links)[0]; first.Session != "3" || !first.Time.Equal(link(3).Time) {
+		t.Errorf("the newest is %+v, want session 3 with its first link kept", first)
+	}
+	m.syncChildren()
+	followed(childReads, []int{3, 42}, []int{9})
 }

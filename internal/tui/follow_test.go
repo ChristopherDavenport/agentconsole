@@ -82,6 +82,9 @@ func (a *app) openChild(links, back int) {
 	a.key("enter")
 }
 
+// drain is the model's Drain, as a host calls it once the program ends.
+func (a *app) drain(timeout time.Duration) bool { return a.m.Drain(timeout) }
+
 // deeper opens a session over the view shown, one level down.
 func (a *app) deeper(title, sessionID string) {
 	a.mu.Lock()

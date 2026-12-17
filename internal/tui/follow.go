@@ -23,6 +23,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/ChristopherDavenport/agentsession"
+
 	"github.com/ChristopherDavenport/agentconsole/client"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
@@ -57,9 +59,10 @@ func (m *Model) startFollow(f client.SessionFollower, sessionID string) *follow 
 	ctx, cancel := context.WithCancel(m.followCtx)
 	fl := &follow{gen: m.followGen, ctx: ctx, cancel: cancel, updates: make(chan viewUpdate, 1)}
 	m.follows.Add(1)
+	opts := append(m.viewOptions(), view.WithClock(time.Now))
 	go func() {
 		defer m.follows.Done()
-		fl.run(f, sessionID)
+		fl.run(f, sessionID, opts)
 	}()
 	return fl
 }
@@ -67,8 +70,8 @@ func (m *Model) startFollow(f client.SessionFollower, sessionID string) *follow 
 // run applies each change of the session to a view and offers its model.
 // The change's session is valid only until the next step, so the model is
 // taken before the iterator goes on.
-func (fl *follow) run(f client.SessionFollower, sessionID string) {
-	v := view.New(view.WithClock(time.Now))
+func (fl *follow) run(f client.SessionFollower, sessionID string, opts []view.Option) {
+	v := view.New(opts...)
 	var last viewUpdate
 	for ch, err := range f.FollowSession(fl.ctx, sessionID, "") {
 		if err != nil {
@@ -119,6 +122,46 @@ func (m *Model) stopFollow() {
 	}
 }
 
+// viewOptions are the options of the views the model builds itself.
+func (m *Model) viewOptions() []view.Option {
+	if m.showHidden {
+		return []view.Option{view.WithHidden()}
+	}
+	return nil
+}
+
+// viewAt is [view.At] with the model's options.
+func viewAt(s *agentsession.Session, leaf string, opts []view.Option) view.Model {
+	v := view.New(opts...)
+	v.Record(agentsession.Change{Kind: agentsession.Snapshot, Session: s})
+	if leaf != "" {
+		v.Record(agentsession.Change{Kind: agentsession.Head, Session: s, Leaf: leaf})
+	}
+	return v.Model()
+}
+
+// cancelOpening gives up the view being opened, and reports whether one
+// was.
+func (m *Model) cancelOpening() bool {
+	if m.openingNote == "" {
+		return false
+	}
+	if m.opening != nil {
+		m.opening.cancel()
+	}
+	m.openSeq++
+	m.endOpening()
+	return true
+}
+
+// endOpening forgets the view being opened, and its note.
+func (m *Model) endOpening() {
+	if m.note == m.openingNote {
+		m.note = ""
+	}
+	m.opening, m.openingNote = nil, ""
+}
+
 // followed applies an update of the current follow; one from an older
 // follow is dropped.
 func (m *Model) followed(msg followMsg) tea.Cmd {
@@ -134,6 +177,9 @@ func (m *Model) followed(msg followMsg) tea.Cmd {
 		m.stopFollow()
 	}
 	m.keepCursor()
+	if m.screen == screenChildren {
+		m.syncChildren()
+	}
 	m.relayout()
 	return tea.Batch(next, m.wantPane(), m.spin())
 }
@@ -232,6 +278,7 @@ func (m *Model) openDeeper(title, sessionID string) tea.Cmd {
 // answers with an [openMsg]. Another session is followed when the record
 // can follow one, unless the line asked for ends at mark, off its head.
 func (m *Model) openView(title, sessionID, leaf, mark string, from viewLevel, deeper bool) tea.Cmd {
+	m.cancelOpening()
 	m.openSeq++
 	out := openMsg{seq: m.openSeq, from: from, deeper: deeper}
 	rec, ctx, live := m.rec, m.ctx, m.view.Session
@@ -239,6 +286,9 @@ func (m *Model) openView(title, sessionID, leaf, mark string, from viewLevel, de
 	if f, ok := rec.(client.SessionFollower); ok && leaf == "" && sessionID != "" && sessionID != live {
 		fl = m.startFollow(f, sessionID)
 	}
+	m.opening, m.openingNote = fl, "opening "+view.CleanLine(title)+"…"
+	m.setNote(m.openingNote)
+	opts := m.viewOptions()
 	fail := func(err error) tea.Msg {
 		if fl != nil {
 			fl.cancel()
@@ -253,13 +303,13 @@ func (m *Model) openView(title, sessionID, leaf, mark string, from viewLevel, de
 			if err != nil {
 				return fail(err)
 			}
-			mod := view.At(s, leaf)
+			mod := viewAt(s, leaf, opts)
 			atMark := false
 			if mark != "" {
 				if slices.Contains(selectable(mod, outlineState{all: true}), mark) {
 					sel = mark
 				} else if _, ok := s.Entry(mark); ok {
-					mod = view.At(s, mark)
+					mod = viewAt(s, mark, opts)
 					sel, atMark = mark, true
 				}
 			}
@@ -295,6 +345,7 @@ func (m *Model) opened(msg openMsg) tea.Cmd {
 		}
 		return nil
 	}
+	m.endOpening()
 	if msg.err != nil {
 		m.err = msg.err.Error()
 		m.relayout()
@@ -325,16 +376,21 @@ func (m *Model) opened(msg openMsg) tea.Cmd {
 	m.keepCursor()
 	m.reveal = m.curEntry != ""
 	m.relayout()
-	if m.curEntry == "" {
+	if m.curEntry == "" && m.screen == screenConversation {
 		m.vp.GotoBottom() // where a session that runs grows
 	}
-	return tea.Batch(next, m.wantPane(), m.spin())
+	var list tea.Cmd
+	if m.screen == screenChildren {
+		list = m.openChildren() // the session shown has changed
+	}
+	return tea.Batch(next, list, m.wantPane(), m.spin())
 }
 
 // up goes back one level of views, to where the person was on it, and
 // follows it again if it was followed.
 func (m *Model) up() tea.Cmd {
 	m.stopFollow()
+	m.cancelOpening()
 	m.openSeq++
 	l := viewLevel{bottom: true}
 	if n := len(m.back); n > 0 {
@@ -360,6 +416,7 @@ func (m *Model) up() tea.Cmd {
 // dropViews leaves every view for the live one.
 func (m *Model) dropViews() {
 	m.stopFollow()
+	m.cancelOpening()
 	m.openSeq++
 	m.frozen, m.back = nil, nil
 }

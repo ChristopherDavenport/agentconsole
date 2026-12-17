@@ -23,6 +23,7 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/console"
 	"github.com/ChristopherDavenport/agentconsole/internal/scripted"
 	"github.com/ChristopherDavenport/agentconsole/internal/termtest"
+	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
 // rig is an agent a kit assembles, its recorder over a store, the kit's
@@ -34,6 +35,7 @@ type rig struct {
 	in    *io.PipeWriter
 	out   *termtest.Term
 	done  chan error
+	rec   *session.Recorder
 }
 
 func start(t *testing.T, m *scripted.Model, opts ...console.Option) *rig {
@@ -79,7 +81,7 @@ func startWrapped(t *testing.T, kopts []agentkit.Option, wrap func(*rig, client.
 	}
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { pw.Close() })
-	r := &rig{t: t, agent: ag, ctl: ctl, in: pw, out: termtest.New(80, 20), done: make(chan error, 1)}
+	r := &rig{t: t, agent: ag, ctl: ctl, in: pw, out: termtest.New(80, 20), done: make(chan error, 1), rec: rec}
 	t.Cleanup(func() { r.out.Close() })
 	opts = append([]console.Option{console.WithInput(pr), console.WithOutput(r.out), console.WithoutSignalHandler(), console.WithWindowSize(80, 20)}, opts...)
 	act := client.Direct(ctl)
@@ -399,6 +401,30 @@ func TestRunApprovesAPolicysQuestionFromTheTerminal(t *testing.T) {
 	if ran.Load() != 1 {
 		t.Fatalf("tool ran %d times", ran.Load())
 	}
+	for r.agent.State().Running {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	r.type_("\x03")
+	if err := r.waitEnd(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+// TestWithChildLabelNamesTheChildrenListed: ctrl+x lists what the session
+// linked, under the host's name for it.
+func TestWithChildLabelNamesTheChildrenListed(t *testing.T) {
+	r := start(t, scripted.New(scripted.Say("ok")), console.WithChildLabel(func(l view.Link) string {
+		return "host name of " + l.SpawnID
+	}))
+	if _, err := r.rec.StartChild(context.Background(), "spawn-1"); err != nil {
+		t.Fatal(err)
+	}
+	r.type_("ping\r")
+	r.waitScreen("ok")
+	r.type_("\x18")
+	r.waitScreen("host name of spawn-1")
+	r.type_("\x1b[27u")
 	for r.agent.State().Running {
 		time.Sleep(5 * time.Millisecond)
 	}

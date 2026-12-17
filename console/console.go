@@ -440,6 +440,9 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 			return tui.Attachment(a), ok, err
 		}))
 	}
+	if cfg.hidden {
+		topts = append(topts, tui.WithHidden())
+	}
 	m := tui.New(ctx, rec, src, act, topts...)
 	// In raw mode ctrl+c is a key. A signal from outside (kill, a parent's
 	// ctrl+c) is made the same thing: the program's own handling would
