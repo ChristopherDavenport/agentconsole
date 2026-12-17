@@ -65,3 +65,7 @@ func (m *Model) OpenDeeper(title, sessionID string) tea.Cmd { return m.openDeepe
 func FollowUpdate(gen int, mod view.Model) tea.Msg {
 	return followMsg{gen: gen, u: viewUpdate{model: mod, ok: true}}
 }
+
+// WithChildRefresh sets the time between two reads of the list of
+// children, for a test that does not wait for the real one.
+func WithChildRefresh(d time.Duration) Option { return func(m *Model) { m.childEvery = d } }

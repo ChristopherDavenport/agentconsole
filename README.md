@@ -226,6 +226,10 @@ The tree and the record detail:
   as it lands, and the banner says whether its run goes, when it ended,
   and when the main session waits for your answer. There Esc goes back,
   and ctrl+c copies a selection or goes back; it cancels nothing.
+- `ctrl+x` lists the peers and sub-agents of the session shown: each with
+  its name (`console.WithChildLabel`), and how long it has run or when it
+  ended, running ones first. Enter or a second click watches one, read
+  only; there `ctrl+x` lists its own children, and Esc goes back a level.
 - `ctrl+p` and `ctrl+n` move a cursor over the conversation's rows, and
   `ctrl+b` continues from the selected row. Esc clears the cursor. A left
   click selects the row under it; a click on the row already selected

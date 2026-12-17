@@ -38,7 +38,8 @@ type screen int
 const (
 	screenConversation screen = iota
 	screenTree
-	screenKeys // the list of keys (keys.go)
+	screenKeys     // the list of keys (keys.go)
+	screenChildren // the peers and sub-agents (children.go)
 )
 
 type pane int
@@ -273,6 +274,8 @@ func (m *Model) click(x, y int) tea.Cmd {
 		return m.clickTree(line)
 	case screenConversation:
 		return m.clickRow(line)
+	case screenChildren:
+		return m.clickChild(line)
 	}
 	return nil
 }
@@ -652,7 +655,7 @@ func (m *Model) treeItems() []treeItem {
 		var text string
 		switch l.Rel {
 		case agentsession.RelSubsession, agentsession.RelPeer:
-			text = "  " + calleeText(l)
+			text = "  " + calleeText(l, m.hostLabel(l))
 		case agentsession.RelContinuedIn:
 			text = "  continued in: " + name
 		case agentsession.RelForkOf:
@@ -661,11 +664,18 @@ func (m *Model) treeItems() []treeItem {
 			text = "  " + l.Rel + ": " + name
 		}
 		it := treeItem{group: "other sessions", text: text, session: l.Session, title: l.Rel + " " + name}
+		if l.Rel == agentsession.RelSubsession || l.Rel == agentsession.RelPeer {
+			if s := m.hostLabel(l); s != "" {
+				it.title = s
+			}
+		}
 		switch {
 		case l.URL != "":
-			it.title = l.Rel + " at " + l.URL
+			if m.hostLabel(l) == "" {
+				it.title = l.Rel + " at " + l.URL
+			}
 			if l.Session == "" {
-				it.closed = "the " + it.title + " published no session to open"
+				it.closed = "the " + l.Rel + " at " + l.URL + " published no session to open"
 			}
 		case l.Session == "":
 			it.closed = "this " + l.Rel + " link names no session to open"
@@ -679,19 +689,25 @@ func (m *Model) treeItems() []treeItem {
 // call started and ends when it gives up, a peer's work outlives the
 // call. One in another system says where it is and its task. A cancel
 // the caller sent is said as sent, since it did not wait to learn
-// whether the work stopped.
-func calleeText(l view.Link) string {
+// whether the work stopped. name is the host's name for the callee, ""
+// for none.
+func calleeText(l view.Link, name string) string {
 	kind := "subsession"
 	if l.Rel == agentsession.RelPeer {
 		kind = "peer"
 	}
 	var text string
-	if l.URL == "" {
+	if l.URL == "" && name != "" {
+		text = kind + ": " + name + " (" + cmp.Or(shortID(l.Session), "no session") + ")"
+	} else if l.URL == "" {
 		text = kind + ": " + cmp.Or(shortID(l.Session), "no session")
 		if l.CallID != "" {
 			text += " (call " + l.CallID + ")"
 		}
 	} else {
+		if name != "" {
+			kind += ": " + name
+		}
 		text = kind + " at " + l.URL + ": no task"
 		if l.Task != "" {
 			text = kind + " at " + l.URL + ": task " + l.Task

@@ -223,6 +223,16 @@ type Model struct {
 	reveal   bool
 	panes    paneState
 	treeCur  int
+	// The list of children (children.go): childName is the host's name
+	// for one, childFacts what was read of each, childCur the session the
+	// cursor is on and childLine the line it was last drawn on, childGen
+	// numbers the openings, and childEvery is the time between two reads.
+	childName  func(view.Link) string
+	childFacts map[string]childFacts
+	childCur   string
+	childLine  int
+	childGen   int
+	childEvery time.Duration
 	// forks are the sessions forked from the followed one, as the
 	// record's Lister last listed them (nav.go), for the session forksOf.
 	forks   []fork
@@ -398,6 +408,8 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		replied:     map[string]bool{},
 		steers:      &steerQueue{},
 		inputY:      -1,
+		childFacts:  map[string]childFacts{},
+		childEvery:  childRefresh,
 		follows:     &sync.WaitGroup{},
 		exec:        tea.ExecProcess,
 		now:         time.Now,
@@ -629,6 +641,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case openMsg:
 		return m, m.opened(msg)
+	case childrenMsg:
+		return m, m.childrenRead(msg)
+	case childTickMsg:
+		return m, m.childrenDue(msg)
 	case followMsg:
 		return m, m.followed(msg)
 	case continueMsg:
@@ -941,6 +957,9 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// nothing of the followed one.
 		if m.frozen != nil && m.frozen.other {
 			m.disarmQuit()
+			if m.screen == screenChildren {
+				return m, m.closeChildren()
+			}
 			if m.screen != screenConversation {
 				m.screen = screenConversation
 				m.relayout()
@@ -949,6 +968,11 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.up()
 		}
 		return m.interrupt()
+	case "ctrl+x":
+		if m.screen == screenChildren {
+			return m, m.closeChildren()
+		}
+		return m, m.openChildren()
 	case "shift+tab":
 		return m, m.intend(modeKind, client.NextMode{})
 	case "ctrl+t":
@@ -996,6 +1020,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.treeKey(msg)
 	case screenKeys:
 		return m.keysKey(msg)
+	case screenChildren:
+		return m.childrenKey(msg)
 	}
 	if m.frozen == nil {
 		if cmd, ok := m.completionKey(msg); ok {
@@ -1335,6 +1361,22 @@ func (m *Model) layoutParts(fill bool) {
 		m.drawn = m.screen
 		return
 	}
+	if m.screen == screenChildren {
+		content, line := m.renderChildren()
+		m.setContent(content)
+		m.reveal = false
+		// Scrolled to the cursor when it moves, not at each refresh, so
+		// the wheel's scroll stays.
+		if m.drawn != m.screen {
+			m.vp.GotoTop()
+		}
+		if line != m.childLine {
+			m.childLine = line
+			m.showLine(line, 1)
+		}
+		m.drawn = m.screen
+		return
+	}
 	ask := asksOf(m.shown(), m.offers)
 	ask.now, ask.timeout = m.now(), m.callTimeout
 	ask.pal, ask.origin = m.pal, m.origin
@@ -1593,6 +1635,8 @@ func (m *Model) frame() string {
 		parts = append(parts, dimStyle.Render(truncate("tree: up/down select, enter view the branch, c continue from here, esc back", m.width)))
 	case m.screen == screenKeys:
 		parts = append(parts, dimStyle.Render(truncate("keys: esc, q or ctrl+/ back; pgup/pgdn scroll", m.width)))
+	case m.screen == screenChildren:
+		parts = append(parts, dimStyle.Render(truncate("children: up/down select, enter watch it (read only), esc back", m.width)))
 	case m.frozen != nil && m.frozen.other:
 		parts = append(parts, dimStyle.Render(truncate("read only: esc back, tab detail", m.width)))
 	case m.frozen != nil:

@@ -9,6 +9,13 @@ versions may break the API.
 
 ### Added
 
+- Ctrl-X lists the peers and sub-agents of the session shown, running
+  ones first, with how long each has run or when it ended; Enter watches
+  one, and in its view Ctrl-X lists its own.
+- `console.WithChildLabel`, for the host's name of a child in the list,
+  the tree and the banner.
+- `view.Model.LastEntry`. A run with no end that has written nothing for
+  half an hour is shown as "no end recorded", not as running.
 - A session opened from the tree (a child, a peer, an origin) is
   followed as it is recorded, when the record can: its items appear as
   each is written, and the banner says whether its run goes and for how

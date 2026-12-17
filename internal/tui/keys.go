@@ -37,6 +37,7 @@ var keyGroups = []keyGroup{
 		{"Ctrl-R", "show or hide reasoning: the selected row's, or every row's"},
 		{"Ctrl-O", "show tool arguments and output in full: the selected row's, or every row's"},
 		{"Tab", "with the host's completions listed over the input: put the chosen one in; Up Down choose, Esc closes the list"},
+		{"Ctrl-X", "the list of peers and sub-agents, to watch one"},
 		{"Shift-Tab", "ask the host for its next mode, shown on the status line; a host without modes refuses"},
 		{"Ctrl-/  F1", "this list"},
 	}},
@@ -63,6 +64,12 @@ var keyGroups = []keyGroup{
 		{"click", "select the item; click it again to open it"},
 		{"c", "continue from the branch"},
 		{"Esc  q  Ctrl-T", "back to the conversation"},
+	}},
+	{"Children (Ctrl-X)", [][2]string{
+		{"Up Down  k j", "select"},
+		{"Enter", "watch it, read only"},
+		{"click", "select the row; click it again to open it"},
+		{"Esc  q  Ctrl-X", "back to the conversation"},
 	}},
 	{"Read-only view", [][2]string{
 		{"Esc", "back one level, and from the first to the live session"},

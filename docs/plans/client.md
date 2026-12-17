@@ -2743,7 +2743,7 @@ word by word, and the client needs no events of the child's.
   level deeper, Esc goes up one level and from the first to the live
   session, and each level keeps its scroll and row. Only the top level is
   followed; returning to one follows it again. Opening from the tree
-  replaces the stack. Nothing opens a level deeper yet.
+  replaces the stack. The list of children opens a level deeper.
 - **The main session's ask** (an unreplied question, or an undecided
   permission with no run going) is said at the front of every read-only
   view's banner, so a narrow line keeps it; it is answered after Esc.
@@ -2751,3 +2751,29 @@ word by word, and the client needs no events of the child's.
   back a level (from the tree or the keys screen, back to the view), and
   never drops, aborts or quits. A signal interrupts as before, and in a
   view of a branch ctrl+c is as before.
+
+## Decided in implementation, the list of children
+
+The tree is about this session's lines and links; watching what the agent
+has set going is its own screen.
+
+- **Ctrl-X** opens and closes it, from the conversation (live or a view),
+  the tree and the keys screen, whatever is pending; the input keeps its
+  text. It lists the peer and subsession links of the session shown (a
+  branch has the followed one's) that name a session, one a session, and
+  counts those that name none. Enter opens one a level deeper, followed.
+- **What a row says** is read by commands (`Record.Read`, `view.At`), one
+  refresh at a time, two seconds apart, while the list is open: the 32
+  newest linked, and then those not read, failed or with a run unended. An
+  older one says only when it was linked. A child that ended and is sent
+  more work shows as ended until the list is opened again. Running ones
+  come first, each group newest activity first, and the cursor stays on its
+  session.
+- **`view.Model.LastEntry`** is the newest of the session's own entries.
+  **A quiet run:** a run with no end that has written nothing for 30
+  minutes is "no end recorded", not running: a process that died leaves no
+  end. It does not tick; if entries land again it is running again. A
+  running child quiet for a minute says so in the list.
+- **`console.WithChildLabel(fn)`** is the host's name for a link's child,
+  used by the list, the tree and the banner. Without one: the call that
+  made it (name and renderer's head), else its spawn ID, else its session.

@@ -29,13 +29,19 @@ import (
 // closed once its run is over.
 func (a *app) child(spawnID, brief string, steps ...step) (string, <-chan struct{}) {
 	a.t.Helper()
+	return a.childWith([]agenttool.Tool{upperTool(nil)}, spawnID, brief, steps...)
+}
+
+// childWith is child with the child's own tools.
+func (a *app) childWith(tools []agenttool.Tool, spawnID, brief string, steps ...step) (string, <-chan struct{}) {
+	a.t.Helper()
 	ctx, cancel := context.WithCancel(a.ctx)
 	cctx, err := a.rec.StartChild(ctx, spawnID)
 	if err != nil {
 		a.t.Fatal(err)
 	}
 	cfg := cfgWith(steps...)
-	cfg.Tools = []agenttool.Tool{upperTool(nil)}
+	cfg.Tools = tools
 	ag := agentturn.New(cfg)
 	ag.Subscribe(func(ctx context.Context, ev agentturn.Event) error {
 		a.rec.Observe(ctx, ev)
