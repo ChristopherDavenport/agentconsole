@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"iter"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -196,5 +197,40 @@ func TestAResetOfAChildsLogIsReadAfresh(t *testing.T) {
 	f.fold(agentsession.Change{Kind: agentsession.Appended, Entry: agentsession.NewRunEnd("inherited", "interrupted", "", nil)})
 	if !f.run.Started.IsZero() {
 		t.Errorf("an end of a run not started here: %+v", f.run)
+	}
+}
+
+// A peer the host runs is linked as a child with its session and as the
+// call's callee with none: one child, ranked by the callee's later link,
+// whatever the order. Other callees are counted once each.
+func TestACalleeLinkOfAChildIsNotCountedAndRanksIt(t *testing.T) {
+	sub, peer := agentsession.RelSubsession, agentsession.RelPeer
+	at := time.Now()
+	named := view.Link{Rel: sub, Session: "s", SpawnID: "peer_reader_main", Time: at}
+	other := view.Link{Rel: sub, Session: "o", SpawnID: "other", Time: at.Add(time.Second)}
+	callee := view.Link{Rel: peer, CallID: "c1", URL: "http://in.process", Task: "t1", Context: "peer_reader_main", Time: at.Add(2 * time.Second)}
+	again := callee
+	again.CallID, again.Task, again.Time = "c2", "t2", at.Add(3*time.Second)
+	remote := view.Link{Rel: peer, CallID: "r1", URL: "https://far.example", Task: "t3", Context: "ctx", Time: at}
+	remoteAgain := remote
+	remoteAgain.CallID, remoteAgain.Task = "r2", "t4"
+	elsewhere := remote
+	elsewhere.Context = "ctx-2"
+
+	links := []view.Link{callee, remote, named, remoteAgain, other, again, elsewhere}
+	for _, reversed := range []bool{false, true} {
+		in := slices.Clone(links)
+		if reversed {
+			slices.Reverse(in)
+		}
+		got, closed := childLinks(view.Model{Links: in})
+		if closed != 2 {
+			t.Errorf("reversed %v: %d closed, want 2", reversed, closed)
+		}
+		newest := newestChildren(got)
+		if len(newest) != 2 || newest[0].Session != "s" || newest[0].SpawnID != "peer_reader_main" ||
+			!newest[0].linked.Equal(again.Time) || newest[1].Session != "o" {
+			t.Errorf("reversed %v: %+v", reversed, newest)
+		}
 	}
 }

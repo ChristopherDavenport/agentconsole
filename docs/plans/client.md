@@ -2768,7 +2768,11 @@ has set going is its own screen.
   the tree and the keys screen, whatever is pending; the input keeps its
   text. It lists the peer and subsession links of the session shown (a
   branch has the followed one's) that name a session, one a session, and
-  counts those that name none. Enter opens one a level deeper, followed.
+  counts those that name none. A link with no session whose context is the
+  spawn ID of one with a session (the callee link of a peer the host runs
+  itself) is that child's: it is not counted, and it ranks the child as its
+  newest link. The rest are counted by callee, one an address and context,
+  not by link. Enter opens one a level deeper, followed.
 - **What a row says** comes from following, not polling, so a child sent
   more work changes while the list is open. The 16 newest linked (a session
   ranked by its newest link) are followed while the list is open, four

@@ -278,17 +278,31 @@ type childLink struct {
 // childLinks are the links of mod that name a child to open, one a
 // session: the first, except that one this store's call or host made wins
 // over one naming an address, each ranked by the newest link of the
-// session. closed counts the callees that published no session.
+// session.
+//
+// A host that runs a peer itself links it twice: the child, by its spawn
+// ID and session, and the call's callee, by an address and no session,
+// whose context is that spawn ID. A link with no session whose context is
+// the spawn ID of one with a session is that child's, and says when it
+// was last reached, so it counts for the child's newest link. closed
+// counts the other callees that published no session, one an address and
+// context, however often each was linked.
 func childLinks(mod view.Model) (links []childLink, closed int) {
 	local := func(l view.Link) bool { return l.URL == "" && (l.CallID != "" || l.SpawnID != "") }
+	child := func(l view.Link) bool { return l.Rel == agentsession.RelSubsession || l.Rel == agentsession.RelPeer }
 	at := map[string]int{}
+	spawned := map[string]string{} // the session, by spawn ID
+	var unnamed []view.Link
 	for _, l := range mod.Links {
-		if l.Rel != agentsession.RelSubsession && l.Rel != agentsession.RelPeer {
+		if !child(l) {
 			continue
 		}
 		if l.Session == "" {
-			closed++
+			unnamed = append(unnamed, l)
 			continue
+		}
+		if l.SpawnID != "" {
+			spawned[l.SpawnID] = l.Session
 		}
 		i, ok := at[l.Session]
 		if !ok {
@@ -303,7 +317,20 @@ func childLinks(mod view.Model) (links []childLink, closed int) {
 			links[i].linked = l.Time
 		}
 	}
-	return links, closed
+	// After the named ones, so a callee's link may come before its
+	// child's.
+	callees := map[[2]string]bool{}
+	for _, l := range unnamed {
+		session, ok := spawned[l.Context]
+		if !ok {
+			callees[[2]string{l.URL, l.Context}] = true
+			continue
+		}
+		if i := at[session]; l.Time.After(links[i].linked) {
+			links[i].linked = l.Time
+		}
+	}
+	return links, len(callees)
 }
 
 // childList is the children of the session shown: those going first, then
