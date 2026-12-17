@@ -66,6 +66,9 @@ func FollowUpdate(gen int, mod view.Model) tea.Msg {
 	return followMsg{gen: gen, u: viewUpdate{model: mod, ok: true}}
 }
 
+// WithChildLoad sets how long a child's load is waited for.
+func WithChildLoad(d time.Duration) Option { return func(m *Model) { m.childLoad = d } }
+
 // WithChildRefresh sets the tick of the open list of children and the
 // wait before a child's session is tried again, for a test that does not
 // wait for the real one.

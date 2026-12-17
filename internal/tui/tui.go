@@ -240,6 +240,10 @@ type Model struct {
 	childFollows map[string]context.CancelFunc
 	childSeen    map[string]time.Time
 	childTicking bool
+	// childSlow are the children whose load was given up waiting for, and
+	// childLoad is how long one is waited for.
+	childSlow map[string]bool
+	childLoad time.Duration
 	// opening is the follow of the view being opened, nil for none or a
 	// snapshot, and openingNote the note said while one is being opened.
 	opening     *follow
@@ -428,6 +432,7 @@ func New(ctx context.Context, rec client.Record, src client.Source, act client.C
 		steers:      &steerQueue{},
 		inputY:      -1,
 		childEvery:  childRefresh,
+		childLoad:   childLoadFor,
 		follows:     &sync.WaitGroup{},
 		exec:        tea.ExecProcess,
 		now:         time.Now,
@@ -1073,7 +1078,9 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+l":
 		return m, m.jumpResult()
 	}
-	if m.frozen == nil && msg.String() == "esc" && m.cancelOpening() {
+	// Esc gives up an open that waits, whatever view is shown, and nothing
+	// else: the next one goes up.
+	if msg.String() == "esc" && m.cancelOpening() {
 		m.relayout()
 		return m, nil
 	}

@@ -2756,7 +2756,8 @@ word by word, and the client needs no events of the child's.
   session's: a change there would not be seen.
 - **An open that waits** says "opening ..."; a later open, a move between
   levels, Esc or `Drain` cancels its follow. The views the client builds
-  itself list what the record marks hidden as the live one does.
+  itself list what the record marks hidden as the live one does. Esc gives
+  up only that open; the next goes up a level.
 
 ## Decided in implementation, the list of children
 
@@ -2769,17 +2770,20 @@ has set going is its own screen.
   branch has the followed one's) that name a session, one a session, and
   counts those that name none. Enter opens one a level deeper, followed.
 - **What a row says** comes from following, not polling, so a child sent
-  more work changes while the list is open. The 32 newest linked (a session
+  more work changes while the list is open. The 16 newest linked (a session
   ranked by its newest link) are followed while the list is open, four
-  loading at a time, under one context that ends however the list is left;
+  loading at a time and each waited for 5 s at most, under one context that ends however the list is left;
   no `view.Model` is built, only the last run entry and the newest time of
   the session's own entries. A newly linked one takes the place of the
   oldest linked that is not going; an older one says only when it was
   linked. What they learn reaches the program together, one redraw a burst,
   and a 2 s tick only moves the times while a child runs. A follow that
-  fails keeps the last state, or says "cannot be read here" if it read
-  nothing, and is tried when the list is opened again; a session not there
-  yet (a link written ahead of the child's first entry) is tried every 2 s.
+  fails after it read says "stopped updating" and is not running; one that
+  read nothing says "cannot be read here"; both are tried when the list is
+  opened again. A child of this store whose session is not there yet (a
+  link written ahead of its first entry) is "starting" and tried every
+  2 s. A live follow holds its whole session, hence the bound; an ended
+  child is still followed, since a peer sent more work writes no new link.
   A record with no `SessionFollower` is read once, as the list opens.
   Running ones come first, each group newest activity first, and the cursor
   stays on its session.

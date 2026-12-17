@@ -82,7 +82,7 @@ func (s silent) FollowSession(ctx context.Context, _ string, _ agentsession.Curs
 	}
 }
 
-// The list follows 32 children at most, loads four at a time, and a newly
+// The list follows 16 children at most, loads four at a time, and a newly
 // linked one takes the place of the oldest linked that is not going.
 func TestTheListsFollowsAreBounded(t *testing.T) {
 	var going atomic.Int64
@@ -119,7 +119,7 @@ func TestTheListsFollowsAreBounded(t *testing.T) {
 		m.view.Links = append(m.view.Links, link(i))
 		m.syncChildren()
 	}
-	followed(childReads, []int{8, 39}, []int{7})
+	followed(childReads, []int{24, 39}, []int{23})
 	deadline := time.Now().Add(10 * time.Second)
 	for going.Load() < childLoads && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
@@ -130,18 +130,24 @@ func TestTheListsFollowsAreBounded(t *testing.T) {
 	}
 
 	add(40)
-	followed(childReads, []int{9, 40}, []int{8})
+	followed(childReads, []int{25, 40}, []int{24})
 	// The oldest is going: the next oldest makes room.
-	m.childFacts["9"] = childFacts{run: view.Run{Started: time.Now()}, last: time.Now()}
+	going25 := childFacts{run: view.Run{Started: time.Now()}, last: time.Now()}
+	m.childFacts["25"] = going25
+	m.childFacts["26"] = childFacts{run: view.Run{Started: at, Ended: at}, last: at}
 	add(41)
-	followed(childReads, []int{9, 41}, []int{10, 8})
+	followed(childReads, []int{25, 41}, []int{26, 24})
+	// What was read of the one given up stays.
+	if f := m.childFacts["26"]; f.run.Ended.IsZero() {
+		t.Errorf("the dropped child's state is gone: %+v", f)
+	}
 	m.syncChildren() // the ones given up are not taken back
-	followed(childReads, []int{9, 41}, []int{10, 8})
+	followed(childReads, []int{25, 41}, []int{26, 24})
 	for id := range m.childFollows {
-		m.childFacts[id] = m.childFacts["9"]
+		m.childFacts[id] = going25
 	}
 	add(42)
-	followed(childReads, []int{9, 41}, []int{42})
+	followed(childReads, []int{25, 41}, []int{42})
 
 	// A session linked again is ranked by its newest link, and followed.
 	for id := range m.childFacts {
@@ -155,5 +161,40 @@ func TestTheListsFollowsAreBounded(t *testing.T) {
 		t.Errorf("the newest is %+v, want session 3 with its first link kept", first)
 	}
 	m.syncChildren()
-	followed(childReads, []int{3, 42}, []int{9})
+	followed(childReads, []int{3, 42}, []int{25})
+}
+
+// A log replaced is read afresh: nothing of what was folded before stays.
+// An end of a run the child did not start, which a fork writes to close
+// the one its base left open, is not the child's run.
+func TestAResetOfAChildsLogIsReadAfresh(t *testing.T) {
+	session := func(entries ...agentsession.Entry) *agentsession.Session {
+		s := agentsession.New(agentsession.Header{})
+		for _, e := range entries {
+			if _, err := s.Append(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return s
+	}
+	var f childFacts
+	f.fold(agentsession.Change{Kind: agentsession.Snapshot, Session: session(
+		agentsession.NewRunStart("run1", agentsession.SourceInput, ""),
+		agentsession.NewRunEnd("run1", "done", "", nil))})
+	if f.run.ID != "run1" || f.run.Ended.IsZero() {
+		t.Fatalf("after the snapshot: %+v", f.run)
+	}
+	f.fold(agentsession.Change{Kind: agentsession.Reset, Session: session(
+		agentsession.NewRunStart("run2", agentsession.SourceInput, ""))})
+	if _, going := f.going(time.Now()); !going || f.run.ID != "run2" {
+		t.Errorf("after the reset: %+v", f.run)
+	}
+	f.fold(agentsession.Change{Kind: agentsession.Reset, Session: session()})
+	if !f.run.Started.IsZero() || !f.last.IsZero() {
+		t.Errorf("after a reset to nothing: %+v", f)
+	}
+	f.fold(agentsession.Change{Kind: agentsession.Appended, Entry: agentsession.NewRunEnd("inherited", "interrupted", "", nil)})
+	if !f.run.Started.IsZero() {
+		t.Errorf("an end of a run not started here: %+v", f.run)
+	}
 }

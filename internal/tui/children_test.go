@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"strings"
@@ -284,9 +285,9 @@ func TestTheListSeesAChildStartAndRunAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.key("ctrl+x")
-	a.waitFor("no session yet", has("spawn-1", "cannot be read here"))
+	a.waitFor("no session yet", all(has("spawn-1", "starting"), lacks("cannot be read", "running")))
 	a.key("enter")
-	a.waitFor("why", has("open spawn-1: ", "no such session"))
+	a.waitFor("why", all(has("it has not started yet", "children of"), lacks("VIEWING")))
 
 	ag := agentturn.New(cfgWith(say(g, map[int]string{0: "first"}, "one ", "done"), say(g, map[int]string{0: "again"}, "two ", "done")))
 	ag.Subscribe(func(ctx context.Context, ev agentturn.Event) error {
@@ -471,4 +472,118 @@ func TestAPendingPermissionIsStillAnsweredAfterTheList(t *testing.T) {
 	if _, ok := ctl.next(t, 1).(client.Answer); !ok {
 		t.Error("no answer was sent")
 	}
+}
+
+// hushed is a record whose follows of the sessions in mute never yield.
+type hushed struct {
+	client.Record
+	mute func(id string) bool
+}
+
+func (h hushed) FollowSession(ctx context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
+	if h.mute(id) {
+		return func(func(agentsession.Change, error) bool) { <-ctx.Done() }
+	}
+	return h.Record.(client.SessionFollower).FollowSession(ctx, id, from)
+}
+
+// Follows that never yield give their loading slots up, so the others are
+// read.
+func TestFollowsThatNeverYieldStarveNoOther(t *testing.T) {
+	var fifth atomic.Value
+	mute := func(id string) bool { s, _ := fifth.Load().(string); return id != s }
+	a := newAppRecord(t, nil, plainKit(cfgWith(say(nil, nil, "r1"))),
+		func(r client.Record) client.Record { return hushed{r, mute} }, nil,
+		tui.WithChildLoad(50*time.Millisecond), tui.WithChildRefresh(refresh))
+	a.exchange("one", "r1")
+	id, done := a.child("spawn-read", "brief", say(nil, nil, "answer"))
+	ended(t, done)
+	fifth.Store(id)
+	// Linked after it, so followed, and loading, ahead of it.
+	for _, name := range []string{"mute-1", "mute-2", "mute-3", "mute-4"} {
+		_, done := a.child(name, "brief", say(nil, nil, "answer"))
+		ended(t, done)
+	}
+	a.key("ctrl+x")
+	a.waitFor("the fifth read", func(s string) bool { return strings.Contains(lineWith(s, "spawn-read"), "ended ") })
+	// The cursor settled, on the top row, with four still silent.
+	a.key("down")
+	a.waitFor("a cursor that moves", func(s string) bool { return strings.Contains(s, "▶") })
+}
+
+// failing is a record whose follows yield the snapshot and then fail.
+type failing struct{ client.Record }
+
+func (f failing) FollowSession(ctx context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
+	return func(yield func(agentsession.Change, error) bool) {
+		for ch, err := range f.Record.(client.SessionFollower).FollowSession(ctx, id, from) {
+			if yield(ch, err) {
+				yield(agentsession.Change{}, errors.New("the disk went"))
+			}
+			return
+		}
+	}
+}
+
+func TestAChildWhoseFollowFailedStoppedUpdating(t *testing.T) {
+	g := newGates()
+	a := newAppRecord(t, nil, plainKit(cfgWith(say(nil, nil, "r1"))),
+		func(r client.Record) client.Record { return failing{r} }, nil, tui.WithChildRefresh(refresh))
+	t.Cleanup(func() { g.release("mid") })
+	a.exchange("one", "r1")
+	a.child("spawn-run", "brief", say(g, map[int]string{0: "mid"}, "run ", "answer"))
+	g.arrive(t, "mid")
+	a.key("ctrl+x")
+	a.waitFor("stopped", all(has("spawn-run", "stopped updating"), lacks("running ")))
+	a.key("enter")
+	a.waitFor("it opens", has("VIEWING spawn-run"))
+}
+
+// A remote callee's session that is not there is not one that starts.
+func TestARemoteCalleeWithNoSessionHereIsNotStarting(t *testing.T) {
+	a := newApp(t, cfgWith(say(nil, nil, "r1")))
+	a.exchange("one", "r1")
+	link := agentsession.NewPeerLink("call_9", agentsession.Callee{URL: "https://agents.example/a2a", Task: "t", Session: "elsewhere"})
+	if _, err := a.store.Append(a.ctx, a.rec.SessionID(), link); err != nil {
+		t.Fatal(err)
+	}
+	a.key("ctrl+x")
+	a.waitFor("cannot be read", all(has("cannot be read here"), lacks("starting")))
+}
+
+// A forked child's inherited runs are its parent's: before its own run it
+// has none.
+func TestAForkedChildsInheritedRunsAreNotItsOwn(t *testing.T) {
+	a := newAppWith(t, cfgWith(say(nil, nil, "r1")), nil, nil, tui.WithChildRefresh(refresh))
+	a.exchange("one", "r1")
+	if _, err := a.rec.ForkChild(a.ctx, "forked", ""); err != nil {
+		t.Fatal(err)
+	}
+	// One that ran says it ended, so the list has read by then.
+	_, done := a.child("spawn-done", "brief", say(nil, nil, "answer"))
+	ended(t, done)
+	a.key("ctrl+x")
+	s := a.waitFor("both read", func(s string) bool {
+		f := lineWith(s, "forked")
+		return f != "" && !strings.Contains(f, "linked ") && strings.Contains(lineWith(s, "spawn-done"), "ended ")
+	})
+	if f := lineWith(s, "forked"); strings.Contains(f, "ended") || strings.Contains(f, "running") {
+		t.Errorf("the fork's row is %q", f)
+	}
+}
+
+func TestEscCancelsOnlyTheOpenThatWaits(t *testing.T) {
+	var quiet atomic.Bool
+	a, _, idB := watchedApp(t, func(r client.Record) client.Record {
+		return hushed{r, func(string) bool { return quiet.Load() }}
+	})
+	a.openChild(2, 1)
+	a.waitFor("child a", has("VIEWING", "a-answer"))
+	quiet.Store(true)
+	a.deeper("child b", idB)
+	a.waitFor("the note", has("opening child b"))
+	a.key("esc")
+	a.waitFor("only the open given up", all(has("VIEWING", "a-answer"), lacks("opening")))
+	a.key("esc")
+	a.waitFor("up", all(has("say something"), lacks("VIEWING")))
 }
