@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"iter"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/ChristopherDavenport/agentsession"
 	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
+	"github.com/ChristopherDavenport/agentturn/session"
 	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -402,5 +406,133 @@ func TestARecordThatCannotFollowOpensASnapshot(t *testing.T) {
 	ended(t, done)
 	if s := a.screen(); strings.Contains(s, "child answer") {
 		t.Errorf("a snapshot changed:\n%s", s)
+	}
+}
+
+// shifted is a clock the test moves ahead of the wall clock, which the
+// record's entries are stamped on.
+type shifted struct{ by atomic.Int64 }
+
+func (c *shifted) now() time.Time          { return time.Now().Add(time.Duration(c.by.Load())) }
+func (c *shifted) forward(d time.Duration) { c.by.Add(int64(d)) }
+
+// A run with no end entry that has written nothing for long is not taken
+// to go: a process that died leaves none. When entries land it goes again.
+func TestAQuietRunWithNoEndIsNotRunning(t *testing.T) {
+	g := newGates()
+	clock := &shifted{}
+	a := newAppWith(t, cfgWith(say(nil, nil, "r1")), nil, nil, tui.WithClock(clock.now))
+	t.Cleanup(func() { g.release("mid"); g.release("end") })
+	a.exchange("one", "r1")
+	a.child("spawn-1", "the brief", callTool("c1", "upper", `{"text":"abc"}`),
+		say(g, map[int]string{0: "mid"}, "child ", "answer"))
+	g.arrive(t, "mid")
+	a.openChild(1, 0)
+	a.waitFor("running", has("VIEWING", "upper", "· running "))
+
+	clock.forward(3 * time.Hour)
+	a.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	a.waitFor("quiet", all(has("· no end recorded, quiet 3h"), lacks("· running ")))
+
+	// Back to a clock the next entry is fresh on.
+	clock.forward(-3 * time.Hour)
+	a.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	a.waitFor("running again", has("· running "))
+	g.release("mid")
+	a.waitFor("ended", has("child answer", "· ended "))
+}
+
+// deaf is a record whose follows do not heed their context.
+type deaf struct {
+	client.Record
+	release chan struct{}
+}
+
+func (d deaf) FollowSession(_ context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
+	return func(yield func(agentsession.Change, error) bool) {
+		for ch, err := range d.Record.(client.SessionFollower).FollowSession(context.Background(), id, from) {
+			yield(ch, err)
+			break
+		}
+		<-d.release
+	}
+}
+
+func TestDrainDoesNotWaitForAFollowThatIgnoresItsContext(t *testing.T) {
+	release := make(chan struct{})
+	a, _, _ := watchedApp(t, func(r client.Record) client.Record { return deaf{r, release} })
+	t.Cleanup(func() { close(release) })
+	a.openChild(2, 0)
+	a.waitFor("child b", has("VIEWING", "b-answer"))
+
+	const timeout = 300 * time.Millisecond
+	start := time.Now()
+	if !a.m.Drain(timeout) {
+		t.Error("Drain reports a run going")
+	}
+	if took := time.Since(start); took < timeout || took > wait {
+		t.Errorf("Drain took %v, want about %v", took, timeout)
+	}
+}
+
+func TestCtrlCCopiesASelectionInAChildView(t *testing.T) {
+	a := newApp(t, cfgWith(say(nil, nil, "r1")))
+	a.exchange("one", "r1")
+	_, done := a.child("spawn-1", "the brief", say(nil, nil, "child answer"))
+	ended(t, done)
+	a.openChild(1, 0)
+	a.waitFor("the child", has("VIEWING", "child answer"))
+	a.drag("child answer", 0, 4)
+	a.key("ctrl+c")
+	if got := a.copied(); len(got) == 0 || !strings.Contains(got[len(got)-1], "ch") {
+		t.Errorf("copied %q", got)
+	}
+	if s := a.screen(); !strings.Contains(s, "VIEWING") {
+		t.Errorf("ctrl+c with a selection left the view:\n%s", s)
+	}
+}
+
+// A fork's origin that has gone on elsewhere opens on the line ending at
+// the fork point, which a follow of its head would not show: a snapshot.
+func TestAForksOriginOffItsHeadStaysASnapshot(t *testing.T) {
+	var originID string
+	var store agentsession.Store
+	add := func(ctx context.Context, parent, text string) string {
+		t.Helper()
+		e := agentsession.NewItemEntry(openresponses.UserText(text))
+		e.Parent = parent
+		id, err := store.Append(ctx, originID, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	var away string
+	start := func(ctx context.Context, s agentsession.Store) (*session.Recorder, error) {
+		store = s
+		origin, err := store.Create(ctx, agentsession.Header{Records: agentsession.AllRecords})
+		if err != nil {
+			return nil, err
+		}
+		originID = origin.ID()
+		root := add(ctx, "", "origin question")
+		base := add(ctx, root, "origin fork point")
+		away = add(ctx, root, "origin elsewhere")
+		rec, _, err := session.Start(ctx, store, agentsession.Header{Records: agentsession.AllRecords, ParentSession: originID, Base: base})
+		return rec, err
+	}
+	a := newAppOn(t, cfgWith(), start)
+	a.waitFor("the fork's prefix", has("origin fork point"))
+	a.key("ctrl+t")
+	a.waitFor("the origin in the tree", has("origin: session"))
+	for range 4 {
+		a.key("down")
+	}
+	a.key("enter")
+	a.waitFor("the origin at the fork point", all(has("VIEWING origin", "origin fork point"), lacks("origin elsewhere")))
+	add(a.ctx, away, "origin later")
+	time.Sleep(200 * time.Millisecond) // a follow would have brought it by now
+	if s := a.screen(); strings.Contains(s, "origin elsewhere") || strings.Contains(s, "origin later") {
+		t.Errorf("the snapshot at the fork point was followed:\n%s", s)
 	}
 }

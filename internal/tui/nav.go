@@ -823,19 +823,18 @@ func (m *Model) frozenBanner() string {
 }
 
 // frozenState is what the banner says of another session's run: that the
-// view stopped updating, that the run goes (only a followed view can
-// tell) or when it ended, and nothing for a session with no run.
+// view stopped updating, or the run's state (childState). Only a followed
+// view can tell that a run goes or has gone quiet, so a snapshot says
+// only when one ended.
 func (m *Model) frozenState() string {
-	run := m.frozen.model.Run
-	switch {
-	case m.frozen.stopped != "":
+	if m.frozen.stopped != "" {
 		return " · stopped updating: " + m.frozen.stopped
-	case m.followGoing():
-		return " · running " + elapsed(m.now().Sub(run.Started))
-	case !run.Ended.IsZero():
-		return " · ended " + since(run.Ended, m.now())
 	}
-	return ""
+	text, _ := childState(m.frozen.model, m.now())
+	if text == "" || !m.frozen.followed && m.frozen.model.Run.Ended.IsZero() {
+		return ""
+	}
+	return " · " + text
 }
 
 // mainWaits is whether the followed session waits on the person: what

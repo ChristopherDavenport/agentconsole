@@ -149,14 +149,47 @@ func (f *frozen) apply(u viewUpdate) {
 	}
 }
 
-// going is whether the model's last run has started and not ended.
-func going(mod view.Model) bool {
-	return !mod.Run.Started.IsZero() && mod.Run.Ended.IsZero()
+// quietAfter is how long a run with no end entry may write nothing before
+// it is no longer taken to go. A process that died leaves no end, and
+// its run would read as running for good; a live one that writes nothing
+// for this long is a call or a response far past what either takes. If
+// entries land again, it goes again.
+const quietAfter = 30 * time.Minute
+
+// childState says what a session's last run is doing, by the record:
+// nothing for no run, when it ended, how long it has run, or that no end
+// is recorded and it has been quiet too long to be taken to go. going is
+// true only for "running".
+func childState(mod view.Model, now time.Time) (text string, going bool) {
+	run := mod.Run
+	switch {
+	case run.Started.IsZero():
+		return "", false
+	case !run.Ended.IsZero():
+		return "ended " + since(run.Ended, now), false
+	}
+	if quiet := now.Sub(mod.LastEntry); !mod.LastEntry.IsZero() && quiet > quietAfter {
+		return "no end recorded, quiet " + roughly(quiet), false
+	}
+	return "running " + elapsed(now.Sub(run.Started)), true
+}
+
+// roughly is a long time to one unit, "3m" or "3h": how long something
+// has been quiet.
+func roughly(d time.Duration) string {
+	if d < time.Hour {
+		return fmt.Sprintf("%dm", int(max(d, 0).Minutes()))
+	}
+	return fmt.Sprintf("%dh", int(d.Hours()))
 }
 
 // followGoing is whether the view shown is followed and its run goes.
 func (m *Model) followGoing() bool {
-	return m.follow != nil && m.frozen != nil && m.frozen.stopped == "" && going(m.frozen.model)
+	if m.follow == nil || m.frozen == nil || m.frozen.stopped != "" {
+		return false
+	}
+	_, going := childState(m.frozen.model, m.now())
+	return going
 }
 
 // viewLevel is where the person was on one level: the view (nil for the

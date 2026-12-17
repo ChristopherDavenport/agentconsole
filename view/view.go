@@ -418,6 +418,10 @@ type Model struct {
 	// time working.
 	Run    Run
 	Worked time.Duration
+	// LastEntry is when the newest entry of the viewed line that the
+	// session wrote itself (Origin.Inherited leaves out the rest) was
+	// written, zero for none: how long a run has been quiet.
+	LastEntry time.Time
 	// Rows is the path's visible items, then the live rows.
 	Rows        []Row
 	Turn        Turn
@@ -1563,6 +1567,11 @@ func (v *View) Model() Model {
 	m.LastCall = lastCall(v.path)
 	m.Cache = cacheOf(v.path)
 	m.Run, m.Worked = lastRun(own), worked(own)
+	for _, e := range own {
+		if at := e.Base().Timestamp; at.After(m.LastEntry) {
+			m.LastEntry = at
+		}
+	}
 	committed := map[string]*agentsession.Call{}
 	for _, c := range agentsession.Calls(v.path) {
 		committed[c.Entry.ID] = c

@@ -889,9 +889,19 @@ func (m *Model) Settle(timeout time.Duration) bool {
 // model.
 func (m *Model) Drain(timeout time.Duration) bool {
 	start := time.Now()
-	// A follow reads the store, which the host closes after this.
+	// A follow reads the store, which the host closes after this, so
+	// they are cancelled now and waited for last, within what is left of
+	// the timeout: a follower that does not heed its context must not
+	// hold the exit.
 	m.endFollows()
-	m.follows.Wait()
+	defer func() {
+		gone := make(chan struct{})
+		go func() { m.follows.Wait(); close(gone) }()
+		select {
+		case <-gone:
+		case <-time.After(timeout - time.Since(start)):
+		}
+	}()
 	if !m.Settle(timeout) {
 		return false
 	}
