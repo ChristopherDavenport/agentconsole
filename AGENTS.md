@@ -33,7 +33,8 @@ committed, and live events carry only what is not committed yet.
     `Controller`, `Direct`, `Live` (a source's events, copied, queued),
     `Copy` (what the view keeps of an event), `RecordOf` (a `Record`
     over a `session.Recorder`'s store), `Lister` (a `Record` that lists
-    the sessions made from one, optional), `Cost`.
+    the sessions made from one, optional), `SessionFollower` (a `Record`
+    that follows another session, optional), `Cost`.
   - `view`: the reconciler. A pure model: record `Change`s and
     agentturn's events in, what a client renders out. No goroutines, no
     I/O, no terminal. `Clean` drops the control and bidi characters
@@ -47,7 +48,8 @@ committed, and live events carry only what is not committed yet.
     `WithSubmit` hands it each submitted line to decide what it is,
     `WithHistory` gives the input the host's history to walk,
     `WithStatus` makes up the status line, the host's segments included,
-    `WithCompletion` completes the input's word from the host, and
+    `WithCompletion` completes the input's word from the host,
+    `WithChildLabel` names the peers and sub-agents it lists, and
     `WithGrantOffer` has the permission panel offer the host's rule.
   - `internal/inspect`: the record-detail panes, computed on demand from
     a snapshot of the session (`Record.Read`), never from the follower's

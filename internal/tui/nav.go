@@ -38,7 +38,8 @@ type screen int
 const (
 	screenConversation screen = iota
 	screenTree
-	screenKeys // the list of keys (keys.go)
+	screenKeys     // the list of keys (keys.go)
+	screenChildren // the peers and sub-agents (children.go)
 )
 
 type pane int
@@ -58,6 +59,10 @@ type frozen struct {
 	model   view.Model
 	// other is set when it is not the followed session.
 	other bool
+	// followed is set when the view follows the session's record
+	// (follow.go), and stopped says why it no longer does.
+	followed bool
+	stopped  string
 	// select is the row the view opens with the cursor on: the entry a
 	// fork was made at, in its origin.
 	selected string
@@ -269,6 +274,8 @@ func (m *Model) click(x, y int) tea.Cmd {
 		return m.clickTree(line)
 	case screenConversation:
 		return m.clickRow(line)
+	case screenChildren:
+		return m.clickChild(line)
 	}
 	return nil
 }
@@ -404,10 +411,22 @@ func (m *Model) paneKey() string {
 		if entry == "" {
 			return ""
 		}
-		key := sh.Session + "|" + sh.Tail + "|" + entry
+		// A followed child that runs moves its tail with every entry:
+		// the detail waits for its row's call to move, or the run's end.
+		tail, child := sh.Tail, m.followGoing()
+		if child {
+			tail = "going"
+		}
+		key := sh.Session + "|" + tail + "|" + entry
 		for _, row := range sh.Rows {
-			if row.EntryID == entry && row.Call != nil && !row.Call.Committed {
+			if row.EntryID != entry || row.Call == nil {
+				continue
+			}
+			if !row.Call.Committed && !child {
 				key += fmt.Sprintf("|%d", sh.Entries)
+			}
+			if child {
+				key += fmt.Sprintf("|%v", row.Call.State)
 			}
 		}
 		return key
@@ -415,7 +434,7 @@ func (m *Model) paneKey() string {
 		// While a run goes the pane would be recomputed for every entry;
 		// it waits for the run, and the model's own status shows progress.
 		size := sh.Entries
-		if m.frozen == nil && m.running() && m.panes.have != "" {
+		if (m.frozen == nil && m.running() || m.followGoing()) && m.panes.have != "" {
 			size = -1
 		}
 		return fmt.Sprintf("session|%s|%s|%d", sh.Session, sh.Tail, size)
@@ -514,36 +533,18 @@ func (m *Model) paneLines() []string {
 	return out
 }
 
-// openMsg is a read-only view that is ready.
+// openMsg is a read-only view that is ready, or why it is not.
 type openMsg struct {
 	frozen *frozen
 	err    error
-}
-
-// open reads a session and shows the line ending at leaf, read-only. An
-// empty leaf is the session's own head; mark, when the line holds it, is
-// where the cursor starts, and when it does not the line is the one ending
-// at mark, so a fork's origin opens on its own head with the fork point
-// marked, or on the fork point when the origin has gone on elsewhere.
-func (m *Model) open(title, sessionID, leaf, mark string) tea.Cmd {
-	rec, ctx, live := m.rec, m.ctx, m.view.Session
-	return func() tea.Msg {
-		s, err := rec.Read(ctx, sessionID)
-		if err != nil {
-			return openMsg{err: fmt.Errorf("open %s: %w", title, err)}
-		}
-		mod := view.At(s, leaf)
-		sel := ""
-		if mark != "" {
-			if slices.Contains(selectable(mod, outlineState{all: true}), mark) {
-				sel = mark
-			} else if _, ok := s.Entry(mark); ok {
-				mod = view.At(s, mark)
-				sel = mark
-			}
-		}
-		return openMsg{frozen: &frozen{title: title, session: s.ID(), model: mod, other: s.ID() != live, selected: sel}}
-	}
+	// seq is the open's number: one overtaken is dropped.
+	seq int
+	// from is where the person was when it was asked for, and deeper
+	// that it opens over that view rather than in place of the stack.
+	from   viewLevel
+	deeper bool
+	// follow is the follow the view goes on with, nil for a snapshot.
+	follow *follow
 }
 
 // continueMsg says ContinueFrom returned.
@@ -654,7 +655,7 @@ func (m *Model) treeItems() []treeItem {
 		var text string
 		switch l.Rel {
 		case agentsession.RelSubsession, agentsession.RelPeer:
-			text = "  " + calleeText(l)
+			text = "  " + calleeText(l, m.hostLabel(l))
 		case agentsession.RelContinuedIn:
 			text = "  continued in: " + name
 		case agentsession.RelForkOf:
@@ -663,11 +664,18 @@ func (m *Model) treeItems() []treeItem {
 			text = "  " + l.Rel + ": " + name
 		}
 		it := treeItem{group: "other sessions", text: text, session: l.Session, title: l.Rel + " " + name}
+		if l.Rel == agentsession.RelSubsession || l.Rel == agentsession.RelPeer {
+			if s := m.hostLabel(l); s != "" {
+				it.title = s
+			}
+		}
 		switch {
 		case l.URL != "":
-			it.title = l.Rel + " at " + l.URL
+			if m.hostLabel(l) == "" {
+				it.title = l.Rel + " at " + l.URL
+			}
 			if l.Session == "" {
-				it.closed = "the " + it.title + " published no session to open"
+				it.closed = "the " + l.Rel + " at " + l.URL + " published no session to open"
 			}
 		case l.Session == "":
 			it.closed = "this " + l.Rel + " link names no session to open"
@@ -681,19 +689,25 @@ func (m *Model) treeItems() []treeItem {
 // call started and ends when it gives up, a peer's work outlives the
 // call. One in another system says where it is and its task. A cancel
 // the caller sent is said as sent, since it did not wait to learn
-// whether the work stopped.
-func calleeText(l view.Link) string {
+// whether the work stopped. name is the host's name for the callee, ""
+// for none.
+func calleeText(l view.Link, name string) string {
 	kind := "subsession"
 	if l.Rel == agentsession.RelPeer {
 		kind = "peer"
 	}
 	var text string
-	if l.URL == "" {
+	if l.URL == "" && name != "" {
+		text = kind + ": " + name + " (" + cmp.Or(shortID(l.Session), "no session") + ")"
+	} else if l.URL == "" {
 		text = kind + ": " + cmp.Or(shortID(l.Session), "no session")
 		if l.CallID != "" {
 			text += " (call " + l.CallID + ")"
 		}
 	} else {
+		if name != "" {
+			kind += ": " + name
+		}
 		text = kind + " at " + l.URL + ": no task"
 		if l.Task != "" {
 			text = kind + " at " + l.URL + ": task " + l.Task
@@ -793,26 +807,60 @@ func (m *Model) openTreeItem() tea.Cmd {
 		m.setNote(it.closed)
 		return nil
 	}
+	from := m.place()
 	m.screen = screenConversation
 	if it.branch && it.leaf == m.view.Leaf {
-		m.frozen = nil // the head's own line is the live view
+		m.dropViews() // the head's own line is the live view
 		m.keepCursor()
 		m.relayout()
 		return nil
 	}
 	m.relayout()
 	if it.branch {
-		return m.open(it.title, m.view.Session, it.leaf, "")
+		return m.open(it.title, m.view.Session, it.leaf, "", from)
 	}
-	return m.open(it.title, it.session, "", it.at)
+	return m.open(it.title, it.session, "", it.at, from)
 }
 
-// frozenBanner is the status line's note on a read-only view.
+// frozenBanner is the status line's note on a read-only view. That the
+// main session waits comes first, so a narrow line does not cut it off.
 func (m *Model) frozenBanner() string {
 	if m.frozen == nil {
 		return ""
 	}
-	return "VIEWING " + m.frozen.title + " (read only; esc: back, c: continue from here)"
+	var waits string
+	if m.mainWaits() {
+		waits = "the main session waits for your answer | "
+	}
+	if !m.frozen.other {
+		return waits + "VIEWING " + m.frozen.title + " (read only; esc: back, c: continue from here)"
+	}
+	return waits + "VIEWING " + m.frozen.title + m.frozenState() + " (read only; esc: back)"
+}
+
+// frozenState is what the banner says of another session's run: that the
+// view stopped updating, or the run's state (childState). Only a followed
+// view can tell that a run goes or has gone quiet, so a snapshot says
+// only when one ended.
+func (m *Model) frozenState() string {
+	if m.frozen.stopped != "" {
+		return " · stopped updating: " + m.frozen.stopped
+	}
+	text, _ := childState(m.frozen.model, m.now())
+	if text == "" || !m.frozen.followed && m.frozen.model.Run.Ended.IsZero() {
+		return ""
+	}
+	return " · " + text
+}
+
+// mainWaits is whether the followed session waits on the person: what
+// question and pending would ask on the live view.
+func (m *Model) mainWaits() bool {
+	if _, _, ok := m.unreplied(); ok {
+		return true
+	}
+	_, _, ok := m.undecided()
+	return ok
 }
 
 // noteHead is the status line's note that the head moved.

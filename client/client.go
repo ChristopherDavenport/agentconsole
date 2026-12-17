@@ -62,6 +62,16 @@ type Lister interface {
 	List(ctx context.Context, parentSession string) ([]agentsession.Summary, error)
 }
 
+// SessionFollower is a [Record] that can follow another session of its
+// store, as Follow does the followed one: a child or a peer whose record
+// grows while it runs. It is optional, as [Lister] is: a client tests
+// for it, and without it shows a snapshot of the session (Read). The
+// empty ID is the followed session. A record that scopes what Read may
+// read must scope this alike, or not offer it.
+type SessionFollower interface {
+	FollowSession(ctx context.Context, sessionID string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error]
+}
+
 // Record is the agent's session as a client follows it.
 type Record interface {
 	// Follow yields a Snapshot first, or with a cursor the changes after

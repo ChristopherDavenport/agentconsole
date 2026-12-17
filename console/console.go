@@ -82,6 +82,8 @@ type config struct {
 	// copyKeys and pasteKeys are the copy and paste chords; none is the
 	// OS's.
 	copyKeys, pasteKeys []string
+	// childLabel names a child (WithChildLabel).
+	childLabel func(view.Link) string
 	// look are the TUI's options for how the conversation is drawn
 	// (look.go), passed through as they are.
 	look []tui.Option
@@ -140,6 +142,14 @@ func WithCost(fn client.Cost) Option { return func(c *config) { c.cost = fn } }
 // replaces the set.
 func WithToolRenderers(rs toolview.Renderers) Option {
 	return func(c *config) { c.tools = rs }
+}
+
+// WithChildLabel names the peers and sub-agents the client lists (Ctrl-X)
+// and shows in the tree and the banner: fn returns the host's name for the
+// session a link names, or "" for the client's own. It runs on the
+// program's goroutine, at each layout, so it returns promptly.
+func WithChildLabel(fn func(view.Link) string) Option {
+	return func(c *config) { c.childLabel = fn }
 }
 
 // WithToolSummarizers sums up a collapsed run of quiet calls with the
@@ -394,7 +404,7 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 	if cfg.out != nil {
 		out = cfg.out
 	}
-	topts := []tui.Option{tui.WithCost(cfg.cost), tui.WithToolRenderers(cfg.tools), tui.WithToolSummarizers(cfg.sums), tui.WithCopier(tui.Clipboard(out)), tui.WithStatus(status), tui.WithCopyKeys(cfg.copyKeys...), tui.WithPasteKeys(cfg.pasteKeys...)}
+	topts := []tui.Option{tui.WithCost(cfg.cost), tui.WithToolRenderers(cfg.tools), tui.WithToolSummarizers(cfg.sums), tui.WithCopier(tui.Clipboard(out)), tui.WithStatus(status), tui.WithCopyKeys(cfg.copyKeys...), tui.WithPasteKeys(cfg.pasteKeys...), tui.WithChildLabel(cfg.childLabel)}
 	if cfg.history {
 		topts = append(topts, tui.WithHistory(cfg.past, cfg.record))
 	}
@@ -429,6 +439,9 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 			a, ok, err := fn(ctx)
 			return tui.Attachment(a), ok, err
 		}))
+	}
+	if cfg.hidden {
+		topts = append(topts, tui.WithHidden())
 	}
 	m := tui.New(ctx, rec, src, act, topts...)
 	// In raw mode ctrl+c is a key. A signal from outside (kill, a parent's

@@ -418,6 +418,10 @@ type Model struct {
 	// time working.
 	Run    Run
 	Worked time.Duration
+	// LastEntry is when the last entry of the viewed line was written, when
+	// the session wrote it itself (Origin.Inherited leaves out the rest),
+	// zero for none: how long a run has been quiet.
+	LastEntry time.Time
 	// Rows is the path's visible items, then the live rows.
 	Rows        []Row
 	Turn        Turn
@@ -1110,7 +1114,7 @@ func (v *View) landLink(x *agentsession.LinkEntry) {
 	if slices.ContainsFunc(v.links, func(l Link) bool { return l.Entry == x.ID }) {
 		return
 	}
-	v.links = append(v.links, Link{Rel: x.Rel, Session: x.Session, CallID: x.CallID, Entry: x.ID, URL: x.URL, Task: x.Task, Context: x.Context})
+	v.links = append(v.links, Link{Rel: x.Rel, Session: x.Session, CallID: x.CallID, SpawnID: x.SpawnID, Entry: x.ID, Time: x.Timestamp, URL: x.URL, Task: x.Task, Context: x.Context})
 }
 
 // callee reports whether a link of the relation names a call's callee.
@@ -1563,6 +1567,9 @@ func (v *View) Model() Model {
 	m.LastCall = lastCall(v.path)
 	m.Cache = cacheOf(v.path)
 	m.Run, m.Worked = lastRun(own), worked(own)
+	if len(own) > 0 {
+		m.LastEntry = own[len(own)-1].Base().Timestamp
+	}
 	committed := map[string]*agentsession.Call{}
 	for _, c := range agentsession.Calls(v.path) {
 		committed[c.Entry.ID] = c

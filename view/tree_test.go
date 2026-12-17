@@ -274,6 +274,8 @@ func TestCalleeLinksCarryTheirMembers(t *testing.T) {
 			Link{Rel: agentsession.RelSubsession, CallID: "call_3", URL: remote.URL, Task: "task-7", Context: "ctx-3"}},
 		{"callee subsession with a session", agentsession.NewCalleeSubsessionLink("call_3", withSession),
 			Link{Rel: agentsession.RelSubsession, Session: "remote-session-1", CallID: "call_3", URL: remote.URL, Task: "task-7", Context: "ctx-3"}},
+		{"a child the host started", agentsession.NewSpawnLink("child2", "spawn-1"),
+			Link{Rel: agentsession.RelSubsession, Session: "child2", SpawnID: "spawn-1"}},
 		{"an unknown relation", agentsession.NewLinkEntry("x-reviewed_by", "reviewer1"),
 			Link{Rel: "x-reviewed_by", Session: "reviewer1"}},
 	}
@@ -282,6 +284,10 @@ func TestCalleeLinksCarryTheirMembers(t *testing.T) {
 			l := newLog(t)
 			l.append(itemEntry(msg("a", "user", "q"), ""))
 			c.want.Entry = l.append(c.entry)
+			c.want.Time = c.entry.Timestamp
+			if c.want.Time.IsZero() {
+				t.Fatal("the appended entry has no timestamp")
+			}
 			for _, kind := range []agentsession.ChangeKind{agentsession.Appended, agentsession.Reset} {
 				if kind == agentsession.Reset {
 					l.v.Record(agentsession.Change{Kind: agentsession.Reset, Session: l.s})

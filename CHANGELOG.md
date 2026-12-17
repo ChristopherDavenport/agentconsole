@@ -7,6 +7,35 @@ versions may break the API.
 
 ## Unreleased
 
+### Added
+
+- Ctrl-X lists the peers and sub-agents of the session shown, running
+  ones first, with how long each has run or when it ended, kept current as
+  their records grow; Enter watches one, and in its view Ctrl-X lists its
+  own. Ctrl-C closes the list.
+- `console.WithChildLabel`, for the host's name of a child in the list,
+  the tree and the banner.
+- `view.Model.LastEntry`. A run with no end that has written nothing for
+  half an hour is shown as "no end recorded", not as running.
+- A session opened from the tree (a child, a peer, an origin) is
+  followed as it is recorded, when the record can: its items appear as
+  each is written, and the banner says whether its run goes and for how
+  long, when it ended, or that the view stopped updating and why.
+- `client.SessionFollower`, an optional `Record` that follows another
+  session of its store, and which `client.RecordOf` returns.
+- `view.Link.SpawnID` and `view.Link.Time`.
+- A read-only view says when the main session waits for your answer.
+
+### Changed
+
+- Esc goes back one level of views and restores the scroll and the
+  selected row of the level it returns to.
+- In a view of another session, shift+tab says the mode is the main
+  session's and changes nothing.
+- In a view of another session, ctrl+c goes back (or copies a
+  selection) and never cancels the run or quits. Its banner and hint no
+  longer offer "continue from here", which was refused there.
+
 ### Fixed
 
 - A long line cut to the screen, such as an error of several kilobytes,
