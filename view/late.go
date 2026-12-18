@@ -178,8 +178,11 @@ func memberString(t *agentsession.Trigger, name string) string {
 
 // settleLate sets what a row's item says of the late result, interim
 // output or event it is, with the trigger its entry names as source. The
-// row's Item must be set.
-func (r *Row) settleLate(src *agentsession.Trigger) {
+// row's Item must be set. cached says the item is an entry's, which never
+// changes, so what is read of an event or a gap is kept (v.decoded) and
+// shared by every model, read-only, as Row.Item is: an event's payload is
+// up to the agent's EventDataBytes and a model is built at every step.
+func (v *View) settleLate(r *Row, src *agentsession.Trigger, cached bool) {
 	switch x := r.Item.(type) {
 	case *openresponses.FunctionCallOutput:
 		if l, ok := openresponses.ItemLate(x); ok {
@@ -189,17 +192,39 @@ func (r *Row) settleLate(src *agentsession.Trigger) {
 			r.Interim = &Interim{Task: in.Task}
 		}
 	case *openresponses.UnknownItem:
-		if ev, ok := agenttool.EventOf(x); ok {
-			o := originOf(src)
-			r.Event = &Event{ID: ev.ID, Name: ev.Name, Time: ev.Time, Data: append(json.RawMessage(nil), ev.Data...),
-				Cause: ev.Cause, Cursor: ev.Cursor, Origin: o}
-			r.ResultOf = o.CallID
-		} else if g, ok := agenttool.EventGapOf(x); ok {
-			o := originOf(src)
-			r.Gap = &Gap{Dropped: g.Dropped, Lost: g.Lost, Cursor: g.Cursor, Origin: o}
-			r.ResultOf = o.CallID
+		d, ok := v.decoded[x]
+		if !cached || !ok {
+			d = decodeEvent(x, src)
+			if cached && (d.ev != nil || d.gap != nil) {
+				if v.decoded == nil {
+					v.decoded = map[*openresponses.UnknownItem]decodedEvent{}
+				}
+				v.decoded[x] = d
+			}
+		}
+		switch {
+		case d.ev != nil:
+			r.Event, r.ResultOf = d.ev, d.ev.Origin.CallID
+		case d.gap != nil:
+			r.Gap, r.ResultOf = d.gap, d.gap.Origin.CallID
 		}
 	}
+}
+
+// decodedEvent is an event or a gap read from its item, one of the two set.
+type decodedEvent struct {
+	ev  *Event
+	gap *Gap
+}
+
+func decodeEvent(x *openresponses.UnknownItem, src *agentsession.Trigger) decodedEvent {
+	if ev, ok := agenttool.EventOf(x); ok {
+		return decodedEvent{ev: &Event{ID: ev.ID, Name: ev.Name, Time: ev.Time, Data: ev.Data, Cause: ev.Cause, Cursor: ev.Cursor, Origin: originOf(src)}}
+	}
+	if g, ok := agenttool.EventGapOf(x); ok {
+		return decodedEvent{gap: &Gap{Dropped: g.Dropped, Lost: g.Lost, Cursor: g.Cursor, Origin: originOf(src)}}
+	}
+	return decodedEvent{}
 }
 
 // settleSent gives the rows the presentations in force on the path say
@@ -236,6 +261,9 @@ func settleSent(rows []Row, path []agentsession.Entry) {
 		if p == nil {
 			continue
 		}
-		rows[i].Sent = &Sent{By: p.By, Items: p.Items.Clone(), Of: append([]string(nil), p.Of...), Last: last[p] == rows[i].EntryID}
+		// The items and the names are the entry's own, shared read-only as
+		// Row.Item is: nothing is copied per model, and a row cache that
+		// compares rows finds them the same.
+		rows[i].Sent = &Sent{By: p.By, Items: p.Items, Of: p.Of, Last: last[p] == rows[i].EntryID}
 	}
 }

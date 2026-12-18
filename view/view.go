@@ -292,7 +292,9 @@ type Row struct {
 	Interim *Interim
 	// Event is set on the row of an event item (agenttool:event) and Gap
 	// on the row of an event gap (agenttool:event_gap). ResultOf is the
-	// call the event's origin names, "" when it names none.
+	// call the event's origin names, "" when it names none. An Event, a
+	// Gap and the Sent items are shared by every model that holds the
+	// row, and read-only, as Item is.
 	Event *Event
 	Gap   *Gap
 	// Sent is what a presentation in force says the model was sent in
@@ -597,6 +599,9 @@ type View struct {
 	landedCalls map[string]bool         // function call items, by call ID
 	landedOuts  map[string]bool         // function call outputs, by call ID
 	landedLate  map[string]bool         // late outputs, by call ID
+	// decoded are the events and gaps read from the entries' items, by
+	// item (settleLate).
+	decoded map[*openresponses.UnknownItem]decodedEvent
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
@@ -890,6 +895,7 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
 	v.landedLate = map[string]bool{}
+	v.decoded = nil
 	v.background, v.works, v.sources, v.seqOpen = nil, nil, nil, 0
 	v.callTools, v.callLabels = nil, nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
@@ -1655,7 +1661,7 @@ func (v *View) Model() Model {
 			row := Row{EntryID: x.ID, ResponseID: x.ResponseID, Item: x.Item, LeftOut: leftOut[x.ID], Hidden: !x.IsVisible()}
 			row.Words, row.Provenance = itemMarks(x)
 			row.settleResult()
-			row.settleLate(x.Source)
+			v.settleLate(&row, x.Source, true)
 			if row.ResultOf != "" || row.Interim != nil {
 				at[x.ID] = x.Timestamp
 			}
@@ -1690,7 +1696,7 @@ func (v *View) Model() Model {
 		}
 		row := Row{Live: true, Open: !o.done, ResponseID: o.responseID, Item: client.CloneItem(o.item), Words: o.marks.words, Provenance: o.marks.prov.clone()}
 		row.settleResult()
-		row.settleLate(o.marks.src)
+		v.settleLate(&row, o.marks.src, false)
 		if fc, ok := o.item.(*openresponses.FunctionCall); ok {
 			row.Call = v.callView(fc, nil)
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)

@@ -2,6 +2,8 @@ package view
 
 import (
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -418,5 +420,32 @@ func TestALiveEventRowHasTheOriginItsLandedRowWill(t *testing.T) {
 	landed := origins()
 	if landed["e1"] != live["e1"] || landed["e2"] != live["e2"] {
 		t.Errorf("landed origins %+v differ from live %+v", landed, live)
+	}
+}
+
+// Building the model again copies no event and no presented item: they
+// are the record's own, shared read-only as Row.Item is, so a row cache
+// that compares rows finds the rows of two models the same without
+// walking them.
+func TestBuildingTheModelAgainCopiesNoEventNorPresentedItem(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	late := l.append(itemEntry(lateOutput("toolu_1", "the answer", agentsession.LateCompleted, "t1"), ""))
+	ev := itemEntry(agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed", Data: json.RawMessage(`{"blob":"` + strings.Repeat("x", 4096) + `"}`)}), "")
+	ev.Source = eventTrigger(t, agentturn.TriggerToolEvent, "tool:task", "toolu_1", nil)
+	evID := l.append(ev)
+	l.append(agentsession.NewPresentation("claudecli", []string{late}, openresponses.Items{openresponses.UserText("sent")}))
+
+	a, b := l.v.Model(), l.v.Model()
+	ra, rb := rowOf(t, a, late), rowOf(t, b, late)
+	if &ra.Sent.Items[0] != &rb.Sent.Items[0] || &ra.Sent.Of[0] != &rb.Sent.Of[0] {
+		t.Errorf("the presented items or names were copied for the second model")
+	}
+	ea, eb := rowOf(t, a, evID), rowOf(t, b, evID)
+	if ea.Event != eb.Event {
+		t.Errorf("the event was decoded again for the second model")
+	}
+	if !reflect.DeepEqual(ra, rb) || !reflect.DeepEqual(ea, eb) {
+		t.Errorf("the rows of two models of one record differ")
 	}
 }
