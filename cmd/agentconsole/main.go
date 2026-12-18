@@ -71,9 +71,9 @@ func run() error {
 	}
 	kopts := []agentkit.Option{
 		// The endpoint is a provider's own API, which accepts no other
-		// provider's slug-prefixed items, so the adapter leaves them out
+		// provider's records, so the adapter leaves them out
 		// (openresponses docs/extensions.md 1.6).
-		agentkit.WithModel(openresponses.NewClient(*baseURL, clientOpts...).AsAdapter(openresponses.WithProviderSlugs()), *model),
+		agentkit.WithModel(openresponses.NewClient(*baseURL, clientOpts...).AsAdapter(openresponses.WithAcceptedIssuers()), *model),
 		agentkit.WithMaxTurns(*maxTurns),
 		agentkit.WithRecorder(rec),
 		// The client answers the agent's questions, so they are events.

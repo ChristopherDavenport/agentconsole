@@ -50,12 +50,14 @@ package view
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/agentturn/session"
 	"github.com/ChristopherDavenport/openresponses"
@@ -280,6 +282,25 @@ type Row struct {
 	// whose text has the framing and a recognised header. nil otherwise:
 	// the row is then a message, as before.
 	Delivery *Delivery
+	// Late is set on the row of a call's late output: the true result of
+	// background work, written after the call's turn (the output item's
+	// openresponses-experimental.late member). ResultOf is its call.
+	Late *Late
+	// Interim is set on the row of a call's interim output: what the call
+	// returned at once while its work went on (the item's
+	// openresponses-experimental.interim member).
+	Interim *Interim
+	// Event is set on the row of an event item (agenttool:event) and Gap
+	// on the row of an event gap (agenttool:event_gap). ResultOf is the
+	// call the event's origin names, "" when it names none. An Event, a
+	// Gap and the Sent items are shared by every model that holds the
+	// row, and read-only, as Item is.
+	Event *Event
+	Gap   *Gap
+	// Sent is what a presentation in force says the model was sent in
+	// place of this row's item (agentsession's PresentationEntry), nil
+	// when it was sent as the record holds it.
+	Sent *Sent
 	// Call is set on the row of a function call.
 	Call *Call
 	// Fold is set on the row of a compaction entry: the point where the
@@ -462,6 +483,9 @@ type ovItem struct {
 type marks struct {
 	words agentsession.Words
 	prov  *Provenance
+	// src is the source trigger the entry will name, with every member
+	// the item arrived under (the origin of an event is read from it).
+	src *agentsession.Trigger
 }
 
 type ovCall struct {
@@ -536,6 +560,7 @@ const maxEndSeen = 64
 // key identifies an item across the live stream and the record.
 type key struct {
 	call bool // a function call, keyed by call ID
+	late bool // a call's late output, keyed by call ID
 	id   string
 }
 
@@ -573,6 +598,10 @@ type View struct {
 	landedItems map[string][]landedItem // by item ID
 	landedCalls map[string]bool         // function call items, by call ID
 	landedOuts  map[string]bool         // function call outputs, by call ID
+	landedLate  map[string]bool         // late outputs, by call ID
+	// decoded are the events and gaps read from the entries' items, by
+	// item (settleLate).
+	decoded map[*openresponses.UnknownItem]decodedEvent
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
@@ -652,6 +681,7 @@ func New(opts ...Option) *View {
 		tipOwner:    map[string]string{},
 		landedCalls: map[string]bool{},
 		landedOuts:  map[string]bool{},
+		landedLate:  map[string]bool{},
 		closed:      newBoundedSet(maxSettled),
 		liveEnded:   map[string]bool{},
 		runSeq:      map[string]int{},
@@ -864,6 +894,8 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedItems = map[string][]landedItem{}
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
+	v.landedLate = map[string]bool{}
+	v.decoded = nil
 	v.background, v.works, v.sources, v.seqOpen = nil, nil, nil, 0
 	v.callTools, v.callLabels = nil, nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
@@ -1065,12 +1097,12 @@ func (v *View) land(e agentsession.Entry) {
 	case *agentsession.LinkEntry:
 		v.landLink(x)
 	case *agentsession.ItemEntry:
-		v.landItem(x.Item, x.ResponseID)
+		v.landItem(x.Item, x.ResponseID, x.Source)
 	case *agentsession.CustomEntry:
 		// An item the filter keeps from the model is written as a custom
 		// entry, which is still the item landing.
 		if item, resp, ok := session.MarkedItem(x); ok {
-			v.landItem(item, resp)
+			v.landItem(item, resp, nil)
 		}
 		v.noteBackground(x)
 	case *agentsession.RunEntry:
@@ -1134,7 +1166,7 @@ func (v *View) noteEnd(id string) {
 	}
 }
 
-func (v *View) landItem(item openresponses.Item, responseID string) {
+func (v *View) landItem(item openresponses.Item, responseID string, src *agentsession.Trigger) {
 	switch x := item.(type) {
 	case *openresponses.FunctionCall:
 		v.landedCalls[x.CallID] = true
@@ -1150,10 +1182,17 @@ func (v *View) landItem(item openresponses.Item, responseID string) {
 		}
 		v.dropItems(func(o *ovItem) bool { return o.key.call && o.key.id == x.CallID })
 	case *openresponses.FunctionCallOutput:
+		if _, late := openresponses.ItemLate(x); late {
+			// The late output is a second output of the call: the first
+			// one's landing is not this, and this is not the first's.
+			v.landedLate[x.CallID] = true
+			v.dropItems(func(o *ovItem) bool { return o.key.late && o.key.id == x.CallID })
+			return
+		}
 		v.landedOuts[x.CallID] = true
 		v.dropCall(x.CallID)
 	default:
-		id := client.ItemID(item)
+		id := identity(item, src)
 		if id == "" {
 			return
 		}
@@ -1230,6 +1269,9 @@ func sameTurn(a, b string) bool { return a == b || a == "" || b == "" }
 func (v *View) landed(k key, responseID string, item openresponses.Item) bool {
 	if k.call {
 		return v.landedCalls[k.id]
+	}
+	if k.late {
+		return v.landedLate[k.id]
 	}
 	for _, l := range v.landedItems[k.id] {
 		if v.match(responseID, item, l.resp, l.item) {
@@ -1428,11 +1470,30 @@ func (v *View) item(runID, responseID string, item openresponses.Item, done bool
 	var k key
 	switch x := item.(type) {
 	case *openresponses.FunctionCallOutput:
-		return
+		// An output is the call's own row's, from the tool's end; only
+		// a late output, a second one, is an item of its own.
+		if _, late := openresponses.ItemLate(x); !late {
+			return
+		}
+		k = key{late: true, id: x.CallID}
 	case *openresponses.FunctionCall:
 		k = key{call: true, id: x.CallID}
 	default:
-		k = key{id: client.ItemID(item)}
+		var src *agentsession.Trigger
+		if mk != nil {
+			src = mk.src
+		}
+		k = key{id: identity(item, src)}
+		if mk == nil && isEventItem(item) {
+			// An update carries no marks: it is the overlay row of the
+			// same item, whatever origin its start named.
+			for _, o := range v.items {
+				if o.run == runID && o.key.id != "" && identity(o.item, nil) == identity(item, nil) {
+					k = o.key
+					break
+				}
+			}
+		}
 	}
 	if k.id == "" || v.landed(k, responseID, item) {
 		return
@@ -1600,7 +1661,8 @@ func (v *View) Model() Model {
 			row := Row{EntryID: x.ID, ResponseID: x.ResponseID, Item: x.Item, LeftOut: leftOut[x.ID], Hidden: !x.IsVisible()}
 			row.Words, row.Provenance = itemMarks(x)
 			row.settleResult()
-			if row.ResultOf != "" {
+			v.settleLate(&row, x.Source, true)
+			if row.ResultOf != "" || row.Interim != nil {
 				at[x.ID] = x.Timestamp
 			}
 			if row.Hidden {
@@ -1634,6 +1696,7 @@ func (v *View) Model() Model {
 		}
 		row := Row{Live: true, Open: !o.done, ResponseID: o.responseID, Item: client.CloneItem(o.item), Words: o.marks.words, Provenance: o.marks.prov.clone()}
 		row.settleResult()
+		v.settleLate(&row, o.marks.src, false)
 		if fc, ok := o.item.(*openresponses.FunctionCall); ok {
 			row.Call = v.callView(fc, nil)
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)
@@ -1646,28 +1709,61 @@ func (v *View) Model() Model {
 			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
 			m.Rows[i].Delivery = &cp
 		}
+		if l := m.Rows[i].Late; l != nil {
+			cp := *l
+			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
+			m.Rows[i].Late = &cp
+		}
 	}
+	settleSent(m.Rows, v.path)
 	results := map[string]delivered{}
-	if len(v.background) > 0 {
-		for _, r := range m.Rows {
-			if r.ResultOf == "" {
+	// interim are the calls whose only output so far is the interim one:
+	// their work is open though no background record says so.
+	interim := map[string]interimWork{}
+	for _, r := range m.Rows {
+		if r.Interim == nil {
+			continue
+		}
+		if out, ok := r.Item.(*openresponses.FunctionCallOutput); ok {
+			if _, seen := interim[out.CallID]; !seen {
+				interim[out.CallID] = interimWork{task: r.Interim.Task, at: at[r.EntryID]}
+			}
+		}
+	}
+	for _, r := range m.Rows {
+		if r.ResultOf == "" || r.Event != nil || r.Gap != nil {
+			// An event names the call that emitted it; it does not answer it.
+			continue
+		}
+		d := delivered{at: at[r.EntryID]}
+		switch {
+		case r.Delivery != nil:
+			d.outcome = r.Delivery.Outcome
+		case r.Late != nil:
+			d.outcome = r.Late.Status
+		}
+		if _, seen := results[r.ResultOf]; !seen {
+			results[r.ResultOf] = d
+		}
+	}
+	if len(v.background) > 0 || len(interim) > 0 {
+		for i := range m.Rows {
+			c := m.Rows[i].Call
+			if c == nil {
 				continue
 			}
-			d := delivered{at: at[r.EntryID]}
-			if r.Delivery != nil {
-				d.outcome = r.Delivery.Outcome
-			}
-			if _, seen := results[r.ResultOf]; !seen {
-				results[r.ResultOf] = d
-			}
-		}
-		for i := range m.Rows {
-			if c := m.Rows[i].Call; c != nil {
-				c.Background = v.backgroundOf(c.CallID, results)
+			c.Background = v.backgroundOf(c.CallID, results)
+			if in, ok := interim[c.CallID]; ok && c.Background == nil {
+				_, done := results[c.CallID]
+				b := CallBackground{Kind: agenttool.BackgroundKindTask, ID: in.task, Started: in.at, Ended: done}
+				if r, ok := results[c.CallID]; ok {
+					b.EndedAt, b.Reason = r.at, r.outcome
+				}
+				c.Background = &b
 			}
 		}
 	}
-	m.Open = v.openWork(results)
+	m.Open = v.openWork(results, interim)
 	m.Permissions = append([]Permission(nil), v.perms...)
 	m.CutOff = append([]Permission(nil), v.cut...)
 	m.Questions = append([]agentturn.Question(nil), v.asked...)
@@ -1702,10 +1798,16 @@ func provenanceOf(words agentsession.Words, layers []agentsession.LayerRef, sour
 	if source != nil {
 		src := *source
 		src.Unknown = nil
-		if raw, ok := source.Unknown["call"]; ok {
-			// The call a delivered result answers (see resultOf); the
-			// trigger's other members are the harness's own.
-			src.Unknown = map[string]json.RawMessage{"call": raw}
+		// The call a delivered result answers (see resultOf) and what an
+		// event's origin is read from (see originOf); the trigger's other
+		// members are the harness's own.
+		for _, name := range sourceMembers {
+			if raw, ok := source.Unknown[name]; ok {
+				if src.Unknown == nil {
+					src.Unknown = map[string]json.RawMessage{}
+				}
+				src.Unknown[name] = raw
+			}
 		}
 		p.Source = &src
 	}
@@ -1829,6 +1931,16 @@ func liveMarks(item openresponses.Item, lp *agentturn.Provenance, trigger agentt
 	var source *agentsession.Trigger
 	if t.Kind != "" || t.Ref != "" || t.Source != "" || len(t.Extra) > 0 {
 		source = &agentsession.Trigger{Kind: t.Kind, Ref: t.Ref, Source: t.Source}
+		// The members beside kind, ref and source, as the record reads
+		// them back: JSON.
+		for name, v := range t.Extra {
+			if raw, err := json.Marshal(v); err == nil {
+				if source.Unknown == nil {
+					source.Unknown = map[string]json.RawMessage{}
+				}
+				source.Unknown[name] = raw
+			}
+		}
 	}
 	words := agentsession.WordsUnclaimed
 	if m, ok := item.(*openresponses.Message); ok && m.Role == openresponses.RoleUser {
@@ -1846,7 +1958,21 @@ func liveMarks(item openresponses.Item, lp *agentturn.Provenance, trigger agentt
 		// A copy's trust is the copy's, as on the record.
 		trust = nil
 	}
-	return &marks{words: words, prov: provenanceOf(words, layers, source, trust)}
+	return &marks{words: words, prov: provenanceOf(words, layers, source, trust), src: cloneTrigger(source)}
+}
+
+// sourceMembers are the members of a trigger beside kind, ref and source
+// that a row's Provenance.Source keeps.
+var sourceMembers = []string{"call", "task_id", "source_id", "event_id", "event_type", "event_time", "cause"}
+
+// cloneTrigger copies t, which a live row's marks hold beside the agent's.
+func cloneTrigger(t *agentsession.Trigger) *agentsession.Trigger {
+	if t == nil {
+		return nil
+	}
+	c := *t
+	c.Unknown = maps.Clone(t.Unknown)
+	return &c
 }
 
 func cloneTrust(t *agentsession.Trust) *agentsession.Trust {
