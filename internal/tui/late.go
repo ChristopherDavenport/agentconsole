@@ -65,7 +65,8 @@ func renderLate(row view.Row, o opts, tools toolview.Renderers, tag string, widt
 	if out, ok := row.Item.(*openresponses.FunctionCallOutput); ok {
 		text = out.Output.String()
 	}
-	mark := ask.toolStyle(name).Render(resultMark + " " + view.CleanLine(name))
+	style := ask.toolStyle(name)
+	mark := style.Render(resultMark + " " + view.CleanLine(name))
 	rest := " " + lateWords(l.Status)
 	if l.Task != "" {
 		rest += dimStyle.Render(" task " + shortID(l.Task))
@@ -76,7 +77,7 @@ func renderLate(row view.Row, o opts, tools toolview.Renderers, tag string, widt
 	rest += trustTag(row.Provenance) + tag
 
 	if known && tools[call.Name] != nil {
-		if s, ok := lateByRenderer(row, call, text, o, tools[call.Name], mark, rest, width, md); ok {
+		if s, ok := lateByRenderer(row, call, text, o, tools[call.Name], mark, style.Render(resultMark), rest, width, md); ok {
 			return s
 		}
 	}
@@ -113,7 +114,7 @@ func plainLate(head, text string, o opts, width int) string {
 // nor a body, and the plain drawing is used. The renderer is handed a copy
 // of the call that has ended, with the late output as its Output and Late
 // set; Failed when the work failed.
-func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolview.Renderer, mark, rest string, width int, md *markdown) (string, bool) {
+func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolview.Renderer, mark, bareMark, rest string, width int, md *markdown) (string, bool) {
 	c := call
 	c.Output, c.State, c.Partial, c.Children, c.Background = text, view.CallEnded, "", nil, nil
 	c.Committed, c.Failed, c.Late = !row.Live, row.Late.Status == agentsession.LateFailed, row.Late
@@ -123,6 +124,11 @@ func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolvie
 	}
 	head := mark
 	if rhead, ok := toolHead(r, c); ok {
+		// A bare renderer's head stands in for the name, collapsed only, as
+		// renderCall has it.
+		if !o.output && isBare(r) {
+			head = bareMark
+		}
 		head += " " + drawLine(rhead) + dimStyle.Render(" ·")
 	}
 	head += rest

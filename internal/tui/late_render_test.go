@@ -226,3 +226,25 @@ func TestHostileTextInALateResultDrawnByARendererIsInert(t *testing.T) {
 		}
 	}
 }
+
+// bareSeer is lateSeer whose head stands in for the tool's name.
+type bareSeer struct{ lateSeer }
+
+func (bareSeer) Bare() bool { return true }
+
+func TestABareRenderersLateHeadStandsInForTheName(t *testing.T) {
+	var seen []view.Call
+	m := lateModel(agentsession.LateCompleted, "line one\nline two")
+	got := drawLate(m, toolview.Renderers{"bash": bareSeer{lateSeer{seen: &seen}}}, opts{})
+	if !strings.Contains(got, "↩ make check · completed task t1234567 (call above)  late body: first") || strings.Contains(got, "↩ bash") {
+		t.Errorf("bare, collapsed:\n%s", got)
+	}
+	got = drawLate(m, toolview.Renderers{"bash": bareSeer{lateSeer{seen: &seen}}}, opts{output: true})
+	if !strings.Contains(got, "↩ bash make check · completed task t1234567 (call above)") {
+		t.Errorf("bare, expanded keeps the name:\n%s", got)
+	}
+	got = drawLate(m, toolview.Renderers{"bash": lateSeer{seen: &seen}}, opts{})
+	if !strings.Contains(got, "↩ bash make check · completed") {
+		t.Errorf("non-bare changed:\n%s", got)
+	}
+}

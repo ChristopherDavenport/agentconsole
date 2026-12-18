@@ -5,6 +5,13 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- A collapsed late result whose renderer is bare no longer draws the tool's
+  name twice: the renderer's head stands in for the name, as on the call's row.
+
 ## v0.0.42 - 2026-12-18
 
 ### Added
