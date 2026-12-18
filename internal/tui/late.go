@@ -24,9 +24,6 @@ import (
 const (
 	// eventMark opens an event's row.
 	eventMark = "⚡"
-	// payloadRunes is how much of an event's payload a collapsed row
-	// shows; ctrl+o shows the rest.
-	payloadRunes = 120
 )
 
 // answers reports whether row is a result that answers a call: a
