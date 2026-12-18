@@ -205,10 +205,12 @@ type treeState struct {
 	usage openresponses.Usage
 	price view.PriceSummary
 	dirty bool
-	// reading is set while a read of the sessions goes, and endKey is the
-	// end of the shown session's run it was last started for.
+	// reading is set while a read of the sessions goes, and endKey and
+	// readFor are the end of the shown session's run and the sessions it
+	// was last started for.
 	reading bool
 	endKey  string
+	readFor []string
 }
 
 // treeReach are the children of the session shown and theirs, each
@@ -313,16 +315,16 @@ func (m *Model) dropTree() bool {
 func (m *Model) readTree(reach []childLink) tea.Cmd {
 	t := &m.tree
 	end := m.view.Run.ID + "/" + strconv.FormatInt(m.view.Run.Ended.UnixNano(), 10)
-	fresh := end != t.endKey
-	for _, l := range reach {
-		if _, ok := t.facts[l.Session]; !ok {
-			fresh = true
-		}
+	// The sessions the last read was started for, not those it read: one
+	// past the bound is never read, and must not start a read each time.
+	ids := make([]string, len(reach))
+	for i, l := range reach {
+		ids[i] = l.Session
 	}
-	if t.reading || !fresh {
+	if t.reading || (end == t.endKey && slices.Equal(ids, t.readFor)) {
 		return nil
 	}
-	t.reading, t.endKey = true, end
+	t.reading, t.endKey, t.readFor = true, end, ids
 	rec, ctx := m.rec, m.followCtx
 	roots, _ := childLinks(m.view)
 	self := m.view.Session
