@@ -26,6 +26,9 @@ versions may break the API.
   new and cached input, "ctx 41% 12.0k↑ 398k⚡" ("ctx 41% 410k↑" with none
   cached, "ctx 12.0k↑ 398k⚡" with no window known), in place of used/window
   size.
+- The "sent to the model" line has a key of its own, Ctrl-S (the selected
+  row's, or every row's), instead of following Ctrl-O; Ctrl-O and Ctrl-R no
+  longer open it. A click on a row still flips its output.
 
 ## v0.0.45 - 2026-12-18
 

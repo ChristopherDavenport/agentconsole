@@ -96,7 +96,7 @@ type Model struct {
 	// for the next layout.
 	md *markdown
 	// flips are the rows shown the other way round from o, by entry: what
-	// ctrl+r and ctrl+o toggled with the row selected. Toggling a switch
+	// ctrl+r, ctrl+o and ctrl+s toggled with the row selected. Toggling a switch
 	// for every row drops the rows' own flips of it.
 	flips map[string]opts
 	// quietOpen and turnsFolded hold what the person expanded
@@ -1057,6 +1057,9 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+o":
 		m.toggle(opts{output: true})
+		return m, nil
+	case "ctrl+s":
+		m.toggle(opts{sent: true})
 		return m, nil
 	}
 	switch m.screen {

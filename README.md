@@ -150,7 +150,8 @@ the file, `code --wait`) and puts what is saved back in the input,
 unsent; Ctrl-R shows reasoning (collapsed to its length until then,
 unless the host starts it shown with `console.WithReasoningShown`);
 Ctrl-O shows tool
-arguments and output in full. A mouse drag selects text anywhere on the
+arguments and output in full; Ctrl-S shows what the model was sent in place
+of a late result or event. A mouse drag selects text anywhere on the
 screen — the client has the mouse, so the terminal's own selection
 cannot reach it — and the selection stays drawn until the next key or
 press; Ctrl-C copies it to the terminal's clipboard with OSC 52, which
@@ -238,8 +239,8 @@ The tree and the record detail:
   `ctrl+b` continues from the selected row. Esc clears the cursor. A left
   click selects the row under it; a click on the row already selected
   expands or collapses it. A click on the input clears the cursor, as Esc
-  does, and puts the input's cursor where the click was. With a row selected, Ctrl-R and Ctrl-O show or
-  hide that row's reasoning or tool output alone; with none, every row's.
+  does, and puts the input's cursor where the click was. With a row selected, Ctrl-R, Ctrl-O and Ctrl-S show or
+  hide that row's reasoning, tool output or sent line alone; with none, every row's.
 - `tab` opens the detail of the selected row (its entry, whether its
   request verifies and why not, the response's model and usage, a call's
   policy decision, who decided, dispatch, output, skill grants and the

@@ -56,6 +56,7 @@ const partialLines = 5
 type opts struct {
 	reasoning bool // reasoning rows expanded
 	output    bool // tool arguments and output in full
+	sent      bool // what the model was sent in place of a row's items
 	// labels draws a message under a label line ("user", "agent"), where
 	// the default is a colored dot inline with its first line
 	// (WithRoleLabels). The host's, never flipped by a key.
@@ -64,7 +65,7 @@ type opts struct {
 
 // flipped is o with the switches set in f the other way round.
 func (o opts) flipped(f opts) opts {
-	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output, labels: o.labels}
+	return opts{reasoning: o.reasoning != f.reasoning, output: o.output != f.output, sent: o.sent != f.sent, labels: o.labels}
 }
 
 // rowSpan is where a selectable row's block sits in the rendered
