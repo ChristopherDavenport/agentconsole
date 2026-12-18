@@ -2800,3 +2800,72 @@ has set going is its own screen.
 - **`console.WithChildLabel(fn)`** is the host's name for a link's child,
   used by the list, the tree and the banner. Without one: the call that
   made it (name and renderer's head), else its spawn ID, else its session.
+
+## Decided in implementation, late outputs, events and what was sent
+
+Since agentsession format 0.26 (agentturn v0.0.56) a background task's late
+result, a task's or tool's event and how an adapter sent an item are no
+longer a framed user message but record members of their own. The framed
+`Delivery` stays for sessions written before.
+
+- **A late output is a second `function_call_output` of its call.** The first
+  carries the `openresponses-experimental.interim` member and stays the
+  call's own output (`Call.Output`, agentsession's `Calls` binds the first
+  one). The late one carries `.late` (status, task). `view.Row.Late`
+  (`*view.Late`: Status, Task, CallTool) is set on its row and `Row.ResultOf`
+  is its call ID, read from the item and not from the trigger;
+  `Row.Interim` (`*view.Interim`: Task) on the interim output's row. The
+  late row ends the call's work as a delivered result does (the `delivered`
+  results of `Model`: its outcome is the status), and the outline leaves it
+  out of its call's turn (it stands where it was written).
+- **A call with only an interim output has work open.** With no background
+  record of its own, `Call.Background` is synthesised (Kind "task", ID the
+  interim's task, Started the entry's time) and `Model.Open` lists the task
+  (`MayStart`, since its late result may start a run), until the late output
+  lands. A background record of kind task for the call stands in place of
+  the synthesised one.
+- **An event is an item entry; its origin is read from the entry's source
+  trigger.** `view.Row.Event` (`*view.Event`: ID, Name, Time, Data raw,
+  Cause, Cursor, Origin) and `Row.Gap` (`*view.Gap`: Dropped, Lost, Cursor,
+  Origin); `view.EventOrigin` (Tool, CallID, TaskID, Source, SourceID, with
+  `IsZero`) from agentturn's `tool-event` (source `tool:<name>`, ref the
+  call, extra `task_id`) and `source-event` (source, extra `source_id`)
+  triggers, read from `agentsession.Trigger` members in `view` since
+  agentturn's `originOf` is unexported. `Row.ResultOf` is the origin's call
+  (the jump and the "(call above)" link), but an event answers nothing: it
+  does not end the call's work and does not make the call loud or say
+  "result below" (`answers` in the TUI).
+- **What was sent is a view of the presentations in force.** `view.Row.Sent`
+  (`*view.Sent`: By, Items, Of, Last) on each row a presentation in force names,
+  computed in `Model` from the viewed line (so a presentation written
+  after its rows, a replacing one and a withdrawal need no state); `Last`
+  marks the row of the last entry, where the items were sent and where the
+  TUI draws them once.
+- **Live, a late output and an event are overlay until their entry lands.**
+  `ItemID` names no unknown item, so the view's `identity` keys an event item
+  by id, name, time and cursor and a gap by its numbers, and a late output by
+  its call ID in a key of its own (`key.late`), so the first output's landing
+  (`landedOuts`, which ends the call's overlay) is not the late one's
+  (`landedLate`). Known limit: two producers that use one event id, name and
+  time for different events are one overlay row until the first entry lands.
+- **The TUI.** A late output is the result row `renderLate`
+  (internal/tui/late.go) as `renderDelivery` draws a delivery (the mark, the
+  call's tool's colors, "(call above)"), with the status (failed in the
+  error color, cancelled in warn) and the short task id; no "not your
+  words" note, since it is a tool's output; text through `view.Clean`,
+  collapsed to the line count hint, expanded as plain text under it. `hiddenOutputs`
+  hides only an output that is not late. The call's own row says
+  "[background] · task <id>" while it works and "→ result below" once its late
+  output exists. An event is `⚡ <name> from <tool> (call above) task <id> ·
+  <time>` with the payload as compact JSON on a line under it (cut at 120
+  runes with `... (ctrl+o)` as `clipLine` does); a watched source is "from
+  source <name>"; a gap is the one dim line "n earlier events were dropped" /
+  "events may have been lost". What was sent is the line "▸ sent to the model
+  as a user message (by <issuer>, ctrl+r to show)" under the row, opened
+  with the reasoning switch (ctrl+r, on the selected row alone or on all)
+  to the sent items' text, each through `view.Clean`. Events never join a
+  quiet run (they are no calls); a call with a late result stays loud
+  as one with a delivery does.
+- **An embedder (dax)** that composes late results or events into messages
+  itself keeps the old rows; one that writes the 0.26 items needs nothing,
+  and its toolview renderers see the call's first output as before.

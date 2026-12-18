@@ -7,6 +7,21 @@ versions may break the API.
 
 ## Unreleased
 
+### Added
+
+- A late output of a call (agentsession format 0.26) is drawn as the call's
+  result row, as a delivered result is, with its status (completed, failed,
+  cancelled) and task; the call shows "[background] · task <id>" while only
+  its interim output exists and "→ result below" after, and a call with only
+  an interim output is listed in `Model.Open`.
+- An event is a row of its own (name, origin with the call above, time,
+  payload as compact JSON), and a gap is one dim line.
+- What an adapter sent the model in place of an item (a presentation) is a
+  collapsed line under its row ("sent to the model as a user message (by
+  claudecli)") that opens with ctrl+r as reasoning does.
+- `view.Row.Late`, `Interim`, `Event`, `Gap` and `Sent`, and the types
+  `view.Late`, `Interim`, `Event`, `EventOrigin`, `Gap` and `Sent`.
+
 ### Changed
 
 - Dependencies: agentsession v0.0.47, agentturn and agentturn/session v0.0.56, agenttool and agenttool/mcpclient v0.0.39, openresponses v0.0.26, agentkit v0.0.31. The binary's adapter takes `WithAcceptedIssuers()` for the removed `WithProviderSlugs()`.
