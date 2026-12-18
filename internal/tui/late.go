@@ -129,7 +129,8 @@ func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolvie
 		if !o.output && isBare(r) {
 			head = bareMark
 		}
-		head += " " + drawLine(rhead) + dimStyle.Render(" ·")
+		room := width - lipgloss.Width(head) - 1 - lipgloss.Width(dimStyle.Render(" ·")) - lipgloss.Width(rest)
+		head += " " + fitHead(drawLine(rhead), room) + dimStyle.Render(" ·")
 	}
 	head += rest
 	trail := ""

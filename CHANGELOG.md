@@ -5,6 +5,15 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- A background call's expanded row no longer repeats its interim receipt once
+  the late result has arrived: it draws its head only.
+- A long tool head is clipped in its middle, with an ellipsis, so the tags after
+  it (such as `(untrusted)`) stay on its line; the late result's head too.
+
 ## v0.0.43 - 2026-12-18
 
 ### Fixed
