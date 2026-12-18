@@ -7,6 +7,7 @@ import (
 	"github.com/ChristopherDavenport/agentsession"
 	"github.com/ChristopherDavenport/openresponses"
 
+	"github.com/ChristopherDavenport/agentconsole/toolview"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
@@ -62,6 +63,165 @@ func TestHostileTextInLateRowsIsInert(t *testing.T) {
 		for _, bad := range []string{"\r", "\u202e", "\u2066", "\a", "\x1b]"} {
 			if strings.Contains(out, bad) {
 				t.Errorf("opts %+v: the frame writes %q:\n%q", o, bad, out)
+			}
+		}
+	}
+}
+
+// lateSeer draws a call's body as "body: <output>" (a late one as "late
+// body: ..."), its head as the command, and records the calls it is handed.
+type lateSeer struct {
+	seen *[]view.Call
+	// noHead declines the head, noBody the body.
+	noHead, noBody bool
+}
+
+func (s lateSeer) Head(c view.Call) (toolview.Line, bool) {
+	*s.seen = append(*s.seen, c)
+	if s.noHead {
+		return nil, false
+	}
+	return toolview.Line{toolview.S(toolview.Emphasis, "make check")}, true
+}
+
+func (s lateSeer) Body(c view.Call, expanded bool) ([]toolview.Line, bool) {
+	if s.noBody {
+		return nil, false
+	}
+	p := "body: "
+	if c.Late != nil {
+		p = "late body: "
+	}
+	if expanded {
+		return toolview.Text(toolview.Plain, p+c.Output), true
+	}
+	return []toolview.Line{{toolview.S(toolview.Dim, p+"first")}}, true
+}
+
+// lateAnswerer is lateSeer that also answers in markdown.
+type lateAnswerer struct{ lateSeer }
+
+func (a lateAnswerer) Answer(c view.Call) (string, bool) { return c.Output, !c.Failed }
+
+func lateModel(status, text string) view.Model {
+	late := outRow("eL", "toolu_y", text)
+	late.Late, late.ResultOf = &view.Late{Status: status, Task: "t12345678", CallTool: "bash"}, "toolu_y"
+	late.Sent = &view.Sent{By: "claudecli", Of: []string{"eL"}, Last: true, Items: openresponses.Items{openresponses.UserText("sent text")}}
+	return view.Model{Rows: []view.Row{
+		callRow("ey", view.Call{CallID: "toolu_y", Name: "bash", Args: `{"command":"make check"}`, State: view.CallEnded, Committed: true, Output: "started t1"}),
+		late,
+	}}
+}
+
+func drawLate(m view.Model, tools toolview.Renderers, o opts) string {
+	out, _ := renderRows(m, o, nil, tools, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
+	return plain(out)
+}
+
+func TestALateResultIsDrawnByItsToolsRenderer(t *testing.T) {
+	var seen []view.Call
+	tools := toolview.Renderers{"bash": lateSeer{seen: &seen}}
+	m := lateModel(agentsession.LateCompleted, "line one\nline two")
+	got := drawLate(m, tools, opts{})
+	for _, w := range []string{
+		"↩ bash make check · completed task t1234567 (call above)  late body: first",
+		"▸ sent to the model as a user message (by claudecli",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in:\n%s", w, got)
+		}
+	}
+	if strings.Index(got, "↩ bash") > strings.Index(got, "▸ sent") {
+		t.Errorf("the sent line is not after the late row:\n%s", got)
+	}
+	// The call's own row shows the interim output and was handed no Late.
+	for _, c := range seen {
+		if c.Late == nil && c.Output != "started t1" {
+			t.Errorf("the call row's renderer saw output %q", c.Output)
+		}
+		if c.Late != nil && (c.Output != "line one\nline two" || c.State != view.CallEnded || c.Args != `{"command":"make check"}` || c.Failed) {
+			t.Errorf("the late call handed to the renderer is %+v", c)
+		}
+	}
+	if !strings.Contains(got, "body: first") || strings.Count(got, "late body") != 1 {
+		t.Errorf("the call row does not show its own body once:\n%s", got)
+	}
+
+	got = drawLate(m, tools, opts{output: true})
+	if !strings.Contains(got, "↩ bash make check · completed task t1234567 (call above)\n  late body: line one\n  line two") {
+		t.Errorf("expanded late result:\n%s", got)
+	}
+	got = drawLate(lateModel(agentsession.LateFailed, "boom"), tools, opts{})
+	if !strings.Contains(got, "↩ bash make check · failed") {
+		t.Errorf("failed late result:\n%s", got)
+	}
+	if !seenFailed(seen) {
+		t.Errorf("a failed late result is not handed as Failed")
+	}
+}
+
+func seenFailed(cs []view.Call) bool {
+	for _, c := range cs {
+		if c.Late != nil && c.Late.Status == agentsession.LateFailed && c.Failed {
+			return true
+		}
+	}
+	return false
+}
+
+func TestALateAnswerIsDrawnAsMarkdown(t *testing.T) {
+	var seen []view.Call
+	tools := toolview.Renderers{"bash": lateAnswerer{lateSeer{seen: &seen}}}
+	m := lateModel(agentsession.LateCompleted, "## Found\n\nThe **loop** is here.")
+	for _, o := range []opts{{}, {output: true}} {
+		got := drawLate(m, tools, o)
+		if !strings.Contains(got, "↩ bash make check · completed task t1234567 (call above)\n\n  Found") || !strings.Contains(got, "The loop is here.") {
+			t.Errorf("opts %+v: answer not drawn as a block:\n%s", o, got)
+		}
+		if strings.Contains(got, "**loop**") || strings.Contains(got, "## Found") || strings.Contains(got, "late body") {
+			t.Errorf("opts %+v: markdown shown raw, or the body drawn too:\n%s", o, got)
+		}
+	}
+}
+
+func TestALateResultFallsBackToTheClientsDrawing(t *testing.T) {
+	var seen []view.Call
+	m := lateModel(agentsession.LateCompleted, "line one\nline two")
+	// No renderer: today's head and hint.
+	got := drawLate(m, nil, opts{})
+	if !strings.Contains(got, "↩ bash completed task t1234567 (call above)  · 2 lines (ctrl+o)") {
+		t.Errorf("no renderer:\n%s", got)
+	}
+	// Head declined: the body is the renderer's, the head today's.
+	got = drawLate(m, toolview.Renderers{"bash": lateSeer{seen: &seen, noHead: true}}, opts{})
+	if !strings.Contains(got, "↩ bash completed task t1234567 (call above)  late body: first") {
+		t.Errorf("head declined:\n%s", got)
+	}
+	// Answer and body declined: the plain text under the head.
+	tools := toolview.Renderers{"bash": lateSeer{seen: &seen, noBody: true}}
+	got = drawLate(m, tools, opts{})
+	if !strings.Contains(got, "↩ bash completed task t1234567 (call above)  · 2 lines (ctrl+o)") {
+		t.Errorf("body declined, collapsed:\n%s", got)
+	}
+	got = drawLate(m, tools, opts{output: true})
+	if !strings.Contains(got, "(call above)\n  line one\n  line two") {
+		t.Errorf("body declined, expanded:\n%s", got)
+	}
+}
+
+func TestHostileTextInALateResultDrawnByARendererIsInert(t *testing.T) {
+	var seen []view.Call
+	m := lateModel(agentsession.LateCompleted, evil)
+	for _, tools := range []toolview.Renderers{
+		{"bash": lateSeer{seen: &seen}},
+		{"bash": lateAnswerer{lateSeer{seen: &seen}}},
+	} {
+		for _, o := range []opts{{}, {output: true}} {
+			r, _ := renderRows(m, o, nil, tools, 80, "", "", newMarkdown(), asksOf(m, nil), outlineState{}, nil)
+			for _, bad := range []string{"\r", "\u202e", "\u2066", "\a", "\x1b]"} {
+				if strings.Contains(r, bad) {
+					t.Errorf("opts %+v: the frame writes %q:\n%q", o, bad, r)
+				}
 			}
 		}
 	}

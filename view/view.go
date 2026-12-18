@@ -228,6 +228,14 @@ type Call struct {
 	// call say: nil for a call that started none. A call whose work has
 	// not ended is in motion though the call itself has ended.
 	Background *CallBackground
+	// Late is set on the Call a renderer is handed to draw a call's late
+	// result (agentsession format 0.26): the work the call started went on
+	// after the call returned, and its true result came later. Output is
+	// then the late output and State is CallEnded; a renderer that draws a
+	// late result differently from an immediate one reads it. It is nil for
+	// an ordinary call, and on the call's own row, which keeps showing the
+	// interim output.
+	Late *Late
 }
 
 // Row is one line of the conversation.

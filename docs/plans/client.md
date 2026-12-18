@@ -2853,7 +2853,8 @@ longer a framed user message but record members of their own. The framed
   call's tool's colors, "(call above)"), with the status (failed in the
   error color, cancelled in warn) and the short task id; no "not your
   words" note, since it is a tool's output; text through `view.Clean`,
-  collapsed to the line count hint, expanded as plain text under it. `hiddenOutputs`
+  collapsed to the line count hint, expanded as plain text under it, when
+  no renderer draws it (next bullet). `hiddenOutputs`
   hides only an output that is not late. The call's own row says
   "[background] · task <id>" while it works and "→ result below" once its late
   output exists. An event is `⚡ <name> from <tool> (call above) task <id> ·
@@ -2866,6 +2867,22 @@ longer a framed user message but record members of their own. The framed
   to the sent items' text, each through `view.Clean`. Events never join a
   quiet run (they are no calls); a call with a late result stays loud
   as one with a delivery does.
+- **A late result is drawn by its tool's renderer.** The new exported field
+  `view.Call.Late` (`*view.Late`) is set only on the copy of the call that
+  `renderLate` hands the call's renderer: `Output` is the late output,
+  `State` is `CallEnded`, `Partial`, `Children` and `Background` are
+  cleared, `Failed` is set when the status is failed, and `Late` is the row's.
+  The call's own row keeps the interim output and its renderer is not handed
+  `Late`. A renderer that draws a late result differently from an immediate
+  one reads the field. `renderLate` draws it with the helpers `renderCall`
+  uses (`toolResult`, `drawBody`, `answerBlock`): the line is the tool's
+  name with the renderer's head, then " · ", the status, task, "(call above)"
+  and tags; one dim body line goes on that line while collapsed; an
+  `Answerer`'s answer is the markdown block under it; else the body lines.
+  Where the head declines the client's head stays, and where the answer and
+  the body both decline, or there is no renderer or call, the plain drawing
+  above stands. The "sent to the model" line still follows the row. Framed
+  deliveries of old sessions, events and gaps are drawn as before.
 - **An embedder (dax)** that composes late results or events into messages
   itself keeps the old rows; one that writes the 0.26 items needs nothing,
   and its toolview renderers see the call's first output as before.

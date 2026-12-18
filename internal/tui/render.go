@@ -580,7 +580,7 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 	}
 	switch {
 	case row.Late != nil:
-		return renderLate(row, o, tag, width, ask)
+		return renderLate(row, o, tools, tag, width, md, ask)
 	case row.Event != nil:
 		return renderEvent(row, o, tag, ask)
 	case row.Gap != nil:
@@ -884,16 +884,8 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	}
 	// A sub-agent's call: its answer once it ended, and, while it runs
 	// collapsed, its calls one line each.
-	answer, answered := "", false
-	if c.State == view.CallEnded {
-		answer, answered = toolAnswer(r, raw)
-	}
+	answer, answered, body, hasBody := toolResult(r, raw, o.output)
 	brief := !answered && !o.output && moving(c) && len(c.Children) > 0 && isAnswerer(r)
-	var body []toolview.Line
-	hasBody := false
-	if !answered {
-		body, hasBody = toolBody(r, raw, o.output)
-	}
 	// Collapsed, what an ended call says in one dim line (a count, a
 	// note) goes on the call's own line, so a call that only reports how
 	// much it produced is one line. A line it would push past the width
@@ -964,13 +956,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		}
 		b.WriteString(line)
 	}
-	for _, l := range body {
-		if band, ok := bandLine(l, width-lipgloss.Width(pad)-2, tn); ok {
-			b.WriteString("\n" + pad + "  " + indent(band, pad+"  "))
-			continue
-		}
-		b.WriteString("\n" + pad + "  " + drawLineIn(l, tn))
-	}
+	b.WriteString(drawBody(body, pad, width, tn))
 	if answered {
 		b.WriteString("\n\n" + answerBlock(answer, pad+"  ", width, o.output, md))
 	}
@@ -1063,6 +1049,32 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	}
 	if answered && o.output && c.Args != "" {
 		b.WriteString("\n" + pad + "  args: " + view.Clean(c.Args))
+	}
+	return b.String()
+}
+
+// toolResult is what r draws of the ended call c: its answer, and, when it
+// gave none, its body. A call that has not ended has no answer.
+func toolResult(r toolview.Renderer, c view.Call, expanded bool) (answer string, answered bool, body []toolview.Line, hasBody bool) {
+	if c.State == view.CallEnded {
+		answer, answered = toolAnswer(r, c)
+	}
+	if !answered {
+		body, hasBody = toolBody(r, c, expanded)
+	}
+	return answer, answered, body, hasBody
+}
+
+// drawBody draws a renderer's body lines under a line, each on its own
+// line after a newline, indented under pad.
+func drawBody(body []toolview.Line, pad string, width int, tn tone) string {
+	var b strings.Builder
+	for _, l := range body {
+		if band, ok := bandLine(l, width-lipgloss.Width(pad)-2, tn); ok {
+			b.WriteString("\n" + pad + "  " + indent(band, pad+"  "))
+			continue
+		}
+		b.WriteString("\n" + pad + "  " + drawLineIn(l, tn))
 	}
 	return b.String()
 }
