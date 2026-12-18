@@ -1,0 +1,308 @@
+package view
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agentturn"
+	"github.com/ChristopherDavenport/agenttool"
+	"github.com/ChristopherDavenport/openresponses"
+)
+
+func interimOutput(callID, text, task string) *openresponses.FunctionCallOutput {
+	out := openresponses.NewFunctionCallOutput(callID, text)
+	agentsession.MarkInterim(out, task)
+	return out
+}
+
+func lateOutput(callID, text, status, task string) *openresponses.FunctionCallOutput {
+	out := openresponses.NewFunctionCallOutput(callID, text)
+	agentsession.MarkLate(out, status, task)
+	return out
+}
+
+func rowOf(t *testing.T, m Model, entry string) Row {
+	t.Helper()
+	for _, r := range m.Rows {
+		if r.EntryID == entry {
+			return r
+		}
+	}
+	t.Fatalf("no row for entry %s", entry)
+	return Row{}
+}
+
+// A call that returned an interim output has work open until its late
+// output lands, and the late output is its result in the call's tool.
+func TestALateOutputEndsTheWorkTheInterimOutputLeftOpen(t *testing.T) {
+	for _, status := range []string{agentsession.LateCompleted, agentsession.LateFailed, agentsession.LateCancelled} {
+		t.Run(status, func(t *testing.T) {
+			l := newRecordsLog(t)
+			l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{"description":"look around"}`}, "resp1"))
+			interimID := l.append(itemEntry(interimOutput("toolu_1", "started task-3", "task-3"), ""))
+
+			m := l.v.Model()
+			if r := rowOf(t, m, interimID); r.Interim == nil || r.Interim.Task != "task-3" || r.Late != nil || r.ResultOf != "" {
+				t.Fatalf("interim row: %+v", r)
+			}
+			c := callRow(t, m, "toolu_1").Call
+			if c.Background == nil || c.Background.Ended || c.Background.ID != "task-3" {
+				t.Fatalf("while only the interim output exists: Background = %+v", c.Background)
+			}
+			if len(m.Open) != 1 || m.Open[0].ID != "task-3" || m.Open[0].CallID != "toolu_1" || m.Open[0].Tool != "task" || m.Open[0].What != "look around" {
+				t.Fatalf("Open = %+v, want the task the interim output names", m.Open)
+			}
+
+			late := itemEntry(lateOutput("toolu_1", "the answer", status, "task-3"), "")
+			late.Source = &agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "toolu_1"}
+			lateID := l.append(late)
+			m = l.v.Model()
+			r := rowOf(t, m, lateID)
+			if r.Late == nil || r.Late.Status != status || r.Late.Task != "task-3" || r.Late.CallTool != "task" || r.ResultOf != "toolu_1" || r.Interim != nil {
+				t.Fatalf("late row: ResultOf %q, Late %+v", r.ResultOf, r.Late)
+			}
+			c = callRow(t, m, "toolu_1").Call
+			if c.Background == nil || !c.Background.Ended || c.Background.Reason != status {
+				t.Errorf("after the late output: Background = %+v", c.Background)
+			}
+			if len(m.Open) != 0 {
+				t.Errorf("after the late output Open = %+v, want none", m.Open)
+			}
+			// The call's own output stays the first one.
+			if c.Output != "started task-3" || !c.Committed {
+				t.Errorf("call output %q committed %v", c.Output, c.Committed)
+			}
+		})
+	}
+}
+
+// A task's late output closes the work a background record opened too.
+func TestALateOutputEndsAWorkTheRecordOpened(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "c_bg", Name: "task", Arguments: `{}`}, "resp1"))
+	l.append(bgRecord(t, "c_bg", agenttool.Background{Kind: agenttool.BackgroundKindTask, ID: "t1", Phase: agenttool.BackgroundStarted, At: bgStart}))
+	l.append(itemEntry(interimOutput("c_bg", "started", "t1"), ""))
+	m := l.v.Model()
+	if len(m.Open) != 1 {
+		t.Fatalf("Open = %+v, want the one work, not two", m.Open)
+	}
+	l.append(itemEntry(lateOutput("c_bg", "done", agentsession.LateCompleted, "t1"), ""))
+	m = l.v.Model()
+	if len(m.Open) != 0 || !callRow(t, m, "c_bg").Call.Background.Ended {
+		t.Errorf("Open = %+v, Background = %+v", m.Open, callRow(t, m, "c_bg").Call.Background)
+	}
+}
+
+func eventTrigger(t *testing.T, kind, source, ref string, members map[string]string) *agentsession.Trigger {
+	t.Helper()
+	tr := &agentsession.Trigger{Kind: kind, Source: source, Ref: ref}
+	for k, v := range members {
+		if err := tr.SetMember(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr
+}
+
+// An event is a row of its own that names its origin, and it never
+// answers the call it came from.
+func TestAnEventRowNamesItsOriginAndAnswersNothing(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "watch", Arguments: `{}`}, "resp1"))
+	l.append(itemEntry(interimOutput("toolu_1", "watching", "w1"), ""))
+	at := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	ev := itemEntry(agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed", Time: at, Data: json.RawMessage(`{"job":"build"}`), Cursor: "c9", Cause: "toolu_0"}), "")
+	ev.Source = eventTrigger(t, agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]string{"task_id": "w1", "event_id": "e1"})
+	evID := l.append(ev)
+	src := itemEntry(agenttool.EventItem(agenttool.EventOccurrence{ID: "e2", Name: "file.changed"}), "")
+	src.Source = eventTrigger(t, agentturn.TriggerSourceEvent, "inotify:/tmp", "e2", map[string]string{"source_id": "src-1"})
+	srcID := l.append(src)
+	gap := itemEntry(agenttool.EventGapItem(agenttool.EventGap{Dropped: 3}), "")
+	gap.Source = ev.Source
+	gapID := l.append(gap)
+	lost := itemEntry(agenttool.EventGapItem(agenttool.EventGap{Lost: true, Cursor: "c1"}), "")
+	lost.Source = src.Source
+	lostID := l.append(lost)
+
+	m := l.v.Model()
+	r := rowOf(t, m, evID)
+	want := EventOrigin{Tool: "watch", CallID: "toolu_1", TaskID: "w1"}
+	if r.Event == nil || r.Event.ID != "e1" || r.Event.Name != "ci.failed" || !r.Event.Time.Equal(at) || string(r.Event.Data) != `{"job":"build"}` ||
+		r.Event.Cause != "toolu_0" || r.Event.Cursor != "c9" || r.Event.Origin != want || r.ResultOf != "toolu_1" || r.Late != nil || r.Delivery != nil {
+		t.Errorf("tool event row: ResultOf %q, Event %+v", r.ResultOf, r.Event)
+	}
+	if r := rowOf(t, m, srcID); r.Event == nil || r.Event.Origin != (EventOrigin{Source: "inotify:/tmp", SourceID: "src-1"}) || r.ResultOf != "" {
+		t.Errorf("source event row: ResultOf %q, Event %+v", r.ResultOf, r.Event)
+	}
+	if r := rowOf(t, m, gapID); r.Gap == nil || r.Gap.Dropped != 3 || r.Gap.Lost || r.Gap.Origin != want || r.ResultOf != "toolu_1" || r.Event != nil {
+		t.Errorf("gap row: %+v", r.Gap)
+	}
+	if r := rowOf(t, m, lostID); r.Gap == nil || !r.Gap.Lost || r.Gap.Cursor != "c1" {
+		t.Errorf("lost gap row: %+v", r.Gap)
+	}
+	// The call's work is still open: an event is not its result.
+	if len(m.Open) != 1 || m.Open[0].CallID != "toolu_1" {
+		t.Errorf("Open = %+v, want the call's work still open", m.Open)
+	}
+	if b := callRow(t, m, "toolu_1").Call.Background; b == nil || b.Ended {
+		t.Errorf("Background = %+v, want not ended", b)
+	}
+}
+
+func textItems(items openresponses.Items) []string {
+	var out []string
+	for _, it := range items {
+		if m, ok := it.(*openresponses.Message); ok {
+			out = append(out, m.Text())
+		}
+	}
+	return out
+}
+
+// What was sent follows the record: it reaches rows built before the
+// presentation was written, is drawn once at the last of the entries it
+// names, and a later presentation of the same entries replaces it.
+func TestWhatWasSentFollowsThePresentationsInForce(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	l.append(itemEntry(interimOutput("toolu_1", "started", "t1"), ""))
+	lateID := l.append(itemEntry(lateOutput("toolu_1", "the answer", agentsession.LateCompleted, "t1"), ""))
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_2", CallID: "toolu_2", Name: "task", Arguments: `{}`}, "resp1"))
+	otherID := l.append(itemEntry(lateOutput("toolu_2", "x", agentsession.LateCompleted, "t2"), ""))
+	if r := rowOf(t, l.v.Model(), lateID); r.Sent != nil {
+		t.Fatalf("before any presentation: %+v", r.Sent)
+	}
+
+	l.append(agentsession.NewPresentation("claudecli", []string{lateID, otherID}, openresponses.Items{openresponses.UserText("[late] the answer")}))
+	m := l.v.Model()
+	a, b := rowOf(t, m, lateID), rowOf(t, m, otherID)
+	if a.Sent == nil || b.Sent == nil || a.Sent.By != "claudecli" || textItems(a.Sent.Items)[0] != "[late] the answer" {
+		t.Fatalf("rows built before the presentation: %+v / %+v", a.Sent, b.Sent)
+	}
+	if a.Sent.Last || !b.Sent.Last {
+		t.Errorf("Last: first %v, second %v; want the items at the last entry", a.Sent.Last, b.Sent.Last)
+	}
+
+	l.append(agentsession.NewPresentation("claudecli", []string{lateID, otherID}, openresponses.Items{openresponses.UserText("[late, again] the answer")}))
+	m = l.v.Model()
+	if a := rowOf(t, m, lateID); a.Sent == nil || textItems(a.Sent.Items)[0] != "[late, again] the answer" {
+		t.Errorf("after a replacing presentation: %+v", a.Sent)
+	}
+
+	l.append(agentsession.NewPresentationWithdrawn("claudecli", lateID, otherID))
+	m = l.v.Model()
+	if a := rowOf(t, m, lateID); a.Sent != nil {
+		t.Errorf("after a withdrawal: %+v", a.Sent)
+	}
+
+	// A session read whole holds the same.
+	v := New()
+	v.Record(agentsession.Change{Kind: agentsession.Snapshot, Session: l.s})
+	if a := rowOf(t, v.Model(), lateID); a.Sent != nil {
+		t.Errorf("read whole: %+v", a.Sent)
+	}
+}
+
+// Live, a late output and an event are shown once as overlay until their
+// entries land, then dropped exactly once; the interim output's landing
+// is not the late output's.
+func TestALateOutputAndAnEventShowOnceLiveUntilTheirEntriesLand(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(agentsession.NewRunStart("run1", agentsession.SourceInput, ""))
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	interimID := l.append(itemEntry(interimOutput("toolu_1", "started", "t1"), ""))
+	l.append(agentsession.NewRunEnd("run1", agentsession.ReasonDone, "", nil))
+
+	late := lateOutput("toolu_1", "the answer", agentsession.LateCompleted, "t1")
+	ev := agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed", Data: json.RawMessage(`{}`)})
+	l.v.Live(&agentturn.RunStart{RunID: "run2"})
+	for i := 0; i < 2; i++ { // start and end of one item
+		l.v.Live(&agentturn.ItemStart{RunID: "run2", Item: late})
+		l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: late})
+		l.v.Live(&agentturn.ItemStart{RunID: "run2", Item: ev})
+		l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev})
+	}
+	count := func(m Model) (lates, events, other int) {
+		for _, r := range m.Rows {
+			switch {
+			case r.Late != nil:
+				lates++
+				if r.ResultOf != "toolu_1" {
+					t.Errorf("late row: %+v", r)
+				}
+			case r.Event != nil:
+				events++
+			case r.Live:
+				other++
+			}
+		}
+		return
+	}
+	if a, b, c := count(l.v.Model()); a != 1 || b != 1 || c != 0 {
+		t.Fatalf("live: %d late, %d event, %d other overlay rows; want 1, 1, 0", a, b, c)
+	}
+	for _, r := range l.v.Model().Rows {
+		if r.Late != nil && !r.Live {
+			t.Errorf("the late output is committed before its entry: %+v", r)
+		}
+	}
+	// The interim output is on the record already, so the late output
+	// is no landed one.
+	if r := rowOf(t, l.v.Model(), interimID); r.Live {
+		t.Errorf("interim row live")
+	}
+
+	lateEntry := itemEntry(late, "")
+	lateEntry.Source = &agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "toolu_1"}
+	l.append(lateEntry)
+	if a, b, c := count(l.v.Model()); a != 1 || b != 1 || c != 0 {
+		t.Fatalf("late landed: %d late rows (one, committed), %d event overlay, %d other", a, b, c)
+	}
+	for _, r := range l.v.Model().Rows {
+		if r.Late != nil && r.Live {
+			t.Errorf("the late output is still shown as overlay beside its entry")
+		}
+	}
+	evEntry := itemEntry(ev, "")
+	evEntry.Source = eventTrigger(t, agentturn.TriggerToolEvent, "tool:task", "toolu_1", nil)
+	l.append(evEntry)
+	m := l.v.Model()
+	var lates, events int
+	for _, r := range m.Rows {
+		if r.Late != nil {
+			lates++
+		}
+		if r.Event != nil {
+			events++
+		}
+		if r.Live {
+			t.Errorf("overlay row left: %+v", r)
+		}
+	}
+	if lates != 1 || events != 1 {
+		t.Errorf("after both landed: %d late rows, %d event rows; want one each", lates, events)
+	}
+	// The record ahead of the live stream: an event whose entry landed
+	// before its live item is never shown as overlay.
+	l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev})
+	l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: late})
+	for _, r := range l.v.Model().Rows {
+		if r.Live {
+			t.Errorf("a landed item shown again as overlay: %+v", r)
+		}
+	}
+}
+
+// A record that holds a trigger's members as JSON (read back from a file)
+// names the same origin.
+func TestAnEventOriginSurvivesAFileRoundTrip(t *testing.T) {
+	tr := eventTrigger(t, agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]string{"task_id": "w1"})
+	if o := originOf(tr); o != (EventOrigin{Tool: "watch", CallID: "toolu_1", TaskID: "w1"}) {
+		t.Errorf("origin = %+v", o)
+	}
+	if o := originOf(&agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "x"}); !o.IsZero() {
+		t.Errorf("a callee trigger names an origin: %+v", o)
+	}
+}

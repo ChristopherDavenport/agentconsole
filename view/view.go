@@ -56,6 +56,7 @@ import (
 	"time"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/agentturn/session"
 	"github.com/ChristopherDavenport/openresponses"
@@ -280,6 +281,23 @@ type Row struct {
 	// whose text has the framing and a recognised header. nil otherwise:
 	// the row is then a message, as before.
 	Delivery *Delivery
+	// Late is set on the row of a call's late output: the true result of
+	// background work, written after the call's turn (the output item's
+	// openresponses-experimental.late member). ResultOf is its call.
+	Late *Late
+	// Interim is set on the row of a call's interim output: what the call
+	// returned at once while its work went on (the item's
+	// openresponses-experimental.interim member).
+	Interim *Interim
+	// Event is set on the row of an event item (agenttool:event) and Gap
+	// on the row of an event gap (agenttool:event_gap). ResultOf is the
+	// call the event's origin names, "" when it names none.
+	Event *Event
+	Gap   *Gap
+	// Sent is what a presentation in force says the model was sent in
+	// place of this row's item (agentsession's PresentationEntry), nil
+	// when it was sent as the record holds it.
+	Sent *Sent
 	// Call is set on the row of a function call.
 	Call *Call
 	// Fold is set on the row of a compaction entry: the point where the
@@ -536,6 +554,7 @@ const maxEndSeen = 64
 // key identifies an item across the live stream and the record.
 type key struct {
 	call bool // a function call, keyed by call ID
+	late bool // a call's late output, keyed by call ID
 	id   string
 }
 
@@ -573,6 +592,7 @@ type View struct {
 	landedItems map[string][]landedItem // by item ID
 	landedCalls map[string]bool         // function call items, by call ID
 	landedOuts  map[string]bool         // function call outputs, by call ID
+	landedLate  map[string]bool         // late outputs, by call ID
 	// background is the background state of each call the record holds
 	// an agenttool.Background entry of, on any branch, by call ID.
 	background map[string]CallBackground
@@ -652,6 +672,7 @@ func New(opts ...Option) *View {
 		tipOwner:    map[string]string{},
 		landedCalls: map[string]bool{},
 		landedOuts:  map[string]bool{},
+		landedLate:  map[string]bool{},
 		closed:      newBoundedSet(maxSettled),
 		liveEnded:   map[string]bool{},
 		runSeq:      map[string]int{},
@@ -864,6 +885,7 @@ func (v *View) rebuild(s *agentsession.Session) {
 	v.landedItems = map[string][]landedItem{}
 	v.landedCalls = map[string]bool{}
 	v.landedOuts = map[string]bool{}
+	v.landedLate = map[string]bool{}
 	v.background, v.works, v.sources, v.seqOpen = nil, nil, nil, 0
 	v.callTools, v.callLabels = nil, nil
 	v.endSeen, v.endOrder = map[string]bool{}, nil
@@ -1150,10 +1172,17 @@ func (v *View) landItem(item openresponses.Item, responseID string) {
 		}
 		v.dropItems(func(o *ovItem) bool { return o.key.call && o.key.id == x.CallID })
 	case *openresponses.FunctionCallOutput:
+		if _, late := openresponses.ItemLate(x); late {
+			// The late output is a second output of the call: the first
+			// one's landing is not this, and this is not the first's.
+			v.landedLate[x.CallID] = true
+			v.dropItems(func(o *ovItem) bool { return o.key.late && o.key.id == x.CallID })
+			return
+		}
 		v.landedOuts[x.CallID] = true
 		v.dropCall(x.CallID)
 	default:
-		id := client.ItemID(item)
+		id := identity(item)
 		if id == "" {
 			return
 		}
@@ -1230,6 +1259,9 @@ func sameTurn(a, b string) bool { return a == b || a == "" || b == "" }
 func (v *View) landed(k key, responseID string, item openresponses.Item) bool {
 	if k.call {
 		return v.landedCalls[k.id]
+	}
+	if k.late {
+		return v.landedLate[k.id]
 	}
 	for _, l := range v.landedItems[k.id] {
 		if v.match(responseID, item, l.resp, l.item) {
@@ -1428,11 +1460,16 @@ func (v *View) item(runID, responseID string, item openresponses.Item, done bool
 	var k key
 	switch x := item.(type) {
 	case *openresponses.FunctionCallOutput:
-		return
+		// An output is the call's own row's, from the tool's end; only
+		// a late output, a second one, is an item of its own.
+		if _, late := openresponses.ItemLate(x); !late {
+			return
+		}
+		k = key{late: true, id: x.CallID}
 	case *openresponses.FunctionCall:
 		k = key{call: true, id: x.CallID}
 	default:
-		k = key{id: client.ItemID(item)}
+		k = key{id: identity(item)}
 	}
 	if k.id == "" || v.landed(k, responseID, item) {
 		return
@@ -1600,7 +1637,8 @@ func (v *View) Model() Model {
 			row := Row{EntryID: x.ID, ResponseID: x.ResponseID, Item: x.Item, LeftOut: leftOut[x.ID], Hidden: !x.IsVisible()}
 			row.Words, row.Provenance = itemMarks(x)
 			row.settleResult()
-			if row.ResultOf != "" {
+			row.settleLate(x.Source)
+			if row.ResultOf != "" || row.Interim != nil {
 				at[x.ID] = x.Timestamp
 			}
 			if row.Hidden {
@@ -1634,6 +1672,11 @@ func (v *View) Model() Model {
 		}
 		row := Row{Live: true, Open: !o.done, ResponseID: o.responseID, Item: client.CloneItem(o.item), Words: o.marks.words, Provenance: o.marks.prov.clone()}
 		row.settleResult()
+		if row.Provenance != nil {
+			row.settleLate(row.Provenance.Source)
+		} else {
+			row.settleLate(nil)
+		}
 		if fc, ok := o.item.(*openresponses.FunctionCall); ok {
 			row.Call = v.callView(fc, nil)
 			row.Call.Schema = schemaOf(settings.Tools, fc.Name)
@@ -1646,28 +1689,61 @@ func (v *View) Model() Model {
 			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
 			m.Rows[i].Delivery = &cp
 		}
+		if l := m.Rows[i].Late; l != nil {
+			cp := *l
+			cp.CallTool = v.callTools[m.Rows[i].ResultOf]
+			m.Rows[i].Late = &cp
+		}
 	}
+	settleSent(m.Rows, v.path)
 	results := map[string]delivered{}
-	if len(v.background) > 0 {
-		for _, r := range m.Rows {
-			if r.ResultOf == "" {
+	// interim are the calls whose only output so far is the interim one:
+	// their work is open though no background record says so.
+	interim := map[string]interimWork{}
+	for _, r := range m.Rows {
+		if r.Interim == nil {
+			continue
+		}
+		if out, ok := r.Item.(*openresponses.FunctionCallOutput); ok {
+			if _, seen := interim[out.CallID]; !seen {
+				interim[out.CallID] = interimWork{task: r.Interim.Task, at: at[r.EntryID]}
+			}
+		}
+	}
+	for _, r := range m.Rows {
+		if r.ResultOf == "" || r.Event != nil || r.Gap != nil {
+			// An event names the call that emitted it; it does not answer it.
+			continue
+		}
+		d := delivered{at: at[r.EntryID]}
+		switch {
+		case r.Delivery != nil:
+			d.outcome = r.Delivery.Outcome
+		case r.Late != nil:
+			d.outcome = r.Late.Status
+		}
+		if _, seen := results[r.ResultOf]; !seen {
+			results[r.ResultOf] = d
+		}
+	}
+	if len(v.background) > 0 || len(interim) > 0 {
+		for i := range m.Rows {
+			c := m.Rows[i].Call
+			if c == nil {
 				continue
 			}
-			d := delivered{at: at[r.EntryID]}
-			if r.Delivery != nil {
-				d.outcome = r.Delivery.Outcome
-			}
-			if _, seen := results[r.ResultOf]; !seen {
-				results[r.ResultOf] = d
-			}
-		}
-		for i := range m.Rows {
-			if c := m.Rows[i].Call; c != nil {
-				c.Background = v.backgroundOf(c.CallID, results)
+			c.Background = v.backgroundOf(c.CallID, results)
+			if in, ok := interim[c.CallID]; ok && c.Background == nil {
+				_, done := results[c.CallID]
+				b := CallBackground{Kind: agenttool.BackgroundKindTask, ID: in.task, Started: in.at, Ended: done}
+				if r, ok := results[c.CallID]; ok {
+					b.EndedAt, b.Reason = r.at, r.outcome
+				}
+				c.Background = &b
 			}
 		}
 	}
-	m.Open = v.openWork(results)
+	m.Open = v.openWork(results, interim)
 	m.Permissions = append([]Permission(nil), v.perms...)
 	m.CutOff = append([]Permission(nil), v.cut...)
 	m.Questions = append([]agentturn.Question(nil), v.asked...)

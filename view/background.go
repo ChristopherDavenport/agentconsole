@@ -208,7 +208,7 @@ func (v *View) noteSource(b agenttool.Background, at time.Time) {
 // (results) has settled, and each source whose latest record is
 // started, in the order they started. A delivered result answers the
 // call, so it settles every work of the call no ended record has.
-func (v *View) openWork(results map[string]delivered) []Open {
+func (v *View) openWork(results map[string]delivered, interim map[string]interimWork) []Open {
 	type item struct {
 		o   Open
 		seq int
@@ -220,6 +220,22 @@ func (v *View) openWork(results map[string]delivered) []Open {
 		}
 		all = append(all, item{Open{Kind: k.kind, ID: k.id, CallID: k.call, Tool: v.callTools[k.call], What: v.callLabels[k.call],
 			Started: w.started, Consent: w.consent, MayStart: k.kind == agenttool.BackgroundKindTask}, w.seq})
+	}
+	for call, in := range interim {
+		// A call that returned an interim output and has no late output
+		// yet has work open, whether or not a background record says so.
+		if _, settled := results[call]; settled {
+			continue
+		}
+		known := false
+		for k := range v.works {
+			known = known || (k.call == call && k.kind == agenttool.BackgroundKindTask)
+		}
+		if known {
+			continue
+		}
+		all = append(all, item{Open{Kind: agenttool.BackgroundKindTask, ID: in.task, CallID: call, Tool: v.callTools[call], What: v.callLabels[call],
+			Started: in.at, MayStart: true}, 0})
 	}
 	for _, s := range v.sources {
 		if s.ended {
@@ -299,4 +315,10 @@ func (v *View) backgroundOf(callID string, results map[string]delivered) *CallBa
 type delivered struct {
 	at      time.Time
 	outcome string
+}
+
+// interimWork is a call whose output so far is its interim one.
+type interimWork struct {
+	task string
+	at   time.Time
 }
