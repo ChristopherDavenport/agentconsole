@@ -248,3 +248,17 @@ func TestABareRenderersLateHeadStandsInForTheName(t *testing.T) {
 		t.Errorf("non-bare changed:\n%s", got)
 	}
 }
+
+// The sent line follows the output switch, not the reasoning one: reasoning
+// on with output off leaves it collapsed, output on opens it.
+func TestTheSentLineFollowsTheOutputSwitchNotTheReasoningOne(t *testing.T) {
+	m := lateModel(agentsession.LateCompleted, "line one")
+	got := drawLate(m, nil, opts{reasoning: true})
+	if !strings.Contains(got, "▸ sent to the model as a user message (by claudecli, ctrl+o to show)") || strings.Contains(got, "sent text") {
+		t.Errorf("reasoning on, output off, the sent line is not collapsed:\n%s", got)
+	}
+	got = drawLate(m, nil, opts{output: true})
+	if !strings.Contains(got, "▾ sent to the model as a user message (by claudecli)") || !strings.Contains(got, "sent text") {
+		t.Errorf("output on, the sent line is not open:\n%s", got)
+	}
+}

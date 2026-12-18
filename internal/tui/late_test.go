@@ -106,19 +106,19 @@ func TestWhatWasSentIsCollapsedLikeReasoningAndFollowsTheRecord(t *testing.T) {
 	a.waitFor("the late result", has("↩ task completed"))
 
 	a.write(agentsession.NewPresentation("claudecli", []string{late}, openresponses.Items{openresponses.UserText("[Background task t1 finished] the answer")}))
-	s := a.waitFor("the collapsed line", has("▸ sent to the model as a user message (by claudecli, ctrl+r to show)"))
+	s := a.waitFor("the collapsed line", has("▸ sent to the model as a user message (by claudecli, ctrl+o to show)"))
 	if strings.Contains(s, "[Background task t1 finished]") {
 		t.Errorf("the sent text is shown collapsed:\n%s", s)
 	}
-	a.key("ctrl+r")
-	a.waitFor("the sent text", all(has("▾ sent to the model as a user message (by claudecli)", "[Background task t1 finished] the answer"), lacks("ctrl+r to show")))
+	a.key("ctrl+o")
+	a.waitFor("the sent text", all(has("▾ sent to the model as a user message (by claudecli)", "[Background task t1 finished] the answer"), lacks("ctrl+o to show")))
 
 	a.write(agentsession.NewPresentation("claudecli", []string{late}, openresponses.Items{openresponses.UserText("[second form] the answer")}))
 	s = a.waitFor("the replaced text", has("[second form] the answer"))
 	if strings.Contains(s, "[Background task t1 finished]") {
 		t.Errorf("the replaced presentation is still shown:\n%s", s)
 	}
-	a.key("ctrl+r")
+	a.key("ctrl+o")
 	a.waitFor("collapsed again", all(has("▸ sent to the model"), lacks("[second form]")))
 }
 

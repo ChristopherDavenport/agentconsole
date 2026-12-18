@@ -5,6 +5,14 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The "sent to the model" line follows the output switch (ctrl+o, or a
+  selected row's own flip) instead of the reasoning one, so keeping reasoning
+  expanded no longer opens every sent line.
+
 ## v0.0.44 - 2026-12-18
 
 ### Added
