@@ -22,10 +22,10 @@ github.com/ChristopherDavenport/agenttool v0.0.40 h1:bMFTRVbsdXnOoy37pcVacBquw9M
 github.com/ChristopherDavenport/agenttool v0.0.40/go.mod h1:1WlPeLpFgYhIAOqOfEGucI5OiCsxv0EnFvRNgfr19oQ=
 github.com/ChristopherDavenport/agenttool/mcpclient v0.0.39 h1:8Hzf4uPKW3b2en/7zVtSGmeqd8i6U6L1Cw7URI8TVdg=
 github.com/ChristopherDavenport/agenttool/mcpclient v0.0.39/go.mod h1:zeWpNbdRliVmqzWJQv+FdVvZYEoYBTyJhxvLK3bHxNI=
-github.com/ChristopherDavenport/agentturn v0.0.56 h1:myPMSye3G3nRKGDNweJMR9OjX7jI0QEJ6T/7/Lf6YRo=
-github.com/ChristopherDavenport/agentturn v0.0.56/go.mod h1:gr/wVrrYWM6faIs55758yupJV10RaZluK5ykSOGOs0M=
-github.com/ChristopherDavenport/agentturn/session v0.0.56 h1:2dRHTM4N3SB4qLq41YCQv52GsMRRbhut01Fr/EtzUcA=
-github.com/ChristopherDavenport/agentturn/session v0.0.56/go.mod h1:CpUgdF11mz4oqMIw7sasOa9rcWWRpqKr+38H83H5UCM=
+github.com/ChristopherDavenport/agentturn v0.0.57 h1:3k57b1WyvofXLn37QY9V+GJ6caCbH+6ixhHMtYL3vZE=
+github.com/ChristopherDavenport/agentturn v0.0.57/go.mod h1:QfJt3JitwYvw47F/YlIOD4abARWcZoyNH71DlUMGmro=
+github.com/ChristopherDavenport/agentturn/session v0.0.57 h1:32uCUDGNfg3/OgAl52i1jUhpneKkHeJA8RrLFplIMUs=
+github.com/ChristopherDavenport/agentturn/session v0.0.57/go.mod h1:3K7bfmNwIZ8TDzsZ7mg0lAX8y1+wnR2v2n0QOC80GOE=
 github.com/ChristopherDavenport/openresponses v0.0.27 h1:FkZprJqp745qupMn5puj3LB71amkOB6IpBwCSA+3eXM=
 github.com/ChristopherDavenport/openresponses v0.0.27/go.mod h1:oZT6GCySXw3+vL5LzrJrRI5qagBumqvwDZdp6Kr++a8=
 github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=

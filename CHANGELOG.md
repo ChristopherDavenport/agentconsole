@@ -18,7 +18,8 @@ versions may break the API.
   entry says `failed` is. A completed late result marked so reads
   `completed with an error` in the failed color, and its renderer is handed a
   failed call.
-- Requires agentsession v0.0.48, openresponses v0.0.27 and agenttool v0.0.40.
+- Requires agentturn v0.0.57, agentsession v0.0.48, openresponses v0.0.27 and
+  agenttool v0.0.40.
 
 ### Fixed
 
