@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/ChristopherDavenport/agentsession"
-	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/agenttool"
+	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 )
 
