@@ -152,6 +152,9 @@ type statusIn struct {
 	verified bool
 	cost     client.Cost
 	cache    cacheReading
+	// tree is what the sessions under the one shown add to the tokens and
+	// the cost.
+	tree treeTotals
 }
 
 // pieces are the segments that show, in order, with their colors.
@@ -207,7 +210,7 @@ func (c StatusConfig) color(name string, value float64, known bool) string {
 // and its number, when it has one.
 func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) {
 	v := in.v
-	u := v.Usage
+	u := plus(v.Usage, in.tree.usage)
 	switch name {
 	case "time":
 		if !in.working {
@@ -223,6 +226,9 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 			return "", 0, false
 		}
 		p := view.Price(v.Calls, in.cost)
+		if in.tree.has {
+			p = plusPrice(p, in.tree.price)
+		}
 		switch {
 		case p.Priced:
 			return fmt.Sprintf("$%.2f", p.Total), p.Total, true
@@ -274,7 +280,8 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 
 // tokensText is the tokens segment's text and the run line's: what was
 // sent up and received down, "412k↑ / 9.1k↓", the tokens segment's the
-// session's totals, every model call on the line summed ([view.Usage]).
+// totals of the session and those it controls, every model call on the
+// line summed ([view.Usage]; treeusage.go).
 // Once the provider served any input from its cache, the input is two
 // figures, new and cached, "14.0k↑ 398k⚡ / 9.1k↓": the new input is what
 // was not served from the cache (cache writes are counted in it), and
@@ -452,7 +459,7 @@ func luminance(r, g, b uint8) float64 {
 func (m *Model) statusRows(state runState, now time.Time) (top, bottom string) {
 	c := m.status
 	d, working := sessionWorked(m.view, state, now)
-	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost, cache: m.cacheNow()})
+	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost, cache: m.cacheNow(), tree: m.totals()})
 	banner := m.frozenBanner()
 	if !c.Bottom {
 		var pre, post string

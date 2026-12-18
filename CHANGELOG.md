@@ -9,6 +9,14 @@ versions may break the API.
 
 ### Changed
 
+- The tokens and cost segments are the tree's: the session's own model calls
+  and those of every session it controls (its sub-agents, forks and peers,
+  and theirs, each once, a fork's inherited prefix left out), read from the
+  start of the program, up to 64 followed at once; a record that cannot
+  follow is read when the children change and when a run ends. A remote peer
+  with no session here, and a session that cannot be read, add nothing and
+  show no error. The context segment, the cache segment and the run line stay
+  the session's.
 - The tokens segment and the run line show new and cached input as two
   independent figures once any was cached, "14.0k↑ 398k⚡ / 9.1k↓" (was
   "412k↑ (398k⚡) / 9.1k↓", ↑ all input and ⚡ a part of it); without cached

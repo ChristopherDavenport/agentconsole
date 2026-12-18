@@ -244,6 +244,9 @@ type Model struct {
 	// childLoad is how long one is waited for.
 	childSlow map[string]bool
 	childLoad time.Duration
+	// tree is the usage of the sessions the one shown controls
+	// (treeusage.go).
+	tree treeState
 	// opening is the follow of the view being opened, nil for none or a
 	// snapshot, and openingNote the note said while one is being opened.
 	opening     *follow
@@ -621,8 +624,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.screen == screenChildren {
 			m.syncChildren()
 		}
+		tree := m.syncTree()
 		m.relayout()
-		return m, tea.Batch(m.wantPane(), m.spin(), m.askOffers())
+		return m, tea.Batch(m.wantPane(), m.spin(), m.askOffers(), tree)
+	case treeMsg:
+		return m, m.treeLearned(msg)
 	case offerMsg:
 		if m.offering[msg.callID] {
 			m.offers[msg.callID] = msg.offer

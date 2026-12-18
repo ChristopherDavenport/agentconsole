@@ -160,11 +160,14 @@ With a selection drawn the first Ctrl-C is the copy and the second the
 abort or the quit; with nothing selected, Ctrl-C is the interrupt it
 always was.
 The status line keeps the session's time working (its
-runs' time, summed), a running total of tokens sent and received (what
-was sent split, once the provider served any from its cache, into the
-cached and the uncached: "tokens 412k sent = 398k cached + 14.0k
-uncached · 9.1k received") and, when
-the host supplies a price source, what the session has cost. With a
+runs' time, summed), a running total of tokens sent and received (the
+new input and the cached input as two figures once the provider served any
+from its cache: "14.0k↑ 398k⚡ / 9.1k↓") and, when
+the host supplies a price source, what it has cost. Both are the tree's:
+the session's own calls and those of every session it controls, its
+sub-agents, forks and peers and theirs, as far as this client can read them
+(at most 64 followed at once; a remote peer that published no session here
+adds nothing). With a
 cache TTL from the host, a cache segment says only how the prompt cache
 stands: "cache warm", "cache 4m12s", "cache cold". A host makes the line up with `console.WithStatus`: on top or
 at the bottom (under the input, its notices on a row just over it), plain or powerline, the segments it

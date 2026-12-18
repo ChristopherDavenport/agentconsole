@@ -240,12 +240,16 @@ func TestClosingTheListEndsItsFollowsAndNothingIsRead(t *testing.T) {
 	g.arrive(t, "mid")
 	_, done := a.child("spawn-done", "brief-done", say(nil, nil, "done answer"))
 	ended(t, done)
+	// The usage of the tree follows both children for as long as the
+	// program runs, and the list's follows come over them.
+	const tree = 2
+	until(t, "the tree's follows", func() bool { return c.live.Load() == tree })
 	for _, leave := range []string{"esc", "ctrl+x", "ctrl+c", "ctrl+t", "f1"} {
 		a.key("ctrl+x")
 		a.waitFor("the states", has("running ", "ended "))
-		until(t, "two follows", func() bool { return c.live.Load() == 2 })
+		until(t, "two follows", func() bool { return c.live.Load() == tree+2 })
 		a.key(leave)
-		until(t, "no follow after "+leave, func() bool { return c.live.Load() == 0 })
+		until(t, "only the tree's after "+leave, func() bool { return c.live.Load() == tree })
 		if leave == "ctrl+t" || leave == "f1" {
 			a.key("esc")
 		}
@@ -259,14 +263,14 @@ func TestClosingTheListEndsItsFollowsAndNothingIsRead(t *testing.T) {
 	a.waitFor("the states", has("running ", "ended "))
 	a.key("enter")
 	a.waitFor("the child", has("VIEWING spawn-run"))
-	until(t, "the view's follow alone", func() bool { return c.live.Load() == 1 })
+	until(t, "the view's follow over the tree's", func() bool { return c.live.Load() == tree+1 })
 	// The program's end.
 	a.key("ctrl+x")
-	until(t, "the list of its children", func() bool { return c.live.Load() == 1 })
+	until(t, "the list of its children", func() bool { return c.live.Load() == tree+1 })
 	a.key("esc")
 	a.key("esc")
 	a.key("ctrl+x")
-	until(t, "two follows", func() bool { return c.live.Load() == 2 })
+	until(t, "two follows", func() bool { return c.live.Load() == tree+2 })
 	if !a.drain(wait) {
 		t.Error("Drain timed out")
 	}

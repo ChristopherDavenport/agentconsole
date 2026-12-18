@@ -2903,3 +2903,37 @@ longer a framed user message but record members of their own. The framed
   last named row that is drawn (`lastSentRows`). A presentation a later one
   names any entry of is replaced whole, as `agentsession.PresentationsInForce`
   has it: the entries the later one leaves out are sent as they are.
+
+## Decided in implementation, the usage of the tree
+
+- **The tokens and cost segments are the tree's.** They sum the shown
+  session's own calls and those of every session it controls: the
+  children its links name (`childLinks`: sub-agents, forks and peers that
+  name a session) and theirs, each session once (by ID, the shown session
+  and cycles skipped). `context`, `cache`, the run line and the rest stay
+  the shown session's, and a child view leaves the line the main tree's.
+- **One feed, apart from the list's** (`treeusage.go`). It starts with the
+  program, follows each session of the tree on a goroutine of the follows'
+  context (so the exit's drain cancels and waits for it), and keeps per
+  session a `view.View` fed the follow's changes, taking `Model()` only
+  after an entry that can change the calls, links or run. A view, not the
+  session's entries: its path rules decide which line counts (the head's,
+  not every branch's), a fork's inherited prefix is left out as the model's
+  own `Calls` leaves it out, and its links are the ones the view lands. A
+  child that goes on after its link (a peer sent more work writes no new
+  link in its parent) stays followed, so its new calls count. What the
+  follows learn waits per session, the latest over earlier, and one
+  command brings the burst as one message; the model keeps the calls and
+  the sum, and touches no follow's state. Loads share a semaphore of four,
+  as the list's do.
+- **The bound.** At most 64 sessions are followed at once. A new one takes
+  the place of the least recently changed whose last run has ended (or
+  whose follow stopped); its figures stay in the totals, and it is followed
+  again only when a newer link names it. When none can give way, the new
+  session is not followed and adds nothing.
+- **Not counted**: a callee that published no session here (a remote peer),
+  a session that cannot be read or is not started, and sessions past the
+  bound with no place. None of them shows an error on the line.
+- **A record that cannot follow** is read once in a command, each session
+  once and its children after it (at most 64), when a linked session has
+  not been read and when the shown session's run ends.

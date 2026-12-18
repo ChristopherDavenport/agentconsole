@@ -81,11 +81,13 @@ type StatusLine struct {
 	// ([BuiltinSegments]) is derived from the record and the events:
 	//
 	//   - time: the session's time working, "time 4m05s"
-	//   - tokens: its token use, every model call on the line summed,
+	//   - tokens: its token use, every model call on the line summed with
+	//     those of the sessions it controls (its sub-agents, forks and
+	//     peers, and theirs),
 	//     sent up and received down, "1.3M↑ / 534k↓"; once the provider
 	//     served any input from its cache, the new and the cached input
 	//     apart (cache writes are new), "14.0k↑ 398k⚡ / 9.1k↓"
-	//   - cost: its cost in dollars and cents, "$0.40", or the models [WithCost] has no
+	//   - cost: the cost of the same calls in dollars and cents, "$0.40", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", "); on a line too wide, the tokens go before the cost,
 	//     wherever each is drawn
