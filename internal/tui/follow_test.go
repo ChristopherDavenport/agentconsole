@@ -322,11 +322,20 @@ type watched struct {
 
 func (w *watched) FollowSession(ctx context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
 	return func(yield func(agentsession.Change, error) bool) {
-		defer func() { w.ended <- id }()
+		// Only a follow that read its session is seen to end: the tree's
+		// usage follow may try a child before its session is there, and
+		// tries again.
+		read := false
+		defer func() {
+			if read {
+				w.ended <- id
+			}
+		}()
 		next, stop := context.WithCancel(ctx)
 		defer stop()
 		// The store's snapshot, then nothing until the test fails it.
 		for ch, err := range w.Record.(client.SessionFollower).FollowSession(next, id, from) {
+			read = err == nil
 			if !yield(ch, err) {
 				return
 			}
