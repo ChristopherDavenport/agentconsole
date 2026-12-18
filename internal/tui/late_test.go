@@ -106,19 +106,19 @@ func TestWhatWasSentIsCollapsedLikeReasoningAndFollowsTheRecord(t *testing.T) {
 	a.waitFor("the late result", has("↩ task completed"))
 
 	a.write(agentsession.NewPresentation("claudecli", []string{late}, openresponses.Items{openresponses.UserText("[Background task t1 finished] the answer")}))
-	s := a.waitFor("the collapsed line", has("▸ sent to the model as a user message (by claudecli, ctrl+o to show)"))
+	s := a.waitFor("the collapsed line", has("▸ sent to the model as a user message (by claudecli, ctrl+s to show)"))
 	if strings.Contains(s, "[Background task t1 finished]") {
 		t.Errorf("the sent text is shown collapsed:\n%s", s)
 	}
-	a.key("ctrl+o")
-	a.waitFor("the sent text", all(has("▾ sent to the model as a user message (by claudecli)", "[Background task t1 finished] the answer"), lacks("ctrl+o to show")))
+	a.key("ctrl+s")
+	a.waitFor("the sent text", all(has("▾ sent to the model as a user message (by claudecli)", "[Background task t1 finished] the answer"), lacks("ctrl+s to show")))
 
 	a.write(agentsession.NewPresentation("claudecli", []string{late}, openresponses.Items{openresponses.UserText("[second form] the answer")}))
 	s = a.waitFor("the replaced text", has("[second form] the answer"))
 	if strings.Contains(s, "[Background task t1 finished]") {
 		t.Errorf("the replaced presentation is still shown:\n%s", s)
 	}
-	a.key("ctrl+o")
+	a.key("ctrl+s")
 	a.waitFor("collapsed again", all(has("▸ sent to the model"), lacks("[second form]")))
 }
 
@@ -161,4 +161,53 @@ func TestAnOldFramedDeliveryIsStillDrawnAsAResultRow(t *testing.T) {
 		agentsession.NewItemEntry(openresponses.NewFunctionCallOutput("toolu_1", "started task-3")), framed,
 		agentsession.NewRunEnd("run1", agentsession.ReasonDone, "", nil))
 	a.waitFor("the framed delivery", has("↩ task task-3 finished after 3m (call above)", "→ result below"))
+}
+
+// twoSent is two background calls, each with its late result and a
+// presentation of it.
+func twoSent(t *testing.T, a *app) {
+	t.Helper()
+	var es []agentsession.Entry
+	es = append(es, agentsession.NewRunStart("run1", agentsession.SourceInput, ""), agentsession.NewItemEntry(openresponses.UserText("go")))
+	for _, id := range []string{"toolu_1", "toolu_2"} {
+		call := agentsession.NewItemEntry(&openresponses.FunctionCall{ID: "fc_" + id, CallID: id, Name: "task", Arguments: `{}`})
+		call.ResponseID = "resp_" + id
+		interim := openresponses.NewFunctionCallOutput(id, "started")
+		agentsession.MarkInterim(interim, "t_"+id)
+		out := openresponses.NewFunctionCallOutput(id, "answer "+id)
+		agentsession.MarkLate(out, agentsession.LateCompleted, "t_"+id)
+		le := agentsession.NewItemEntry(out)
+		le.Source = &agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: id}
+		es = append(es, call, agentsession.NewItemEntry(interim), le)
+	}
+	ids := a.write(es...)
+	a.write(agentsession.NewPresentation("claudecli", []string{ids[4]}, openresponses.Items{openresponses.UserText("SENT-ONE")}),
+		agentsession.NewPresentation("claudecli", []string{ids[7]}, openresponses.Items{openresponses.UserText("SENT-TWO")}),
+		agentsession.NewRunEnd("run1", agentsession.ReasonDone, "", nil))
+}
+
+// ctrl+s opens every sent line, and again closes them; with a row selected
+// it flips that row's alone. ctrl+o and ctrl+r leave them be.
+func TestCtrlSShowsTheSentLinesAllOrOneRow(t *testing.T) {
+	a := newViewApp(t, &handSource{}, (&intents{}).act)
+	a.resize(110, 60)
+	twoSent(t, a)
+	a.waitFor("both collapsed", func(s string) bool { return strings.Count(s, "ctrl+s to show") == 2 })
+
+	a.key("ctrl+r")
+	a.key("ctrl+o")
+	a.waitFor("still collapsed", func(s string) bool { return strings.Count(s, "ctrl+s to show") == 2 && !strings.Contains(s, "SENT-") })
+	a.key("ctrl+o")
+	a.key("ctrl+r")
+
+	a.key("ctrl+s")
+	a.waitFor("both open", has("SENT-ONE", "SENT-TWO"))
+	a.key("ctrl+s")
+	a.waitFor("both closed", func(s string) bool { return strings.Count(s, "ctrl+s to show") == 2 && !strings.Contains(s, "SENT-") })
+
+	a.key("ctrl+p")
+	a.key("ctrl+s")
+	a.waitFor("one open", func(s string) bool {
+		return strings.Count(s, "ctrl+s to show") == 1 && strings.Count(s, "SENT-") == 1
+	})
 }

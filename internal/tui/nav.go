@@ -226,7 +226,7 @@ func (m *Model) toggle(sw opts) {
 	}
 	m.o = m.o.flipped(sw)
 	for id, f := range m.flips {
-		f = opts{reasoning: f.reasoning && !sw.reasoning, output: f.output && !sw.output}
+		f = opts{reasoning: f.reasoning && !sw.reasoning, output: f.output && !sw.output, sent: f.sent && !sw.sent}
 		if f == (opts{}) {
 			delete(m.flips, id)
 		} else {

@@ -5,6 +5,14 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The "sent to the model" line has a key of its own, Ctrl-S (the selected
+  row's, or every row's), instead of following Ctrl-O; Ctrl-O and Ctrl-R no
+  longer open it. A click on a row still flips its output.
+
 ## v0.0.45 - 2026-12-18
 
 ### Changed

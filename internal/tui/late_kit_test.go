@@ -101,7 +101,7 @@ func TestATasksLateResultAndItsPresentationFromTheRealLoop(t *testing.T) {
 	if strings.Contains(s, "[background]") {
 		t.Errorf("the call is still in the background after its result:\n%s", s)
 	}
-	for _, want := range []string{"↩ slow completed task ", "(call above) (untrusted)", "· 4 lines (ctrl+o)", "▸ sent to the model as a user message (by echo, ctrl+o to show)"} {
+	for _, want := range []string{"↩ slow completed task ", "(call above) (untrusted)", "· 4 lines (ctrl+o)", "▸ sent to the model as a user message (by echo, ctrl+s to show)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("want %q on the screen:\n%s", want, s)
 		}
@@ -110,7 +110,7 @@ func TestATasksLateResultAndItsPresentationFromTheRealLoop(t *testing.T) {
 		t.Errorf("the sent text is shown collapsed:\n%s", s)
 	}
 
-	a.key("ctrl+o")
+	a.key("ctrl+s")
 	s = a.waitFor("the sent text", has("▾ sent to the model as a user message (by echo)", "LATE-FRAME the answer is 42"))
 	if n := strings.Count(s, "↩ slow"); n != 1 {
 		t.Errorf("the result row is drawn %d times after expanding:\n%s", n, s)
