@@ -34,12 +34,16 @@ func answers(row view.Row) bool {
 }
 
 // lateWords is the status of a late output as the row says it.
-func lateWords(status string) string {
+// A completed one marked as an error says both: it ended, and its answer
+// reports a failure.
+func lateWords(status string, isError bool) string {
 	s := view.CleanLine(status)
-	switch status {
-	case agentsession.LateFailed:
+	switch {
+	case status == agentsession.LateFailed:
 		return errStyle.Render(s)
-	case agentsession.LateCancelled:
+	case isError && status == agentsession.LateCompleted:
+		return errStyle.Render(s + " with an error")
+	case status == agentsession.LateCancelled:
 		return warnStyle.Render(s)
 	}
 	return dimStyle.Render(s)
@@ -67,7 +71,7 @@ func renderLate(row view.Row, o opts, tools toolview.Renderers, tag string, widt
 	}
 	style := ask.toolStyle(name)
 	mark := style.Render(resultMark + " " + view.CleanLine(name))
-	rest := " " + lateWords(l.Status)
+	rest := " " + lateWords(l.Status, l.IsError)
 	if l.Task != "" {
 		rest += dimStyle.Render(" task " + shortID(l.Task))
 	}
@@ -117,7 +121,7 @@ func plainLate(head, text string, o opts, width int) string {
 func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolview.Renderer, mark, bareMark, rest string, width int, md *markdown) (string, bool) {
 	c := call
 	c.Output, c.State, c.Partial, c.Children, c.Background = text, view.CallEnded, "", nil, nil
-	c.Committed, c.Failed, c.Late = !row.Live, row.Late.Status == agentsession.LateFailed, row.Late
+	c.Committed, c.Failed, c.Late = !row.Live, row.Late.Status == agentsession.LateFailed || row.Late.IsError, row.Late
 	answer, answered, body, hasBody := toolResult(r, c, o.output)
 	if !answered && !hasBody {
 		return "", false

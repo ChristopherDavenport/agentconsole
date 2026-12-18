@@ -58,3 +58,42 @@ func TestALongLateHeadIsClippedSoItsTagStaysOnItsLine(t *testing.T) {
 		t.Errorf("late head not one clipped line with its tag:\n%s", got)
 	}
 }
+
+// recorder keeps the call it was last handed to draw a result.
+type recorder struct{ got *view.Call }
+
+func (recorder) Head(view.Call) (toolview.Line, bool) { return nil, false }
+func (r recorder) Body(c view.Call, _ bool) ([]toolview.Line, bool) {
+	*r.got = c
+	return toolview.Text(toolview.Plain, "body"), true
+}
+
+// A completed late result marked as an error says both and is drawn as
+// failed, plain or by its renderer; one without the member is as it was.
+func TestACompletedLateResultThatIsAnErrorIsDrawnAsFailed(t *testing.T) {
+	call := view.Call{CallID: "c1", Name: "bash", State: view.CallEnded, Committed: true}
+	late := func(isError bool) view.Row {
+		return view.Row{EntryID: "e2", Item: openresponses.NewFunctionCallOutput("c1", "exit 2"), ResultOf: "c1",
+			Late: &view.Late{Status: agentsession.LateCompleted, Task: "t1", IsError: isError}}
+	}
+	ask := asks{calls: map[string]view.Call{"c1": call}}
+	var seen view.Call
+	for name, tools := range map[string]toolview.Renderers{"plain": nil, "renderer": {"bash": recorder{&seen}}} {
+		seen = view.Call{}
+		got := plain(renderRow(late(true), opts{}, tools, "", 80, newMarkdown(), ask))
+		if !strings.Contains(got, "completed with an error") {
+			t.Errorf("%s: no error wording:\n%s", name, got)
+		}
+		if name == "renderer" && !seen.Failed {
+			t.Errorf("the renderer's call is not Failed")
+		}
+		seen = view.Call{}
+		got = plain(renderRow(late(false), opts{}, tools, "", 80, newMarkdown(), ask))
+		if strings.Contains(got, "with an error") || seen.Failed {
+			t.Errorf("%s: a late result without the member is drawn as an error:\n%s", name, got)
+		}
+	}
+	if lateWords(agentsession.LateCompleted, true) == lateWords(agentsession.LateCompleted, false) || lateWords(agentsession.LateCompleted, true) != errStyle.Render("completed with an error") {
+		t.Errorf("the error wording is not drawn in the failed style")
+	}
+}

@@ -2091,7 +2091,7 @@ func (v *View) callView(fc *openresponses.FunctionCall, rec *agentsession.Call) 
 		}
 		if rec.Output != nil {
 			if out, ok := rec.Output.Item.(*openresponses.FunctionCallOutput); ok {
-				c.State, c.Output, c.Committed, c.Failed = CallEnded, out.Output.String(), true, rec.Failed()
+				c.State, c.Output, c.Committed, c.Failed = CallEnded, out.Output.String(), true, rec.Failed() || agentsession.IsErrorOf(out)
 				return c
 			}
 		}

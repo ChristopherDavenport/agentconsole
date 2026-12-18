@@ -7,6 +7,19 @@ versions may break the API.
 
 ## Unreleased
 
+### Added
+
+- `view.Late.IsError`: the late output is marked as an error result (the tool
+  ran and its answer says it failed), read with `agentsession.IsErrorOf`.
+
+### Changed
+
+- A call whose output is marked as an error result is failed, as one whose
+  entry says `failed` is. A completed late result marked so reads
+  `completed with an error` in the failed color, and its renderer is handed a
+  failed call.
+- Requires agentsession v0.0.48, openresponses v0.0.27 and agenttool v0.0.40.
+
 ### Fixed
 
 - A background call's expanded row no longer repeats its interim receipt once

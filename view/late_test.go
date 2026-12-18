@@ -608,3 +608,34 @@ func TestAPresentationIsOfTheBranchViewed(t *testing.T) {
 		t.Errorf("back on the main branch: %+v", r.Sent)
 	}
 }
+
+// A late output marked as an error result is a completed work whose row
+// says so; one without the member does not.
+func TestALateOutputMarkedAsAnErrorSaysSo(t *testing.T) {
+	for _, isError := range []bool{false, true} {
+		l := newRecordsLog(t)
+		l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "bash", Arguments: `{}`}, "resp1"))
+		l.append(itemEntry(interimOutput("toolu_1", "started task-3", "task-3"), ""))
+		out := lateOutput("toolu_1", "exit 2", agentsession.LateCompleted, "task-3")
+		if isError {
+			agentsession.MarkError(out)
+		}
+		id := l.append(itemEntry(out, ""))
+		if r := rowOf(t, l.v.Model(), id); r.Late == nil || r.Late.IsError != isError || r.Late.Status != agentsession.LateCompleted {
+			t.Errorf("marked %v: %+v", isError, r.Late)
+		}
+	}
+}
+
+// An inline output marked as an error result is a failed call though its
+// entry does not say failed.
+func TestAnInlineOutputMarkedAsAnErrorIsAFailedCall(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "bash", Arguments: `{}`}, "resp1"))
+	out := openresponses.NewFunctionCallOutput("toolu_1", "exit 2")
+	agentsession.MarkError(out)
+	l.append(itemEntry(out, ""))
+	if c := callRow(t, l.v.Model(), "toolu_1").Call; !c.Failed {
+		t.Errorf("Failed = false for an output marked as an error")
+	}
+}
