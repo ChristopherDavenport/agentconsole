@@ -310,28 +310,40 @@ func TestAMainQuestionShowsOverAChildAndIsAnsweredAfterEsc(t *testing.T) {
 }
 
 // watched is a record whose follows of other sessions the test sees end,
-// and can fail.
+// and can fail: closing fail fails every follow that goes with err, the
+// view's and the tree's usage follow of the same session alike, since the
+// record cannot tell them apart.
 type watched struct {
 	client.Record
 	ended chan string
-	fail  chan error
+	fail  chan struct{}
+	err   error
 }
 
 func (w *watched) FollowSession(ctx context.Context, id string, from agentsession.Cursor) iter.Seq2[agentsession.Change, error] {
 	return func(yield func(agentsession.Change, error) bool) {
-		defer func() { w.ended <- id }()
+		// Only a follow that read its session is seen to end: the tree's
+		// usage follow may try a child before its session is there, and
+		// tries again.
+		read := false
+		defer func() {
+			if read {
+				w.ended <- id
+			}
+		}()
 		next, stop := context.WithCancel(ctx)
 		defer stop()
 		// The store's snapshot, then nothing until the test fails it.
 		for ch, err := range w.Record.(client.SessionFollower).FollowSession(next, id, from) {
+			read = err == nil
 			if !yield(ch, err) {
 				return
 			}
 			break
 		}
 		select {
-		case err := <-w.fail:
-			yield(agentsession.Change{}, err)
+		case <-w.fail:
+			yield(agentsession.Change{}, w.err)
 		case <-ctx.Done():
 		}
 	}
@@ -351,7 +363,7 @@ func watchedApp(t *testing.T, wrap func(client.Record) client.Record) (*app, str
 }
 
 func TestLeavingAViewCancelsItsFollow(t *testing.T) {
-	w := &watched{ended: make(chan string, 16), fail: make(chan error)}
+	w := &watched{ended: make(chan string, 16), fail: make(chan struct{})}
 	a, idA, idB := watchedApp(t, func(r client.Record) client.Record { w.Record = r; return w })
 	cancelled := func(want string) {
 		t.Helper()
@@ -390,11 +402,12 @@ func TestLeavingAViewCancelsItsFollow(t *testing.T) {
 }
 
 func TestAFailedFollowKeepsWhatIsShownAndSaysSo(t *testing.T) {
-	w := &watched{ended: make(chan string, 16), fail: make(chan error)}
+	w := &watched{ended: make(chan string, 16), fail: make(chan struct{})}
 	a, _, _ := watchedApp(t, func(r client.Record) client.Record { w.Record = r; return w })
 	a.openChild(2, 0)
 	a.waitFor("child b", has("VIEWING", "b-answer"))
-	w.fail <- errors.New("the disk\x1b\nwent")
+	w.err = errors.New("the disk\x1b\nwent")
+	close(w.fail)
 	a.waitFor("the failure", has("stopped updating: the disk", "went", "b-answer", "(read only; esc: back)"))
 }
 
