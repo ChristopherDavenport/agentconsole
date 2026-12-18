@@ -176,9 +176,10 @@ terminal drops whole segments from the right. The model segment names the
 model the host says it runs next (this binary's `-model`), by its name
 alone, and while the session's record still names the last run's, that one
 beside it, "B (record: A until the next run)". The context segment says
-how much of the window the last call used, "ctx 41% 410k/1.0M"; the run
-line's figures split the turn's input into cached and uncached as the
-tokens segment does. Shift-Tab asks the host for its
+how much of the window the last call used, "ctx 41% 12.0k↑ 398k⚡" (that call's
+new and cached input after the share); the tokens segment and the run
+line's figures show the new and the cached input as two figures once any
+was cached, "14.0k↑ 398k⚡ / 9.1k↓". Shift-Tab asks the host for its
 next mode (a host segment shows the mode); a host without modes, this
 binary among them, refuses, and the refusal shows on the status line. The line above the input is the current turn's: how long it
 has run and the tokens it took in and gave out, and while a run goes,

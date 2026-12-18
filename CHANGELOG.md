@@ -5,6 +5,20 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- The tokens segment and the run line show new and cached input as two
+  independent figures once any was cached, "14.0k↑ 398k⚡ / 9.1k↓" (was
+  "412k↑ (398k⚡) / 9.1k↓", ↑ all input and ⚡ a part of it); without cached
+  input they read as before. The tokens segment no longer has a short form: a
+  narrow line drops it whole, the cost still outlasting it.
+- The context segment shows the share of the window and then the last call's
+  new and cached input, "ctx 41% 12.0k↑ 398k⚡" ("ctx 41% 410k↑" with none
+  cached, "ctx 12.0k↑ 398k⚡" with no window known), in place of used/window
+  size.
+
 ## v0.0.45 - 2026-12-18
 
 ### Changed

@@ -1570,8 +1570,8 @@ func dot(spin string) string {
 
 // runFigures is what the run line says of the current turn, in parens:
 // how long it has run and the tokens its model calls took in and gave
-// out, as "(19s · 1.3M↑ / 534k↓)", with the cached part once any was
-// cached, "(19s · 1.3M↑ (1.2M⚡) / 534k↓)" ([tokensText]). They are the
+// out, as "(19s · 1.3M↑ / 534k↓)", with the new and the cached input
+// apart once any was cached, "(19s · 100k↑ 1.2M⚡ / 534k↓)" ([tokensText]). They are the
 // record's figures for the last run on the line, shown while it goes (once its start entry has
 // landed, so a run before it is never taken for it) and while it waits
 // on a permission, its clock stopped at its end. Idle, there is no
@@ -1581,7 +1581,7 @@ func runFigures(m view.Model, s runState, now time.Time) string {
 	if !ok {
 		return ""
 	}
-	tokens := tokensText(r.Usage, true)
+	tokens := tokensText(r.Usage)
 	if r.Started.IsZero() {
 		return "(" + tokens + ")"
 	}
