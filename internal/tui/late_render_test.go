@@ -53,7 +53,7 @@ func TestHostileTextInLateRowsIsInert(t *testing.T) {
 	late.Late, late.ResultOf = &view.Late{Status: evil, Task: evil, CallTool: evil}, "toolu_y"
 	late.Sent = &view.Sent{By: evil, Of: []string{"eL"}, Last: true, Items: openresponses.Items{openresponses.UserText(evil)}}
 	ev := view.Row{EntryID: "ee", Item: openresponses.UserText("event"), Event: &view.Event{ID: evil, Name: evil, Cause: evil, Cursor: evil,
-		Data: []byte(`{"a":"` + strings.ReplaceAll(evil, "\x1b", `\u001b`) + `","raw":"` + evil + `"}`),
+		Data:   []byte(`{"a":"` + strings.ReplaceAll(evil, "\x1b", `\u001b`) + `","raw":"` + evil + `"}`),
 		Origin: view.EventOrigin{Tool: evil, CallID: "toolu_y", TaskID: evil, Source: evil, SourceID: evil}}}
 	src := view.Row{EntryID: "es", Item: openresponses.UserText("event"), Event: &view.Event{Name: "n", Origin: view.EventOrigin{Source: evil, SourceID: evil}}}
 	m := view.Model{Rows: []view.Row{late, ev, src}}
