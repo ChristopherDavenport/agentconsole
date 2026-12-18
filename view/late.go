@@ -108,19 +108,35 @@ type Sent struct {
 	Last bool
 }
 
+// isEventItem reports whether item is an event or an event gap.
+func isEventItem(item openresponses.Item) bool {
+	if _, ok := agenttool.EventOf(item); ok {
+		return true
+	}
+	_, ok := agenttool.EventGapOf(item)
+	return ok
+}
+
 // identity is the id an item is matched by across the live stream and the
-// record: its own, or for an event item what the occurrence says of
-// itself (an id is the source's, so two producers may repeat one; the name
-// and the time narrow it). "" for an item with none.
-func identity(item openresponses.Item) string {
+// record: its own, or for an event item what the occurrence says of itself
+// (an id is the source's, so two producers may repeat one: the name and the
+// time narrow it) and where it came from, the trigger the item arrived under
+// (live, the provenance's source; on the record, the entry's), since two
+// producers' identical events or gaps are two items. "" for an item with
+// none.
+func identity(item openresponses.Item, src *agentsession.Trigger) string {
 	if id := client.ItemID(item); id != "" {
 		return id
 	}
+	origin := ""
+	if src != nil {
+		origin = "\x00" + src.Kind + "\x00" + src.Source + "\x00" + src.Ref
+	}
 	if ev, ok := agenttool.EventOf(item); ok {
-		return fmt.Sprintf("event\x00%s\x00%s\x00%d\x00%s", ev.ID, ev.Name, ev.Time.UnixNano(), ev.Cursor)
+		return fmt.Sprintf("event\x00%s\x00%s\x00%d\x00%s%s", ev.ID, ev.Name, ev.Time.UnixNano(), ev.Cursor, origin)
 	}
 	if g, ok := agenttool.EventGapOf(item); ok {
-		return fmt.Sprintf("gap\x00%d\x00%t\x00%s", g.Dropped, g.Lost, g.Cursor)
+		return fmt.Sprintf("gap\x00%d\x00%t\x00%s%s", g.Dropped, g.Lost, g.Cursor, origin)
 	}
 	return ""
 }

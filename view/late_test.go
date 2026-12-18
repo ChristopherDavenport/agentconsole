@@ -217,12 +217,14 @@ func TestALateOutputAndAnEventShowOnceLiveUntilTheirEntriesLand(t *testing.T) {
 
 	late := lateOutput("toolu_1", "the answer", agentsession.LateCompleted, "t1")
 	ev := agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed", Data: json.RawMessage(`{}`)})
+	evProv := liveProv(agentturn.TriggerToolEvent, "tool:task", "toolu_1", nil)
 	l.v.Live(&agentturn.RunStart{RunID: "run2"})
 	for i := 0; i < 2; i++ { // start and end of one item
 		l.v.Live(&agentturn.ItemStart{RunID: "run2", Item: late})
 		l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: late})
-		l.v.Live(&agentturn.ItemStart{RunID: "run2", Item: ev})
-		l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev})
+		// An event is delivered with the trigger it arrived under.
+		l.v.Live(&agentturn.ItemStart{RunID: "run2", Item: ev, Provenance: evProv})
+		l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev, Provenance: evProv})
 	}
 	count := func(m Model) (lates, events, other int) {
 		for _, r := range m.Rows {
@@ -286,7 +288,7 @@ func TestALateOutputAndAnEventShowOnceLiveUntilTheirEntriesLand(t *testing.T) {
 	}
 	// The record ahead of the live stream: an event whose entry landed
 	// before its live item is never shown as overlay.
-	l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev})
+	l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: ev, Provenance: evProv})
 	l.v.Live(&agentturn.ItemEnd{RunID: "run2", Item: late})
 	for _, r := range l.v.Model().Rows {
 		if r.Live {
@@ -304,5 +306,117 @@ func TestAnEventOriginSurvivesAFileRoundTrip(t *testing.T) {
 	}
 	if o := originOf(&agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "x"}); !o.IsZero() {
 		t.Errorf("a callee trigger names an origin: %+v", o)
+	}
+}
+
+// liveProv is the provenance an event item is delivered with: the trigger
+// it arrived under as its source.
+func liveProv(kind, source, ref string, extra map[string]any) *agentturn.Provenance {
+	return &agentturn.Provenance{Source: agentturn.Trigger{Kind: kind, Source: source, Ref: ref, Extra: extra}}
+}
+
+func liveItem(l *log, run string, item openresponses.Item, p *agentturn.Provenance) {
+	l.v.Live(&agentturn.ItemStart{RunID: run, Item: item, Provenance: p})
+	l.v.Live(&agentturn.ItemEnd{RunID: run, Item: item, Provenance: p})
+}
+
+// rowsOf counts the event and gap rows, live and committed.
+func eventRows(m Model) (live, committed int) {
+	for _, r := range m.Rows {
+		if r.Event == nil && r.Gap == nil {
+			continue
+		}
+		if r.Live {
+			live++
+		} else {
+			committed++
+		}
+	}
+	return
+}
+
+// Two producers' identical gaps, or events with one id, are two items: each
+// is shown once while it is live, and an entry landing drops its own
+// overlay and no other.
+func TestTwoProducersIdenticalItemsAreTwoItems(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		item func() openresponses.Item
+	}{
+		{"gaps", func() openresponses.Item { return agenttool.EventGapItem(agenttool.EventGap{Dropped: 3}) }},
+		{"events", func() openresponses.Item {
+			return agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed", Data: json.RawMessage(`{}`)})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newRecordsLog(t)
+			l.append(agentsession.NewRunStart("run1", agentsession.SourceInput, ""))
+			l.v.Live(&agentturn.RunStart{RunID: "run1"})
+			a := liveProv(agentturn.TriggerToolEvent, "tool:a", "call_a", map[string]any{"task_id": "ta"})
+			b := liveProv(agentturn.TriggerToolEvent, "tool:b", "call_b", map[string]any{"task_id": "tb"})
+			liveItem(l, "run1", tc.item(), a)
+			liveItem(l, "run1", tc.item(), b)
+			if live, committed := eventRows(l.v.Model()); live != 2 || committed != 0 {
+				t.Fatalf("both live: %d live, %d committed rows; want 2, 0", live, committed)
+			}
+			land := func(p *agentturn.Provenance) {
+				e := itemEntry(tc.item(), "")
+				e.Source = eventTrigger(t, p.Source.Kind, p.Source.Source, p.Source.Ref, nil)
+				l.append(e)
+			}
+			land(a)
+			if live, committed := eventRows(l.v.Model()); live != 1 || committed != 1 {
+				t.Fatalf("after the first entry: %d live, %d committed; want 1, 1 (the other producer's item is not yet on the record)", live, committed)
+			}
+			// The live item of the producer whose entry landed is not shown
+			// again, and the other still is, once.
+			liveItem(l, "run1", tc.item(), a)
+			if live, _ := eventRows(l.v.Model()); live != 1 {
+				t.Fatalf("a landed item was shown again: %d live rows", live)
+			}
+			land(b)
+			if live, committed := eventRows(l.v.Model()); live != 0 || committed != 2 {
+				t.Fatalf("after both entries: %d live, %d committed; want 0, 2", live, committed)
+			}
+		})
+	}
+}
+
+// A live event row reads its origin as its landed row does: the task of a
+// tool's event and the id of a watched source's.
+func TestALiveEventRowHasTheOriginItsLandedRowWill(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(agentsession.NewRunStart("run1", agentsession.SourceInput, ""))
+	l.v.Live(&agentturn.RunStart{RunID: "run1"})
+	tool := agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed"})
+	src := agenttool.EventItem(agenttool.EventOccurrence{ID: "e2", Name: "file.changed"})
+	toolProv := liveProv(agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]any{"task_id": "w1", "event_id": "e1"})
+	srcProv := liveProv(agentturn.TriggerSourceEvent, "inotify:/tmp", "e2", map[string]any{"source_id": "src-1"})
+	liveItem(l, "run1", tool, toolProv)
+	liveItem(l, "run1", src, srcProv)
+	origins := func() map[string]EventOrigin {
+		out := map[string]EventOrigin{}
+		for _, r := range l.v.Model().Rows {
+			if r.Event != nil {
+				out[r.Event.ID] = r.Event.Origin
+			}
+		}
+		return out
+	}
+	live := origins()
+	if want := (EventOrigin{Tool: "watch", CallID: "toolu_1", TaskID: "w1"}); live["e1"] != want {
+		t.Errorf("live tool event origin = %+v, want %+v", live["e1"], want)
+	}
+	if want := (EventOrigin{Source: "inotify:/tmp", SourceID: "src-1"}); live["e2"] != want {
+		t.Errorf("live source event origin = %+v, want %+v", live["e2"], want)
+	}
+	e1, e2 := itemEntry(tool, ""), itemEntry(src, "")
+	e1.Source = eventTrigger(t, agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]string{"task_id": "w1", "event_id": "e1"})
+	e2.Source = eventTrigger(t, agentturn.TriggerSourceEvent, "inotify:/tmp", "e2", map[string]string{"source_id": "src-1"})
+	l.append(e1)
+	l.append(e2)
+	landed := origins()
+	if landed["e1"] != live["e1"] || landed["e2"] != live["e2"] {
+		t.Errorf("landed origins %+v differ from live %+v", landed, live)
 	}
 }
