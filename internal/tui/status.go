@@ -139,13 +139,9 @@ func (c StatusConfig) Check() error {
 	return errors.Join(errs...)
 }
 
-// piece is a segment as drawn: its name, text and color. shorts are the
-// text with ever more of its detail shed, shortest last, none when it has
-// none to shed; a narrow line takes them in turn in place of the text
-// before it drops the segment.
+// piece is a segment as drawn: its name, text and color.
 type piece struct {
 	name, text, color string
-	shorts            []string
 }
 
 // statusIn is what the built-in segments are read from.
@@ -156,6 +152,9 @@ type statusIn struct {
 	verified bool
 	cost     client.Cost
 	cache    cacheReading
+	// tree is what the sessions under the one shown add to the tokens and
+	// the cost.
+	tree treeTotals
 }
 
 // pieces are the segments that show, in order, with their colors.
@@ -175,12 +174,11 @@ func (c StatusConfig) pieces(in statusIn) []piece {
 			}
 		} else {
 			text, value, known := c.builtin(name, in)
-			p = piece{name: name, text: text, color: c.color(name, value, known), shorts: c.shortTexts(name, in)}
+			p = piece{name: name, text: text, color: c.color(name, value, known)}
 		}
 		// The model's name, a model unpriced, and a host segment's text
 		// may come from a provider or the record.
 		if p.text = view.CleanLine(p.text); p.text != "" {
-			p.shorts = shed(p.text, p.shorts)
 			ps = append(ps, p)
 		}
 	}
@@ -212,7 +210,7 @@ func (c StatusConfig) color(name string, value float64, known bool) string {
 // and its number, when it has one.
 func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) {
 	v := in.v
-	u := v.Usage
+	u := plus(v.Usage, in.tree.usage)
 	switch name {
 	case "time":
 		if !in.working {
@@ -221,13 +219,16 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 		return "time " + elapsed(in.worked), in.worked.Seconds(), true
 	case "tokens":
 		if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return tokensText(u, true), float64(u.InputTokens + u.OutputTokens), true
+			return tokensText(u), float64(u.InputTokens + u.OutputTokens), true
 		}
 	case "cost":
 		if in.cost == nil || (u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0) {
 			return "", 0, false
 		}
 		p := view.Price(v.Calls, in.cost)
+		if in.tree.has {
+			p = plusPrice(p, in.tree.price)
+		}
 		switch {
 		case p.Priced:
 			return fmt.Sprintf("$%.2f", p.Total), p.Total, true
@@ -279,55 +280,24 @@ func (c StatusConfig) builtin(name string, in statusIn) (string, float64, bool) 
 
 // tokensText is the tokens segment's text and the run line's: what was
 // sent up and received down, "412k↑ / 9.1k↓", the tokens segment's the
-// session's totals, every model call on the line summed ([view.Usage]).
-// Once the provider served any input from its cache, the full form says
-// how much of what was sent was cached, "412k↑ (398k⚡) / 9.1k↓";
-// cache writes are counted in input and are not cached. The short form
-// drops the cached part: the sum the thresholds read is the same either
-// way.
-func tokensText(u openresponses.Usage, withCache bool) string {
-	in := compactTokens(u.InputTokens) + "↑"
-	if withCache {
-		in += cachedPart(u)
-	}
-	return in + " / " + compactTokens(u.OutputTokens) + "↓"
+// totals of the session and those it controls, every model call on the
+// line summed ([view.Usage]; treeusage.go).
+// Once the provider served any input from its cache, the input is two
+// figures, new and cached, "14.0k↑ 398k⚡ / 9.1k↓": the new input is what
+// was not served from the cache (cache writes are counted in it), and
+// the two add up to all that was sent.
+func tokensText(u openresponses.Usage) string {
+	return inputText(u) + " / " + compactTokens(u.OutputTokens) + "↓"
 }
 
-// cachedPart is how much of the input the provider served from its
-// cache, " (398k⚡)", once it served any, else "". Cache writes are
-// counted in input and are not cached.
-func cachedPart(u openresponses.Usage) string {
-	c := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
-	if c <= 0 {
-		return ""
+// inputText is the input of u as "412k↑" when none was cached, else
+// the new and the cached input apart, "14.0k↑ 398k⚡".
+func inputText(u openresponses.Usage) string {
+	cached := min(u.InputTokensDetails.CachedTokens, u.InputTokens)
+	if cached <= 0 {
+		return compactTokens(u.InputTokens) + "↑"
 	}
-	return " (" + compactTokens(c) + "⚡)"
-}
-
-// shortTexts are a built-in segment's text with ever more of its detail
-// shed, none when it has none: the tokens segment's without its cached
-// part, "412k↑ / 9.1k↓".
-func (c StatusConfig) shortTexts(name string, in statusIn) []string {
-	if name == "tokens" {
-		if u := in.v.Usage; u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			return []string{tokensText(u, false)}
-		}
-	}
-	return nil
-}
-
-// shed cleans a segment's short forms and keeps those shorter than the
-// form before them, so each step a narrow line takes sheds something.
-func shed(text string, shorts []string) []string {
-	var out []string
-	prev := lipgloss.Width(text)
-	for _, s := range shorts {
-		if s = view.CleanLine(s); s != "" && lipgloss.Width(s) < prev {
-			out = append(out, s)
-			prev = lipgloss.Width(s)
-		}
-	}
-	return out
+	return compactTokens(u.InputTokens-cached) + "↑ " + compactTokens(cached) + "⚡"
 }
 
 // recorded is the model the record and the events say: the turn's, or
@@ -374,14 +344,14 @@ func (c StatusConfig) nextModel(v view.Model) string {
 	return model
 }
 
-// contextText is how full the context was at the last model call: its
-// input tokens, of the window the host gives for the model, as
-// "ctx 41% 405k/1M"; "ctx 405k" when the window is not known, and
-// "-- ctx" before a call. It says how much is in use, not what was
-// cached: the session's cached input is the tokens segment's.
+// contextText is how full the context was at the last model call: the
+// share of the window the host gives for the model that its input took,
+// then the new and the cached input of that call, "ctx 41% 12.0k↑ 398k⚡"
+// ("ctx 41% 410k↑" when none was cached); "ctx 12.0k↑ 398k⚡" when the
+// window is not known, and "-- ctx" before a call.
 func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
-	in := v.LastCall.Usage.InputTokens
-	if in <= 0 {
+	u := v.LastCall.Usage
+	if u.InputTokens <= 0 {
 		return "-- ctx", 0, false
 	}
 	window := 0
@@ -389,10 +359,10 @@ func (c StatusConfig) contextText(v view.Model) (string, float64, bool) {
 		window = c.Window(c.nextModel(v))
 	}
 	if window <= 0 {
-		return "ctx " + compactTokens(in), 0, false
+		return "ctx " + inputText(u), 0, false
 	}
-	pct := float64(in) * 100 / float64(window)
-	return fmt.Sprintf("ctx %.0f%% %s/%s", pct, compactTokens(in), compactTokens(window)), pct, true
+	pct := float64(u.InputTokens) * 100 / float64(window)
+	return fmt.Sprintf("ctx %.0f%% %s", pct, inputText(u)), pct, true
 }
 
 // plainSep is what the plain line puts between two pieces: " | ", and
@@ -489,7 +459,7 @@ func luminance(r, g, b uint8) float64 {
 func (m *Model) statusRows(state runState, now time.Time) (top, bottom string) {
 	c := m.status
 	d, working := sessionWorked(m.view, state, now)
-	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost, cache: m.cacheNow()})
+	ps := c.pieces(statusIn{v: m.view, worked: d, working: working, verified: m.verified, cost: m.cost, cache: m.cacheNow(), tree: m.totals()})
 	banner := m.frozenBanner()
 	if !c.Bottom {
 		var pre, post string
@@ -538,12 +508,9 @@ func (m *Model) statusRowsUsed() int {
 }
 
 // drawLine draws one status row: pre, the pieces and post, fitted to the
-// width and filled to it. A row too wide sheds detail first, then whole
-// segments: the rightmost piece that still has a short form takes its
-// next one, one step at a time, and only when none is left does a piece
-// go ([dropIndex]). So on a narrow line the tokens' cached part goes
-// before any segment does. Cut at the width only when the
-// notices alone are too wide.
+// width and filled to it. A row too wide drops whole segments from the
+// right ([dropIndex]). Cut at the width only when the notices alone are
+// too wide.
 func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	// The notices carry errors and a viewed session's title, which may
 	// name a peer's address.
@@ -557,10 +524,6 @@ func (m *Model) drawLine(pre string, ps []piece, post string) string {
 	for {
 		s, width := draw(pre, ps, post)
 		if width > w {
-			if i := rightmostShort(ps); i >= 0 {
-				ps[i].text, ps[i].shorts = ps[i].shorts[0], ps[i].shorts[1:]
-				continue
-			}
 			if len(ps) > 0 {
 				ps = slices.Delete(ps, dropIndex(ps), dropIndex(ps)+1)
 				continue
@@ -582,17 +545,6 @@ func dropIndex(ps []piece) int {
 		}
 	}
 	return last
-}
-
-// rightmostShort is the index of the rightmost piece with a short form
-// left, -1 when none has one.
-func rightmostShort(ps []piece) int {
-	for i := len(ps) - 1; i >= 0; i-- {
-		if len(ps[i].shorts) > 0 {
-			return i
-		}
-	}
-	return -1
 }
 
 // statusFill fills the row past the line: reversed spaces on the plain

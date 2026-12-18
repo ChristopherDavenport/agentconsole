@@ -915,9 +915,10 @@ selects itself.
   spinner in place of its dot while the run goes. The status line keeps
   the session's figures (tokens, cost, model, turn, session). The run
   line's figures say how much of the turn's input was cached once any
-  was, "(19s · 1.3M↑ (1.2M⚡) / 534k↓)", in the notation the tokens
-  segment uses (v0.0.34; until then "1.3M↑ = 1.2M cached + 98.0k
-  uncached / 534k↓"). A tool
+  was, "(19s · 98.0k↑ 1.2M⚡ / 534k↓)", in the notation the tokens
+  segment uses (new input, then cached; before that "1.3M↑ (1.2M⚡) /
+  534k↓" and, until v0.0.34, "1.3M↑ = 1.2M cached + 98.0k uncached /
+  534k↓"). A tool
   call in motion carries the run line's spinner in its dot and the run
   line's color.
 - **The spinner turns in the dot, not at the right edge.** The eye is on
@@ -1610,10 +1611,11 @@ bottom.
   on the viewed line reporting usage, with its model, zeroed by a
   compaction or a branch summary after it, since the context's size is
   then unknown until the next call) over the window the host's
-  `Window(model)` gives: "ctx 41% 410k/1.0M"; "-- ctx" before a call;
-  "ctx 410k" when the window is not known. It says how much is in use
-  and nothing of the cache (v0.0.32 split it as the tokens segment does;
-  v0.0.33 dropped that, one place for the split). The model asked for is the
+  `Window(model)` gives, then that call's new and cached input: "ctx 41%
+  12.0k↑ 398k⚡" ("ctx 41% 410k↑" when none was cached); "-- ctx" before a
+  call; "ctx 12.0k↑ 398k⚡" when the window is not known. The window's size
+  is no longer printed (it showed "410k/1.0M"; v0.0.32 split the input,
+  v0.0.33 dropped that, and the two figures are back here). The model asked for is the
   one the requests carry: the host's (`StatusLine.Model`) when it names
   one, else the record's (the turn's, then the config's), falling back
   to the call's. Between a switch and the next run the last call was
@@ -1709,11 +1711,15 @@ bottom.
   cache's state only, no token figures: "cache warm", "cache 4m12s",
   "cache cold". The cached input is the `tokens` segment's, over the
   session's totals (`view.Usage` over the line, the calls the cost
-  prices one by one), in the run line's notation: "412k↑ (398k⚡) / 9.1k↓",
-  what was sent up, how much of it the provider served from its cache,
-  marked ⚡ for the room the word took (cache writes are not cached),
-  and what was received down; "412k↑ / 9.1k↓"
-  when nothing was cached (v0.0.34; until then "tokens 412k sent =
+  prices one by one), in the run line's notation: "14.0k↑ 398k⚡ / 9.1k↓",
+  the new input (not served from the cache; cache writes are new), the
+  cached input, marked ⚡ for the room the word took, and what was
+  received down; "412k↑ / 9.1k↓" when nothing was cached. The
+  figures are independent: the tokens segment has no short form, so a
+  narrow line drops it whole (the cost is kept over it) and ↑ never
+  means something else. (Until then "412k↑ (398k⚡) / 9.1k↓", ↑ all
+  input and ⚡ a part of it, with a short form that dropped the cached
+  part) (v0.0.34; until then "tokens 412k sent =
   398k cached + 14.0k uncached · 9.1k received", and until v0.0.33 "in",
   "new" and "out"). One mark, one scope: ⚡ is the session's,
   and the cache segment, which reads the last request, names no tokens.
@@ -2897,3 +2903,37 @@ longer a framed user message but record members of their own. The framed
   last named row that is drawn (`lastSentRows`). A presentation a later one
   names any entry of is replaced whole, as `agentsession.PresentationsInForce`
   has it: the entries the later one leaves out are sent as they are.
+
+## Decided in implementation, the usage of the tree
+
+- **The tokens and cost segments are the tree's.** They sum the shown
+  session's own calls and those of every session it controls: the
+  children its links name (`childLinks`: sub-agents, forks and peers that
+  name a session) and theirs, each session once (by ID, the shown session
+  and cycles skipped). `context`, `cache`, the run line and the rest stay
+  the shown session's, and a child view leaves the line the main tree's.
+- **One feed, apart from the list's** (`treeusage.go`). It starts with the
+  program, follows each session of the tree on a goroutine of the follows'
+  context (so the exit's drain cancels and waits for it), and keeps per
+  session a `view.View` fed the follow's changes, taking `Model()` only
+  after an entry that can change the calls, links or run. A view, not the
+  session's entries: its path rules decide which line counts (the head's,
+  not every branch's), a fork's inherited prefix is left out as the model's
+  own `Calls` leaves it out, and its links are the ones the view lands. A
+  child that goes on after its link (a peer sent more work writes no new
+  link in its parent) stays followed, so its new calls count. What the
+  follows learn waits per session, the latest over earlier, and one
+  command brings the burst as one message; the model keeps the calls and
+  the sum, and touches no follow's state. Loads share a semaphore of four,
+  as the list's do.
+- **The bound.** At most 64 sessions are followed at once. A new one takes
+  the place of the least recently changed whose last run has ended (or
+  whose follow stopped); its figures stay in the totals, and it is followed
+  again only when a newer link names it. When none can give way, the new
+  session is not followed and adds nothing.
+- **Not counted**: a callee that published no session here (a remote peer),
+  a session that cannot be read or is not started, and sessions past the
+  bound with no place. None of them shows an error on the line.
+- **A record that cannot follow** is read once in a command, each session
+  once and its children after it (at most 64), when a linked session has
+  not been read and when the shown session's run ends.

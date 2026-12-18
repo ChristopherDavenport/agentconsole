@@ -161,11 +161,14 @@ With a selection drawn the first Ctrl-C is the copy and the second the
 abort or the quit; with nothing selected, Ctrl-C is the interrupt it
 always was.
 The status line keeps the session's time working (its
-runs' time, summed), a running total of tokens sent and received (what
-was sent split, once the provider served any from its cache, into the
-cached and the uncached: "tokens 412k sent = 398k cached + 14.0k
-uncached · 9.1k received") and, when
-the host supplies a price source, what the session has cost. With a
+runs' time, summed), a running total of tokens sent and received (the
+new input and the cached input as two figures once the provider served any
+from its cache: "14.0k↑ 398k⚡ / 9.1k↓") and, when
+the host supplies a price source, what it has cost. Both are the tree's:
+the session's own calls and those of every session it controls, its
+sub-agents, forks and peers and theirs, as far as this client can read them
+(at most 64 followed at once; a remote peer that published no session here
+adds nothing). With a
 cache TTL from the host, a cache segment says only how the prompt cache
 stands: "cache warm", "cache 4m12s", "cache cold". A host makes the line up with `console.WithStatus`: on top or
 at the bottom (under the input, its notices on a row just over it), plain or powerline, the segments it
@@ -177,9 +180,10 @@ terminal drops whole segments from the right. The model segment names the
 model the host says it runs next (this binary's `-model`), by its name
 alone, and while the session's record still names the last run's, that one
 beside it, "B (record: A until the next run)". The context segment says
-how much of the window the last call used, "ctx 41% 410k/1.0M"; the run
-line's figures split the turn's input into cached and uncached as the
-tokens segment does. Shift-Tab asks the host for its
+how much of the window the last call used, "ctx 41% 12.0k↑ 398k⚡" (that call's
+new and cached input after the share); the tokens segment and the run
+line's figures show the new and the cached input as two figures once any
+was cached, "14.0k↑ 398k⚡ / 9.1k↓". Shift-Tab asks the host for its
 next mode (a host segment shows the mode); a host without modes, this
 binary among them, refuses, and the refusal shows on the status line. The line above the input is the current turn's: how long it
 has run and the tokens it took in and gave out, and while a run goes,

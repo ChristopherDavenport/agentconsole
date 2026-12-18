@@ -81,13 +81,13 @@ type StatusLine struct {
 	// ([BuiltinSegments]) is derived from the record and the events:
 	//
 	//   - time: the session's time working, "time 4m05s"
-	//   - tokens: its token use, every model call on the line summed,
+	//   - tokens: its token use, every model call on the line summed with
+	//     those of the sessions it controls (its sub-agents, forks and
+	//     peers, and theirs),
 	//     sent up and received down, "1.3M↑ / 534k↓"; once the provider
-	//     served any input from its cache, how much of what was sent was
-	//     cached (cache writes are not), "412k↑ (398k⚡) / 9.1k↓"
-	//     (the cached part goes first on a line too wide for the
-	//     terminal, the totals stay)
-	//   - cost: its cost in dollars and cents, "$0.40", or the models [WithCost] has no
+	//     served any input from its cache, the new and the cached input
+	//     apart (cache writes are new), "14.0k↑ 398k⚡ / 9.1k↓"
+	//   - cost: the cost of the same calls in dollars and cents, "$0.40", or the models [WithCost] has no
 	//     price for (on the plain line, joined to tokens right before it
 	//     with ", "); on a line too wide, the tokens go before the cost,
 	//     wherever each is drawn
@@ -95,9 +95,10 @@ type StatusLine struct {
 	//     names one, with the record's beside it while they differ,
 	//     "B (record: A until the next run)"
 	//   - context: how full the context was at the last model call, of
-	//     the window [StatusLine.Window] gives, "ctx 41% 405k/1M", "-- ctx"
-	//     before a call; the cached and new input are the tokens'
-	//     segment's; green, yellow from 50% and red from 80% unless its
+	//     the window [StatusLine.Window] gives, then that call's new and
+	//     cached input, "ctx 41% 12.0k↑ 398k⚡" ("ctx 41% 410k↑" when none
+	//     was cached, no share when the window is not known), "-- ctx"
+	//     before a call; green, yellow from 50% and red from 80% unless its
 	//     color is configured
 	//   - cache: the provider's prompt cache, by the time
 	//     [StatusLine.CacheTTL] gives since the last model response:

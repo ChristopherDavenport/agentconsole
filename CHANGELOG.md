@@ -9,6 +9,23 @@ versions may break the API.
 
 ### Changed
 
+- The tokens and cost segments are the tree's: the session's own model calls
+  and those of every session it controls (its sub-agents, forks and peers,
+  and theirs, each once, a fork's inherited prefix left out), read from the
+  start of the program, up to 64 followed at once; a record that cannot
+  follow is read when the children change and when a run ends. A remote peer
+  with no session here, and a session that cannot be read, add nothing and
+  show no error. The context segment, the cache segment and the run line stay
+  the session's.
+- The tokens segment and the run line show new and cached input as two
+  independent figures once any was cached, "14.0k↑ 398k⚡ / 9.1k↓" (was
+  "412k↑ (398k⚡) / 9.1k↓", ↑ all input and ⚡ a part of it); without cached
+  input they read as before. The tokens segment no longer has a short form: a
+  narrow line drops it whole, the cost still outlasting it.
+- The context segment shows the share of the window and then the last call's
+  new and cached input, "ctx 41% 12.0k↑ 398k⚡" ("ctx 41% 410k↑" with none
+  cached, "ctx 12.0k↑ 398k⚡" with no window known), in place of used/window
+  size.
 - The "sent to the model" line has a key of its own, Ctrl-S (the selected
   row's, or every row's), instead of following Ctrl-O; Ctrl-O and Ctrl-R no
   longer open it. A click on a row still flips its output.
