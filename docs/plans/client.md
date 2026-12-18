@@ -2869,3 +2869,14 @@ longer a framed user message but record members of their own. The framed
 - **An embedder (dax)** that composes late results or events into messages
   itself keeps the old rows; one that writes the 0.26 items needs nothing,
   and its toolview renderers see the call's first output as before.
+- **Review round.** An event or gap overlay is keyed by its origin too (the
+  trigger's kind, source and ref: live, the provenance's source, with its
+  members carried through `liveMarks` as JSON; on the record, the entry's), so
+  two producers' identical items are two. A live row's origin is read from the
+  same members (`task_id`, `source_id`) as its landed row's. A presentation's
+  items and names, and a decoded event, are shared read-only between models
+  (`View.decoded`); the row cache's `DeepEqual` stops at the shared pointers.
+  `Sent.Last` is the view's last named row; the TUI draws the line under the
+  last named row that is drawn (`lastSentRows`). A presentation a later one
+  names any entry of is replaced whole, as `agentsession.PresentationsInForce`
+  has it: the entries the later one leaves out are sent as they are.
