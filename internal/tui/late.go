@@ -19,7 +19,7 @@ import (
 // own (view.Row's Late, Event, Gap and Sent). The late result is drawn
 // as a delivery is, the tool's own row with the answer under it; an event
 // has a mark of its own; what was sent is a line under its row that opens
-// as reasoning does.
+// as a tool's output does (the output switch).
 
 const (
 	// eventMark opens an event's row.
@@ -262,8 +262,8 @@ func lastSentRows(m view.Model, items []item) map[string]string {
 }
 
 // sentLine is the line under the last row of a presentation: what the
-// model was sent in place of the rows' items, collapsed like reasoning
-// and opened the same way (ctrl+r, or the row's own flip). "" for a row
+// model was sent in place of the rows' items, collapsed like a tool's output
+// and opened the same way (ctrl+o, or the row's own flip). "" for a row
 // that carries none, or is not where the presentation's items stand.
 func sentLine(row view.Row, o opts) string {
 	s := row.Sent
@@ -272,8 +272,8 @@ func sentLine(row view.Row, o opts) string {
 	}
 	by := view.CleanLine(s.By)
 	what := sentWhat(s.Items)
-	if !o.reasoning {
-		return dimStyle.Render(fmt.Sprintf("▸ sent to the model as %s (by %s, ctrl+r to show)", what, by))
+	if !o.output {
+		return dimStyle.Render(fmt.Sprintf("▸ sent to the model as %s (by %s, ctrl+o to show)", what, by))
 	}
 	var parts []string
 	for _, it := range s.Items {
