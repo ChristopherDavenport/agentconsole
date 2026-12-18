@@ -116,7 +116,7 @@ func cutRunes(s string, n int) string {
 func loudWithResults(m view.Model, loud func(view.Call) bool) func(view.Call) bool {
 	answered := map[string]bool{}
 	for _, row := range m.Rows {
-		if row.ResultOf != "" {
+		if answers(row) {
 			answered[row.ResultOf] = true
 		}
 	}
@@ -151,7 +151,7 @@ func (m *Model) jumpResult() tea.Cmd {
 		other = func(r view.Row) bool { return r.Call != nil && r.Call.CallID == call }
 	case cur.Call != nil && cur.Call.CallID != "":
 		call := cur.Call.CallID
-		other = func(r view.Row) bool { return r.ResultOf == call }
+		other = func(r view.Row) bool { return answers(r) && r.ResultOf == call }
 	default:
 		m.setNote("this row is neither a delivered result nor a call")
 		return nil

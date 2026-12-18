@@ -167,7 +167,9 @@ func Outline(m Model, opts ...OutlineOption) []Block {
 		if row.Call != nil && row.Call.CallID != "" {
 			last[row.Call.CallID] = i
 		}
-		if o, ok := row.Item.(*openresponses.FunctionCallOutput); ok && row.Call == nil && o.CallID != "" {
+		// A late output is no part of its call's turn: it came back long
+		// after, and stands where it was written.
+		if o, ok := row.Item.(*openresponses.FunctionCallOutput); ok && row.Call == nil && row.Late == nil && o.CallID != "" {
 			if j, ok := last[o.CallID]; ok {
 				callOf[i] = j
 			}

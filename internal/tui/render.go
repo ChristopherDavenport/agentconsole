@@ -93,8 +93,9 @@ func hiddenOutputs(m view.Model) map[int]bool {
 		if row.Call != nil && row.Call.CallID != "" {
 			seen[row.Call.CallID] = true
 		}
-		// An output follows its call's row, which carries it.
-		if out, ok := row.Item.(*openresponses.FunctionCallOutput); ok && out.CallID != "" && seen[out.CallID] {
+		// An output follows its call's row, which carries it. A late
+		// output, the call's second, is drawn as a row of its own.
+		if out, ok := row.Item.(*openresponses.FunctionCallOutput); ok && out.CallID != "" && seen[out.CallID] && row.Late == nil {
 			hidden[i] = true
 		}
 	}
@@ -461,7 +462,7 @@ func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
 		if row.Call != nil && row.Call.CallID != "" {
 			a.calls[row.Call.CallID] = *row.Call
 		}
-		if row.ResultOf != "" {
+		if answers(row) {
 			a.results[row.ResultOf] = true
 		}
 	}
@@ -506,6 +507,9 @@ func (a asks) asked(c view.Call) []string {
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {
 	s := renderBody(row, o, tools, spin, width, md, ask)
+	if sent := sentLine(row, o); sent != "" && s != "" {
+		s += "\n" + sent
+	}
 	if personal(row) {
 		return bandLines(s, width, ask.pal.or().UserBackground)
 	}
@@ -563,6 +567,14 @@ func renderBody(row view.Row, o opts, tools toolview.Renderers, spin string, wid
 	if isInstructions(row) {
 		// The project's instructions, condensed as the prompt's row is.
 		return instructionsRow(row, o.output, tag, width, md)
+	}
+	switch {
+	case row.Late != nil:
+		return renderLate(row, o, tag, width, ask)
+	case row.Event != nil:
+		return renderEvent(row, o, tag, ask)
+	case row.Gap != nil:
+		return renderGap(row, tag)
 	}
 	if row.Delivery != nil {
 		// A background result is the call's row, not a message (delivery.go).
@@ -848,7 +860,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	case moving(c):
 		dotCh, state = dot(spin), style.Render(state)
 	case bg:
-		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)
+		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)+backgroundTask(c)
 	case c.State == view.CallDeferred && !c.HeldBeside:
 		dotCh = "◆"
 	}
@@ -1620,6 +1632,16 @@ func backgroundClock(c view.Call, a asks) string {
 		return ""
 	}
 	return a.toolStyle(c.Name).Render(" · " + elapsed(max(a.now.Sub(c.Background.Started), 0)))
+}
+
+// backgroundTask is the task a call's work in the background is, dim:
+// " · task t1"; "" for work that is no task or names none.
+func backgroundTask(c view.Call) string {
+	b := c.Background
+	if b == nil || b.Kind != "task" || b.ID == "" {
+		return ""
+	}
+	return dimStyle.Render(" · task " + shortID(b.ID))
 }
 
 // backgroundNote is what a call whose background work ended says of it,
