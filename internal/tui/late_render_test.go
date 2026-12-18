@@ -40,3 +40,29 @@ func TestWhatWasSentIsDrawnAtTheLastDrawnRow(t *testing.T) {
 		t.Errorf("the sent line is not under the late row:\n%s", got)
 	}
 }
+
+// evil is text that would rewrite the screen if it reached it whole: an OSC
+// that sets the title, a carriage return, a bidi override and a bell.
+const evil = "x\x1b]0;pwned\a\r\u202e\u2066y"
+
+// Whatever a producer, an adapter or a tool wrote into a late output, an
+// event or a presentation is cleaned before it is drawn, collapsed or
+// expanded.
+func TestHostileTextInLateRowsIsInert(t *testing.T) {
+	late := outRow("eL", "toolu_y", evil)
+	late.Late, late.ResultOf = &view.Late{Status: evil, Task: evil, CallTool: evil}, "toolu_y"
+	late.Sent = &view.Sent{By: evil, Of: []string{"eL"}, Last: true, Items: openresponses.Items{openresponses.UserText(evil)}}
+	ev := view.Row{EntryID: "ee", Item: openresponses.UserText("event"), Event: &view.Event{ID: evil, Name: evil, Cause: evil, Cursor: evil,
+		Data: []byte(`{"a":"` + strings.ReplaceAll(evil, "\x1b", `\u001b`) + `","raw":"` + evil + `"}`),
+		Origin: view.EventOrigin{Tool: evil, CallID: "toolu_y", TaskID: evil, Source: evil, SourceID: evil}}}
+	src := view.Row{EntryID: "es", Item: openresponses.UserText("event"), Event: &view.Event{Name: "n", Origin: view.EventOrigin{Source: evil, SourceID: evil}}}
+	m := view.Model{Rows: []view.Row{late, ev, src}}
+	for _, o := range []opts{{}, {output: true, reasoning: true}} {
+		out := mustRender(m, o)
+		for _, bad := range []string{"\r", "\u202e", "\u2066", "\a", "\x1b]"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("opts %+v: the frame writes %q:\n%q", o, bad, out)
+			}
+		}
+	}
+}

@@ -527,3 +527,84 @@ func TestALaterPresentationReplacesAnEarlierOneWhole(t *testing.T) {
 		t.Errorf("a withdrawal of one entry left the presentation in force for the other")
 	}
 }
+
+// A late output that arrives live in the run whose interim output has
+// landed already is shown once, and its entry replaces it once.
+func TestALateOutputAfterTheInterimLandedInOneRunIsShownOnce(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(agentsession.NewRunStart("run1", agentsession.SourceInput, ""))
+	l.v.Live(&agentturn.RunStart{RunID: "run1"})
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	l.append(itemEntry(interimOutput("toolu_1", "started", "t1"), ""))
+	out := lateOutput("toolu_1", "the answer", agentsession.LateCompleted, "t1")
+	count := func() (live, committed int) {
+		for _, r := range l.v.Model().Rows {
+			if r.Late != nil {
+				if r.Live {
+					live++
+				} else {
+					committed++
+				}
+			}
+		}
+		return
+	}
+	liveItem(l, "run1", out, nil)
+	liveItem(l, "run1", out, nil)
+	if live, committed := count(); live != 1 || committed != 0 {
+		t.Fatalf("live: %d overlay, %d committed late rows; want 1, 0", live, committed)
+	}
+	e := itemEntry(out, "")
+	e.Source = &agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "toolu_1"}
+	l.append(e)
+	if live, committed := count(); live != 0 || committed != 1 {
+		t.Fatalf("landed: %d overlay, %d committed late rows; want 0, 1", live, committed)
+	}
+	liveItem(l, "run1", out, nil)
+	if live, _ := count(); live != 0 {
+		t.Errorf("the landed late output is shown again as overlay")
+	}
+}
+
+// A presentation is of the line viewed: on a branch from before it, the
+// entries are sent as they are, and a presentation of the branch's own is
+// the one shown there.
+func TestAPresentationIsOfTheBranchViewed(t *testing.T) {
+	l := newRecordsLog(t)
+	call := l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	main := l.append(itemEntry(lateOutput("toolu_1", "main", agentsession.LateCompleted, "t1"), ""))
+	l.append(agentsession.NewPresentation("claudecli", []string{main}, openresponses.Items{openresponses.UserText("main form")}))
+	mainLeaf := l.s.Leaf()
+
+	sideLate := itemEntry(lateOutput("toolu_1", "side", agentsession.LateCompleted, "t1"), "")
+	sideLate.Parent = call
+	side := l.append(sideLate)
+	view := func(leaf string) Model {
+		if err := l.s.Branch(leaf); err != nil {
+			t.Fatal(err)
+		}
+		l.v.Record(agentsession.Change{Kind: agentsession.Head, Session: l.s, Leaf: leaf})
+		return l.v.Model()
+	}
+	m := view(side)
+	if r := rowOf(t, m, side); r.Sent != nil {
+		t.Errorf("the side branch shows the main branch's presentation: %+v", r.Sent)
+	}
+	for _, r := range m.Rows {
+		if r.EntryID == main {
+			t.Errorf("the main branch's entry is on the side branch's line")
+		}
+	}
+	pres := agentsession.NewPresentation("claudecli", []string{side}, openresponses.Items{openresponses.UserText("side form")})
+	pres.Parent = side
+	l.append(pres)
+	sideLeaf := l.s.Leaf()
+	m = view(sideLeaf)
+	if r := rowOf(t, m, side); r.Sent == nil || textItems(r.Sent.Items)[0] != "side form" {
+		t.Errorf("the side branch's own presentation: %+v", r.Sent)
+	}
+	m = view(mainLeaf)
+	if r := rowOf(t, m, main); r.Sent == nil || textItems(r.Sent.Items)[0] != "main form" {
+		t.Errorf("back on the main branch: %+v", r.Sent)
+	}
+}
