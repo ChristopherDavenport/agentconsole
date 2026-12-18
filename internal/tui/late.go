@@ -46,32 +46,46 @@ func lateWords(status string) string {
 }
 
 // renderLate draws a call's late output, row.Late, as the row of the tool
-// that did the work, as renderDelivery draws a delivered result: the
-// tool's color and name, the mark, the status and the task, and "(call
-// above)" when the call is among the drawn rows. Collapsed, one line and
-// a hint of the text's size; expanded, the text under it.
-func renderLate(row view.Row, o opts, tag string, width int, ask asks) string {
+// that did the work: the tool's color and name, the mark, the status and
+// the task, and "(call above)" when the call is among the drawn rows. When
+// the call's tool has a renderer it draws the result as it draws an
+// ordinary one (lateByRenderer); otherwise, collapsed, one line and a hint
+// of the text's size; expanded, the text under it.
+func renderLate(row view.Row, o opts, tools toolview.Renderers, tag string, width int, md *markdown, ask asks) string {
 	l := row.Late
 	name := l.CallTool
-	if call, ok := ask.calls[row.ResultOf]; ok {
+	call, known := ask.calls[row.ResultOf]
+	if known {
 		name = call.Name
 	}
 	if name == "" {
 		name = "background"
 	}
-	head := ask.toolStyle(name).Render(resultMark+" "+view.CleanLine(name)) + " " + lateWords(l.Status)
-	if l.Task != "" {
-		head += dimStyle.Render(" task " + shortID(l.Task))
-	}
-	if _, ok := ask.calls[row.ResultOf]; ok {
-		head += dimStyle.Render(" (call above)")
-	}
-	head += trustTag(row.Provenance) + tag
-
 	text := ""
 	if out, ok := row.Item.(*openresponses.FunctionCallOutput); ok {
-		text = strings.TrimRight(view.Clean(out.Output.String()), "\n")
+		text = out.Output.String()
 	}
+	mark := ask.toolStyle(name).Render(resultMark + " " + view.CleanLine(name))
+	rest := " " + lateWords(l.Status)
+	if l.Task != "" {
+		rest += dimStyle.Render(" task " + shortID(l.Task))
+	}
+	if known {
+		rest += dimStyle.Render(" (call above)")
+	}
+	rest += trustTag(row.Provenance) + tag
+
+	if known && tools[call.Name] != nil {
+		if s, ok := lateByRenderer(row, call, text, o, tools[call.Name], mark, rest, width, md); ok {
+			return s
+		}
+	}
+	return plainLate(mark+rest, strings.TrimRight(view.Clean(text), "\n"), o, width)
+}
+
+// plainLate is a late output as plain text: the head, and the text's size
+// as a hint, or the text under it when expanded.
+func plainLate(head, text string, o opts, width int) string {
 	n := 0
 	if strings.TrimSpace(text) != "" {
 		n = len(strings.Split(text, "\n"))
@@ -90,6 +104,48 @@ func renderLate(row view.Row, o opts, tag string, width int, ask asks) string {
 		return head
 	}
 	return head + "\n  " + indent(text, "  ")
+}
+
+// lateByRenderer draws a late output with its call's renderer r, as
+// renderCall draws an ended call: the renderer's head after the tool's name
+// (the status, task and tags follow it), its answer as a markdown block or
+// its body under the line. It reports false when r gives neither an answer
+// nor a body, and the plain drawing is used. The renderer is handed a copy
+// of the call that has ended, with the late output as its Output and Late
+// set; Failed when the work failed.
+func lateByRenderer(row view.Row, call view.Call, text string, o opts, r toolview.Renderer, mark, rest string, width int, md *markdown) (string, bool) {
+	c := call
+	c.Output, c.State, c.Partial, c.Children, c.Background = text, view.CallEnded, "", nil, nil
+	c.Committed, c.Failed, c.Late = !row.Live, row.Late.Status == agentsession.LateFailed, row.Late
+	answer, answered, body, hasBody := toolResult(r, c, o.output)
+	if !answered && !hasBody {
+		return "", false
+	}
+	head := mark
+	if rhead, ok := toolHead(r, c); ok {
+		head += " " + drawLine(rhead) + dimStyle.Render(" ·")
+	}
+	head += rest
+	trail := ""
+	// A body that is one dim line goes on the head's line while collapsed,
+	// as an ended call's does; a line too wide for it stays under.
+	if !answered && !o.output && len(body) == 1 && allDim(body[0]) {
+		trail, body = drawLineIn(body[0], md.tone()), nil
+	}
+	switch {
+	case trail == "":
+	case lipgloss.Width(head)+2+lipgloss.Width(trail) <= width:
+		head += "  " + trail
+	default:
+		head += "\n  " + trail
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	b.WriteString(drawBody(body, "", width, md.tone()))
+	if answered {
+		b.WriteString("\n\n" + answerBlock(answer, "  ", width, o.output, md))
+	}
+	return b.String(), true
 }
 
 // renderEvent draws an event: its mark, its name, where it came from, and

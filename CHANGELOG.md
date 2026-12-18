@@ -5,6 +5,20 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- `view.Call.Late`: set on the call a renderer is handed to draw a call's late
+  result, whose `Output` is then the late output and `State` is ended.
+
+### Changed
+
+- A late result is drawn by its tool's renderer, as an ordinary result of that
+  tool is (a command's output, a peer's answer as markdown), with its status
+  and task on the head line; the "sent to the model" line still follows it.
+  Where no renderer draws it, it is plain text as before.
+
 ## v0.0.41 - 2026-12-17
 
 ### Added

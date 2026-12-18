@@ -20,6 +20,11 @@
 // Lines carry roles, not styles: the client keeps the colors, the
 // width and the wrapping, so a renderer is the same for any client that
 // renders [view.Model].
+//
+// A renderer may also be handed a call's late result: the work a call
+// started went on after it returned, and its true result came later. The
+// call then has ended, its Output is the late output, and [view.Call.Late]
+// is set; a renderer that draws it as an immediate result need not read it.
 package toolview
 
 import (
@@ -34,7 +39,8 @@ import (
 // conversation out, which may be every frame of a spinner, so it is
 // quick and has no side effects. It must not keep the call: what the
 // call holds is valid for the one call. A renderer that panics is taken
-// to have declined.
+// to have declined. It may be handed a call's late result, marked by
+// [view.Call.Late], and draws it as it draws the call's ended state.
 type Renderer interface {
 	// Head is what follows the tool's name on the call's line: what the
 	// call does, from its arguments alone, so it reads the same while
