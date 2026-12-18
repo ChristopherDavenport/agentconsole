@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agentsession/jsonl"
 	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
@@ -301,10 +303,50 @@ func TestALateOutputAndAnEventShowOnceLiveUntilTheirEntriesLand(t *testing.T) {
 
 // A record that holds a trigger's members as JSON (read back from a file)
 // names the same origin.
+// An event's origin survives a real file: the session is written to a
+// jsonl store, opened again, and the trigger's members come back as JSON
+// the view reads.
 func TestAnEventOriginSurvivesAFileRoundTrip(t *testing.T) {
-	tr := eventTrigger(t, agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]string{"task_id": "w1"})
-	if o := originOf(tr); o != (EventOrigin{Tool: "watch", CallID: "toolu_1", TaskID: "w1"}) {
-		t.Errorf("origin = %+v", o)
+	ctx := context.Background()
+	store, err := jsonl.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Create(ctx, agentsession.Header{Records: agentsession.AllRecords})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := agentsession.NewItemEntry(agenttool.EventItem(agenttool.EventOccurrence{ID: "e1", Name: "ci.failed"}))
+	ev.Source = eventTrigger(t, agentturn.TriggerToolEvent, "tool:watch", "toolu_1", map[string]string{"task_id": "w1"})
+	src := agentsession.NewItemEntry(agenttool.EventItem(agenttool.EventOccurrence{ID: "e2", Name: "file.changed"}))
+	src.Source = eventTrigger(t, agentturn.TriggerSourceEvent, "inotify:/tmp", "e2", map[string]string{"source_id": "src-1"})
+	for _, e := range []agentsession.Entry{ev, src} {
+		if _, err := store.Append(ctx, s.ID(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A second store over the same directory reads the file afresh.
+	again, err := jsonl.Open(store.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := again.Read(ctx, s.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := New()
+	v.Record(agentsession.Change{Kind: agentsession.Snapshot, Session: read})
+	got := map[string]EventOrigin{}
+	for _, r := range v.Model().Rows {
+		if r.Event != nil {
+			got[r.Event.ID] = r.Event.Origin
+		}
+	}
+	if want := (EventOrigin{Tool: "watch", CallID: "toolu_1", TaskID: "w1"}); got["e1"] != want {
+		t.Errorf("tool event origin read back = %+v, want %+v", got["e1"], want)
+	}
+	if want := (EventOrigin{Source: "inotify:/tmp", SourceID: "src-1"}); got["e2"] != want {
+		t.Errorf("source event origin read back = %+v, want %+v", got["e2"], want)
 	}
 	if o := originOf(&agentsession.Trigger{Kind: agentturn.TriggerCallee, Ref: "x"}); !o.IsZero() {
 		t.Errorf("a callee trigger names an origin: %+v", o)
