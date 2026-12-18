@@ -833,6 +833,20 @@ func anyCall(m view.Model, pred func(view.Call) bool) bool {
 	return false
 }
 
+// minHead is the least width of a clipped head: a head is not cut to
+// less, and a line too narrow for it wraps as it did.
+const minHead = 8
+
+// fitHead is a drawn head cut to room cells, with an ellipsis, so the
+// notes and tags that follow it stay on its line. A head that fits, or a
+// room under minHead, leaves it whole.
+func fitHead(head string, room int) string {
+	if room < minHead || lipgloss.Width(head) <= room {
+		return head
+	}
+	return ansi.Truncate(head, room, "…")
+}
+
 // renderCall renders a call and the calls under it.
 // Its dot reads as the run line's does: the spinner (spin) in motion, ◆
 // waiting on a permission, ○ at rest, so a call's name starts in the
@@ -909,14 +923,15 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		// output, the way the model saw them. A renderer's head and body
 		// are shown with them, never instead of the arguments: what the
 		// call does is read from what it was given.
+		after := state + clockOf(raw, ask) + bgNote + tag
+		if (hasBody || answered) && c.State == view.CallEnded && !c.Committed {
+			after += dimStyle.Render(" (live)")
+		}
 		line := name
 		if custom {
-			line += " " + drawLine(rhead)
+			line += " " + fitHead(drawLine(rhead), width-lipgloss.Width(pad+name)-1-lipgloss.Width(after))
 		}
-		line += state + clockOf(raw, ask) + bgNote + tag
-		if (hasBody || answered) && c.State == view.CallEnded && !c.Committed {
-			line += dimStyle.Render(" (live)")
-		}
+		line += after
 		if trail != "" {
 			line += "  " + trail
 		}
@@ -932,21 +947,23 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		// produced is behind ctrl+o or a second click; the hint says
 		// how much of it there is, so a row stays one line however
 		// much output it carries.
+		after := ""
+		if c.State != view.CallEnded || bg {
+			after += state + clockOf(raw, ask)
+		}
+		after += bgNote
+		if c.State == view.CallEnded && !c.Committed {
+			after += dimStyle.Render(" (live)")
+		}
+		after += tag
 		line := name
 		switch {
 		case custom:
-			line += " " + drawLine(rhead)
+			line += " " + fitHead(drawLine(rhead), width-lipgloss.Width(pad+name)-1-lipgloss.Width(after))
 		case c.Args != "":
 			line += " " + compactArgs(c.Args)
 		}
-		if c.State != view.CallEnded || bg {
-			line += state + clockOf(raw, ask)
-		}
-		line += bgNote
-		if c.State == view.CallEnded && !c.Committed {
-			line += dimStyle.Render(" (live)")
-		}
-		line = pad + line + tag
+		line = pad + line + after
 		switch {
 		case trail == "":
 		case lipgloss.Width(line)+2+lipgloss.Width(trail) <= width:
@@ -1000,6 +1017,9 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 		switch {
 		case hasBody, answered:
 			// The renderer's body or answer stands for the output.
+		case ask.results[c.CallID]:
+			// The late result is its own row below: the interim receipt
+			// is not drawn again under the call's head.
 		case o.output:
 			out := view.Clean(c.Output)
 			if !c.Committed {

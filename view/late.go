@@ -30,6 +30,10 @@ type Late struct {
 	// Task is the callee's id for the work, "" when the record names
 	// none.
 	Task string
+	// IsError is set when the late output is marked as an error result
+	// (the tool ran and its answer says it failed): a work whose Status is
+	// completed can have it, a background job that exited non-zero.
+	IsError bool
 	// CallTool is the tool of the call (Row's ResultOf), as the record
 	// names it, wherever that call is in the session. A client draws the
 	// result in that call's colors. "" when the record holds no such
@@ -186,7 +190,7 @@ func (v *View) settleLate(r *Row, src *agentsession.Trigger, cached bool) {
 	switch x := r.Item.(type) {
 	case *openresponses.FunctionCallOutput:
 		if l, ok := openresponses.ItemLate(x); ok {
-			r.Late = &Late{Status: l.Status, Task: l.Task}
+			r.Late = &Late{Status: l.Status, Task: l.Task, IsError: agentsession.IsErrorOf(x)}
 			r.ResultOf = x.CallID
 		} else if in, ok := openresponses.ItemInterim(x); ok {
 			r.Interim = &Interim{Task: in.Task}
