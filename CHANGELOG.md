@@ -24,7 +24,7 @@ versions may break the API.
 
 ### Changed
 
-- Dependencies: agentsession v0.0.47, agentturn and agentturn/session v0.0.56, agenttool and agenttool/mcpclient v0.0.39, openresponses v0.0.26, agentkit v0.0.31. The binary's adapter takes `WithAcceptedIssuers()` for the removed `WithProviderSlugs()`.
+- Dependencies: agentsession v0.0.47, agentturn and agentturn/session v0.0.56, agenttool and agenttool/mcpclient v0.0.39, openresponses v0.0.26, agentkit v0.0.32. The binary's adapter takes `WithAcceptedIssuers()` for the removed `WithProviderSlugs()`.
 
 ## v0.0.40 - 2026-12-16
 
