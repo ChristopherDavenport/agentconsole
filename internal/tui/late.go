@@ -176,6 +176,24 @@ func renderGap(row view.Row, tag string) string {
 	return dimStyle.Render(eventMark+" "+strings.Join(parts, "; ")) + tag
 }
 
+// lastSentRows is, for each presentation (by the first entry it names),
+// the last row of the layout that carries it: where its items are drawn.
+func lastSentRows(m view.Model, items []item) map[string]string {
+	var out map[string]string
+	for _, it := range items {
+		if it.kind != itemRow {
+			continue
+		}
+		if r := m.Rows[it.row]; r.Sent != nil && len(r.Sent.Of) > 0 {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[r.Sent.Of[0]] = r.EntryID
+		}
+	}
+	return out
+}
+
 // sentLine is the line under the last row of a presentation: what the
 // model was sent in place of the rows' items, collapsed like reasoning
 // and opened the same way (ctrl+r, or the row's own flip). "" for a row

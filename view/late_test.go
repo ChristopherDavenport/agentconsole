@@ -449,3 +449,39 @@ func TestBuildingTheModelAgainCopiesNoEventNorPresentedItem(t *testing.T) {
 		t.Errorf("the rows of two models of one record differ")
 	}
 }
+
+// A presentation is replaced whole when a later one names any of its
+// entries: the entries it named that the later one does not are sent as
+// they are, and show none of the earlier items.
+func TestALaterPresentationReplacesAnEarlierOneWhole(t *testing.T) {
+	l := newRecordsLog(t)
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	l.append(itemEntry(&openresponses.FunctionCall{ID: "fc_2", CallID: "toolu_2", Name: "task", Arguments: `{}`}, "resp1"))
+	a := l.append(itemEntry(lateOutput("toolu_1", "one", agentsession.LateCompleted, "t1"), ""))
+	b := l.append(itemEntry(lateOutput("toolu_2", "two", agentsession.LateCompleted, "t2"), ""))
+	l.append(agentsession.NewPresentation("claudecli", []string{a, b}, openresponses.Items{openresponses.UserText("both")}))
+	m := l.v.Model()
+	if rowOf(t, m, a).Sent == nil || rowOf(t, m, b).Sent == nil {
+		t.Fatalf("the first presentation is not in force")
+	}
+	l.append(agentsession.NewPresentation("claudecli", []string{b}, openresponses.Items{openresponses.UserText("only b")}))
+	m = l.v.Model()
+	if r := rowOf(t, m, a); r.Sent != nil {
+		t.Errorf("the entry the later presentation does not name still shows the earlier items: %+v", r.Sent)
+	}
+	if r := rowOf(t, m, b); r.Sent == nil || textItems(r.Sent.Items)[0] != "only b" || !r.Sent.Last || len(r.Sent.Of) != 1 {
+		t.Errorf("the replaced entry: %+v", r.Sent)
+	}
+	// A withdrawal of one entry takes the whole presentation with it.
+	l2 := newRecordsLog(t)
+	l2.append(itemEntry(&openresponses.FunctionCall{ID: "fc_1", CallID: "toolu_1", Name: "task", Arguments: `{}`}, "resp1"))
+	l2.append(itemEntry(&openresponses.FunctionCall{ID: "fc_2", CallID: "toolu_2", Name: "task", Arguments: `{}`}, "resp1"))
+	a2 := l2.append(itemEntry(lateOutput("toolu_1", "one", agentsession.LateCompleted, "t1"), ""))
+	b2 := l2.append(itemEntry(lateOutput("toolu_2", "two", agentsession.LateCompleted, "t2"), ""))
+	l2.append(agentsession.NewPresentation("claudecli", []string{a2, b2}, openresponses.Items{openresponses.UserText("both")}))
+	l2.append(agentsession.NewPresentationWithdrawn("claudecli", b2))
+	m = l2.v.Model()
+	if rowOf(t, m, a2).Sent != nil || rowOf(t, m, b2).Sent != nil {
+		t.Errorf("a withdrawal of one entry left the presentation in force for the other")
+	}
+}

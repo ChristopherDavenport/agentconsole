@@ -212,7 +212,9 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 	// The conversation's text is the size of the last layout's, near
 	// enough: one allocation for it, not a regrow per block.
 	rc.growTo(&out)
-	for _, it := range layout(m, gp) {
+	items := layout(m, gp)
+	sentAt := lastSentRows(m, items)
+	for _, it := range items {
 		switch it.kind {
 		case itemTurn:
 			add(turnLine(it.turn, it.last, it.ti, w), it.stop, it, 0, "")
@@ -220,6 +222,14 @@ func renderRows(m view.Model, o opts, flips map[string]opts, tools toolview.Rend
 			add(quietLine(m, it.quiet, it.open, gp.sums, ask, w), it.stop, it, 0, "")
 		default:
 			r := m.Rows[it.row]
+			if r.Sent != nil && len(r.Sent.Of) > 0 {
+				// What was sent is drawn once, under the last of the entries
+				// it names that is drawn: the view's Last may be a row that
+				// is not (an output its call's row carries).
+				s := *r.Sent
+				s.Last = sentAt[s.Of[0]] == r.EntryID
+				r.Sent = &s
+			}
 			if r.Prompt != nil {
 				// Only the row's own flip shows it: the whole prompt is
 				// too long to come with every row's output.
