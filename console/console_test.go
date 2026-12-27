@@ -112,6 +112,13 @@ func (r *rig) waitRaw(sub string) {
 	r.waitFor(sub, r.out.Raw)
 }
 
+// waitIdle waits until the client shows that no run goes, which it does after
+// the agent's run has ended: until then ctrl+c cancels and does not quit.
+func (r *rig) waitIdle() {
+	r.t.Helper()
+	r.waitScreen("○ idle")
+}
+
 func (r *rig) waitFor(sub string, read func() string) {
 	r.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -141,10 +148,7 @@ func TestRunDrivesAnAgentOverAPipe(t *testing.T) {
 	r := start(t, scripted.New(scripted.Say("po", "ng")))
 	r.type_("ping\r")
 	r.waitScreen("pong")
-	for r.agent.State().Running {
-		time.Sleep(5 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	r.waitIdle()
 	r.type_("\x03")
 	if err := r.waitEnd(); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -284,10 +288,7 @@ func TestRunCopiesASelectionToTheClipboard(t *testing.T) {
 	// The status line copied is the one at the copy, and the run that
 	// printed pong is still ending: wait for it to be over before the
 	// drag, or the copy races the relayout to idle.
-	for r.agent.State().Running {
-		time.Sleep(5 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	r.waitIdle()
 	// A drag over the status line, always the first line of the screen.
 	r.type_("\x1b[<0;1;1M")   // press the left button at (0, 0)
 	r.type_("\x1b[<32;80;1M") // drag to (79, 0)
@@ -401,10 +402,7 @@ func TestRunApprovesAPolicysQuestionFromTheTerminal(t *testing.T) {
 	if ran.Load() != 1 {
 		t.Fatalf("tool ran %d times", ran.Load())
 	}
-	for r.agent.State().Running {
-		time.Sleep(5 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	r.waitIdle()
 	r.type_("\x03")
 	if err := r.waitEnd(); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -425,10 +423,8 @@ func TestWithChildLabelNamesTheChildrenListed(t *testing.T) {
 	r.type_("\x18")
 	r.waitScreen("host name of spawn-1")
 	r.type_("\x1b[27u")
-	for r.agent.State().Running {
-		time.Sleep(5 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	r.waitScreen("say something") // the list is closed, where ctrl+c only closes it
+	r.waitIdle()
 	r.type_("\x03")
 	if err := r.waitEnd(); err != nil {
 		t.Fatalf("Run: %v", err)
