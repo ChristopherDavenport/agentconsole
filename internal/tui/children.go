@@ -1005,31 +1005,39 @@ const (
 // it is about and of what it is at, 0 for one there is no room for.
 type runningCols struct{ label, about, at int }
 
-// runningColsOf lays out rows in width. The label and the time stay; what a row is
-// at gives way first, but for an answer it waits for, which what it is about gives
-// way to.
+// runningColsOf lays out rows in width. The label and the time stay, and what a
+// row is at gives way before what it is about. An answer waited for is never
+// cut: what the rows are about gives way to it down to textLeast columns, and
+// where that is not enough the rows that wait leave the columns to the others
+// (waitingRow).
 func runningColsOf(rows []childEntry, labels []rowLabel, width int) runningCols {
 	var c runningCols
-	waits, about := 0, 0
+	waits, about, at := 0, 0, 0
 	for i, r := range rows {
 		c.label = max(c.label, min(lipgloss.Width(labels[i].String()), labelMost))
-		c.at = max(c.at, lipgloss.Width(r.state))
 		about = max(about, lipgloss.Width(r.about))
 		if r.waits {
 			waits = lipgloss.Width(r.state)
+		} else {
+			at = max(at, lipgloss.Width(r.state))
 		}
 	}
 	room := max(width-markWidth-c.label-tookWidth-2, 0) // for "about  " and "  at"
-	most := max(room/3, room-about-4)
-	if c.at = min(c.at, max(most, 0)); c.at < textLeast {
-		c.at = 0
+	lay := func(at, least int) {
+		most := max(room/3, room-about-4)
+		if c.at = min(at, max(most, 0)); c.at < textLeast {
+			c.at = 0
+		}
+		c.at = max(c.at, least)
+		if c.about = room - 2; c.at > 0 {
+			c.about -= c.at + 2
+		}
+		if c.about = min(c.about, about); c.about < textLeast && c.about < about {
+			c.about = 0
+		}
 	}
-	c.at = max(c.at, min(waits, max(room-2, 0)))
-	if c.about = room - 2; c.at > 0 {
-		c.about -= c.at + 2
-	}
-	if c.about = min(c.about, about); c.about < textLeast && c.about < about {
-		c.about = 0
+	if lay(max(at, waits), waits); waits > 0 && (c.about == 0 && about > 0 || c.at+2 > room) {
+		lay(at, 0)
 	}
 	return c
 }
@@ -1040,15 +1048,26 @@ func runningRow(mark string, label rowLabel, c childEntry, cols runningCols, wid
 	if c.took > 0 || c.about != "" {
 		took = briefly(c.took)
 	}
+	took = strings.Repeat(" ", max(tookWidth-lipgloss.Width(took), 0)) + took
+	if c.waits && lipgloss.Width(c.state) > cols.at {
+		return waitingRow(mark, label, took+"  "+c.state, cols, width)
+	}
 	out := mark + padded(label.fit(cols.label), cols.label) + "  "
 	if cols.about > 0 {
 		out += padded(fitted(c.about, cols.about), cols.about) + "  "
 	}
-	out += strings.Repeat(" ", max(tookWidth-lipgloss.Width(took), 0)) + took
+	out += took
 	if cols.at > 0 {
 		out += "  " + fitted(c.state, cols.at)
 	}
 	return truncate(strings.TrimRight(out, " "), width)
+}
+
+// waitingRow is the row of one that waits for an answer, where the columns have
+// no room for its wait: the label, cut to keep the wait whole, and the wait.
+func waitingRow(mark string, label rowLabel, wait string, cols runningCols, width int) string {
+	n := min(cols.label, max(width-markWidth-2-lipgloss.Width(wait), textLeast))
+	return truncate(mark+padded(label.fit(n), n)+"  "+wait, width)
 }
 
 // fitted is s cut to n columns, … standing for what was cut.

@@ -2834,6 +2834,12 @@ list became; where the two differ, that one holds.
   for an answer first, then the longest going; of what rests, the newest
   activity first, three shown and the others counted, with the cursor
   bringing in the ones it goes on to.
+- **A narrow terminal**: the label (24 columns at most) and the time stay.
+  What a row is at gives way first, to a third of the room, then what it is
+  about; under 8 columns either goes. "waits for your answer" is never cut:
+  what the rows are about is cut to 8 columns for it, and where that is not
+  enough that row alone leaves out what it is about, and the others are laid
+  out as if it were not there.
 - **What another wrote is one line of its row**: `view.CleanLine`, the first
   line that is not blank, cut by the columns it takes.
 

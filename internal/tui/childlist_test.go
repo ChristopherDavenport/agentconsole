@@ -335,9 +335,9 @@ func TestTheListOfWhatRuns(t *testing.T) {
 			"  … 4 more"},
 		{"narrow", many, 50, "", "running now\n" +
 			"▶ kit-reviewer    10m  waits for your answer\n" +
-			"  deploy        1h05m\n" +
-			"  links-worker    22m  bash $ make check\n" +
-			"  background       1m\n" +
+			"  deploy        env=\"prod\"        1h05m\n" +
+			"  links-worker  First land b839…    22m  bash $ m…\n" +
+			"  background    $ make check         1m\n" +
 			"idle\n" +
 			"  callee-worker   last worked 40m ago\n" +
 			"  old-0   last worked 1h ago\n" +
@@ -496,5 +496,56 @@ func TestARowNamesItsConversationOnlyAmongOthers(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The four things a list holds, in a wide terminal and in narrow ones: what each
+// is about stays on the rows with room for it, and the wait is never cut.
+func TestTheListOfWhatRunsKeepsWhatItIsAbout(t *testing.T) {
+	now := time.Date(2026, 12, 27, 15, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) time.Time { return now.Add(-d * time.Second) }
+	m := &Model{now: func() time.Time { return now }, tools: toolview.Renderers{"background": namedHead{}}, childFacts: map[string]childFacts{},
+		view: view.Model{
+			Rows: []view.Row{{EntryID: "e", Call: &view.Call{CallID: "c", Name: "background", Args: `{"command":"sleep 60; echo make check"}`}}},
+			Open: []view.Open{{Kind: "task", CallID: "c", Tool: "background", Started: ago(5), MayStart: true}},
+		}}
+	WithChildLabel(func(l view.Link) string { return l.SpawnID + " · c" + l.Session + "8283917" })(m)
+	for i, f := range []childFacts{
+		{asked: "Bump the readers of one store together: agentconsole, agenteval", run: view.Run{Started: ago(7)}},
+		{asked: "First land b839717 as you planned and move the rest after it", run: view.Run{Started: ago(9)},
+			said: "The merge is in and make check is green; now the trace test."},
+		{asked: "Review made-by-definition for what it leaves out", run: view.Run{Started: ago(8), Ended: ago(6)}, waits: true},
+	} {
+		f.last = now
+		m.childFacts[itoa(i)] = f
+		m.view.Links = append(m.view.Links, view.Link{Rel: agentsession.RelSubsession, Session: itoa(i),
+			SpawnID: []string{"readers-worker", "links-worker", "kit-reviewer"}[i], Time: ago(10)})
+	}
+	for width, want := range map[int]string{
+		120: "running now\n" +
+			"▶ kit-reviewer    Review made-by-definition for what it leaves out                  8s  waits for your answer\n" +
+			"  links-worker    First land b839717 as you planned and move the rest after it      9s  \"The merge is in and make check…\n" +
+			"  readers-worker  Bump the readers of one store together: agentconsole, agente…     7s\n" +
+			"  background      $ sleep 60; echo make check                                       5s",
+		60: "running now\n" +
+			"▶ kit-reviewer    Review made…     8s  waits for your answer\n" +
+			"  links-worker    First land …     9s  \"The merge is in and…\n" +
+			"  readers-worker  Bump the re…     7s\n" +
+			"  background      $ sleep 60;…     5s",
+	} {
+		if got := drawn(m, width); got != want {
+			t.Errorf("at %d the list is\n%s\nwant\n%s", width, got, want)
+		}
+	}
+	for width := 40; width <= 140; width++ {
+		lines := strings.Split(drawn(m, width), "\n")
+		if !strings.Contains(lines[1], "8s  waits for your answer") {
+			t.Errorf("at %d the wait is cut: %q", width, lines[1])
+		}
+		for i, about := range []string{"First ", "Bump ", "$ sleep"} {
+			if line := lines[i+2]; !strings.Contains(line, about) || ansi.StringWidth(line) > width {
+				t.Errorf("at %d the row does not say what it is about, or is too wide: %q", width, line)
+			}
+		}
 	}
 }
