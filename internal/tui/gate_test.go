@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ChristopherDavenport/agenttool"
 	"github.com/ChristopherDavenport/agentturn"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -404,6 +405,65 @@ func TestTheLineThatHoldsTheKeyboardAtEveryWidth(t *testing.T) {
 			if r.keys("\r"); held && strings.Contains(r.draw(), "enter") {
 				t.Errorf("%dx%d: enter does not end it:\n%s", w, h, r.draw())
 			}
+		}
+	}
+}
+
+// The same permission, now saying that its call may have run: a key pressed before
+// that was drawn does not approve it.
+func TestAWarningThatItMayHaveRunIsAnotherPermission(t *testing.T) {
+	r := newRV(t, true)
+	p := perm("c1", `{"path":"build"}`)
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{p}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	p.MayHaveRun = true
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{p}}})
+	r.keys("y")
+	if r.m.Answered() {
+		t.Errorf("approved with the warning that it may have run never drawn:\n%s", r.draw())
+	}
+}
+
+// Whatever a panel draws of what it asks is in its name, so that no answer is
+// one to a part of it that was not drawn.
+func TestAllThatAPanelDrawsIsInItsName(t *testing.T) {
+	p := perm("c1", `{"path":"build"}`)
+	q := *asksAbout("q1", "c1")
+	q.Call.Decision = &agentturn.ToolDecision{Subject: "one part"}
+	ask := func(change func(*view.Permission, *agentturn.AskedCall, *agenttool.Elicitation)) (view.Model, view.Model) {
+		p, q := p, q
+		c := *q.Call
+		d := *c.Decision
+		c.Decision = &d
+		q.Call = &c
+		change(&p, &c, &q.Elicitation)
+		return view.Model{Permissions: []view.Permission{p}}, view.Model{Questions: []agentturn.Question{q}}
+	}
+	for name, change := range map[string]func(*view.Permission, *agentturn.AskedCall, *agenttool.Elicitation){
+		"name": func(p *view.Permission, c *agentturn.AskedCall, _ *agenttool.Elicitation) {
+			p.Name, c.Name = "other", "other"
+		},
+		"args": func(p *view.Permission, c *agentturn.AskedCall, _ *agenttool.Elicitation) {
+			p.Args, c.Args = `{"x":1}`, []byte(`{"x":1}`)
+		},
+		"message": func(p *view.Permission, _ *agentturn.AskedCall, e *agenttool.Elicitation) {
+			p.Question, e.Message = "other", "other"
+		},
+		"subject": func(p *view.Permission, c *agentturn.AskedCall, _ *agenttool.Elicitation) {
+			p.Subject, c.Decision.Subject = "another part", "another part"
+		},
+	} {
+		before, other := ask(func(*view.Permission, *agentturn.AskedCall, *agenttool.Elicitation) {})
+		after, otherAfter := ask(change)
+		for _, m := range [][2]view.Model{{before, after}, {other, otherAfter}} {
+			r := newRV(t, true)
+			r.send(tui.ModelMsg{Model: m[0]})
+			r.draw()
+			r.clock.Add(2 * time.Second)
+			r.send(tui.ModelMsg{Model: m[1]})
+			r.keys("y")
+			r.none("another " + name + ", not drawn")
 		}
 	}
 }

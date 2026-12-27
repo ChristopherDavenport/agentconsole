@@ -596,19 +596,22 @@ func (m *Model) openQuestion(key string) (agentturn.Question, int, bool) {
 	return agentturn.Question{}, 0, false
 }
 
-// questionKeyOf names a question: by its ID and what it asks, since an ID used
-// again is another question.
+// questionKeyOf names a question: by its ID and all its panel draws of it, since
+// an ID used again is another question.
 func questionKeyOf(q agentturn.Question) string {
 	parts := []string{"q", q.ID, q.RunID, q.CallID, q.Elicitation.Message, q.Elicitation.URL, string(q.Elicitation.Schema)}
 	if c := q.Call; c != nil {
 		parts = append(parts, c.Parent, c.CallID, c.Name, string(c.Args), c.Callee)
+		if c.Decision != nil {
+			parts = append(parts, c.Decision.Subject)
+		}
 	}
 	return strings.Join(parts, "\x00")
 }
 
 // permissionKeyOf names a permission, as questionKeyOf does a question.
 func permissionKeyOf(p view.Permission) string {
-	return strings.Join([]string{"p", p.CallID, p.Name, p.Args, p.Question}, "\x00")
+	return strings.Join([]string{"p", p.CallID, p.Name, p.Args, p.Question, p.Subject, strconv.FormatBool(p.MayHaveRun)}, "\x00")
 }
 
 // asking names what waits for a key on the conversation, in its step: the line
@@ -626,7 +629,7 @@ func (m *Model) asking() string {
 		return questionKeyOf(q) + m.step()
 	}
 	if p, _, ok := m.pending(); ok {
-		return fmt.Sprint(permissionKeyOf(p), p.Subject, m.offers[permissionKeyOf(p)], m.step())
+		return fmt.Sprint(permissionKeyOf(p), m.offers[permissionKeyOf(p)], m.step())
 	}
 	return ""
 }
