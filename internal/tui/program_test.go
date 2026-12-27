@@ -52,33 +52,42 @@ func TestRunsUnderARealProgram(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := p.Run(); done <- err }()
 
-	pw.Write([]byte("ping\r"))
-	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(out.Screen(), "pong docs") {
-		if time.Now().After(deadline) {
-			t.Fatalf("no reply on the terminal; screen:\n%s", out.Screen())
-		}
-		time.Sleep(10 * time.Millisecond)
+	// What has to happen is waited for as long as the test binary has: a clock
+	// here says only how busy the machine is.
+	gaveUp := make(<-chan time.Time)
+	if end, ok := t.Deadline(); ok {
+		gaveUp = time.After(time.Until(end) - 5*time.Second)
 	}
+	shows := func(what string) {
+		t.Helper()
+		for !strings.Contains(out.Screen(), what) {
+			select {
+			case <-gaveUp:
+				t.Fatalf("no %q on the terminal; screen:\n%s", what, out.Screen())
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+
+	pw.Write([]byte("ping\r"))
+	shows("pong docs")
 	// The reply's link reaches the terminal as a hyperlink. (A program
 	// whose output is not a terminal writes no styles, hyperlinks among
 	// them, unless it is given a profile.)
 	if !strings.Contains(out.Raw(), ";https://example.com/docs\a") {
 		t.Errorf("the reply's link is not a hyperlink: written %q", out.Raw())
 	}
-	// Let the run settle to idle before quitting.
-	for ag.State().Running {
-		time.Sleep(5 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	// The client has to have seen the run end, which it does after the agent
+	// has: until then ctrl+c cancels the run and does not quit.
+	shows("○ idle")
 	pw.Write([]byte{0x03})
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Errorf("program: %v", err)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("ctrl+c did not end the program")
+	case <-gaveUp:
+		t.Fatalf("ctrl+c did not end the program; screen:\n%s", out.Screen())
 	}
 	cancel()
 	wait()
