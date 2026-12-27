@@ -22,13 +22,14 @@ versions may break the API.
   question, in the live conversation, ahead of the other open ones; Esc leaves
   it for the first. The list's line of keys says "enter answer" on such a row,
   and "enter go to the questions" where which one is the agent's cannot be told.
-  An agent waits only while a question of its own is open: one that stopped for
-  an answer nobody is asked for any more rests, and says so.
+  An agent waits while a question is open that is its own, or may be, since
+  whose it is cannot be told: one that stopped for an answer, with no such
+  question open, rests and says so.
 - The choices of a question or a permission are on the screen in every window
   they fit in: its text is cut above them, with "… n more lines (down to read)"
   and Up and Down to read all of it, and in a small window the open rows, the
-  input and the pane give way to it. A window too small for the choices says so
-  and takes no answer; before, the choices could be under the last line and take
+  input and the pane give way to it. A window too small for the choices takes no
+  answer, and says so where it has a row for that; before, the choices could be under the last line and take
   keys all the same. Arguments that take more rows are indented.
 - What others wrote cannot look like the columns of a row in the list or under
   the run line: each run of white space is one space, characters of no width go

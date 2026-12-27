@@ -2861,8 +2861,8 @@ list became; where the two differ, that one holds.
   text the panel is tight: the pane, the open and queued rows, the completions
   and the input (but for the row of a reason being typed) give it theirs, and
   each field has one row, so who asks and why is there beside a long command.
-  Under 10 columns, or with no row for the text, it says that the window is too
-  small and takes no answer. At 40x10 a question has three rows of text.
+  Under 10 columns, or with no row for the text, it takes no answer, and says
+  that the window is too small where a row is left for that. At 40x10 a question has three rows of text.
 - **An answer being typed is for one question or permission** (`typingFor`, its
   key). That one stays asked until the text is sent or left, so a question that
   comes meanwhile waits. When it is no longer open the text is dropped and the
