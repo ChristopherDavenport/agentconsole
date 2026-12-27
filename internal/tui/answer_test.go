@@ -135,9 +135,7 @@ func TestEscLeavesTheQuestionGoneTo(t *testing.T) {
 	if s := a.screen(); !strings.Contains(s, "asks q1") {
 		t.Errorf("the first was answered as it came up:\n%s", s)
 	}
-	if n := ctl.count(); n != 0 {
-		t.Errorf("%d intents were sent", n)
-	}
+	none(t, a, ctl, "a y as it came up")
 }
 
 // Keys pressed in haste on the way to a question are not its answer: neither
@@ -164,9 +162,7 @@ func TestHasteOnTheWayToAQuestionAnswersNothing(t *testing.T) {
 						a.key(k)
 					}
 				}
-				if n := ctl.count(); n != 0 {
-					t.Fatalf("%s: %d answers were sent", when, n)
-				}
+				none(t, a, ctl, when)
 			}
 			a.key("enter")
 			haste("before it was drawn")
@@ -206,9 +202,7 @@ func TestAReasonHalfTypedIsNoAnswerToTheQuestionGoneTo(t *testing.T) {
 	}
 	clock.Add(2 * time.Second)
 	a.key("enter")
-	if n := ctl.count(); n != 0 {
-		t.Errorf("enter sent %d answers", n)
-	}
+	none(t, a, ctl, "enter")
 }
 
 // From a view of another session the way is the same: the views are left for the

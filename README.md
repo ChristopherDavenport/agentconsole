@@ -199,7 +199,8 @@ makes no claim about, as every message of a session recorded before
 format 0.21 is. When a tool call needs permission, y
 approves it; n refuses it and lets the run go on, the model reading the
 refusal, and s refuses it and stops the run, each with an optional
-reason. A host that offers a rule for the call (`console.WithGrantOffer`)
+reason. What is typed is for that call alone: if it goes away by itself, a
+line says that nothing was sent. A host that offers a rule for the call (`console.WithGrantOffer`)
 adds a, approve and allow the rule for the session, and A, the same
 kept beyond it, which asks to confirm (Enter saves it, any other key
 goes back); the grant is the host's to make. A host that completes

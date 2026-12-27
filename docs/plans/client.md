@@ -2833,6 +2833,17 @@ list became; where the two differ, that one holds.
   the row opens the child as any other. Going there answers nothing: an answer
   being typed is dropped, the panel settles from when it is first drawn, and a
   key before that is no answer and does not go into the input either.
+- **An answer being typed is for one question or permission** (`typingFor`, its
+  key). That one stays asked until the text is sent or left, so a question that
+  comes meanwhile waits. When it is no longer open the text is dropped, the
+  input's draft comes back and the error line says "the question went away: what
+  you typed was not sent". The person may be typing on, so the keys go nowhere
+  until a pause as long as a panel's settle, and the first Enter after it does
+  nothing. A question's key is its ID and what it asks, so an ID used again is
+  another question; a permission's is its call ID, since a run comes between
+  two uses. For the choice keys the settle counts from the last key pressed, not
+  only from when the panel was drawn, and a confirmation of a saved grant ends
+  when another panel comes.
 - **A label names the conversation only where that tells rows apart.** A
   host's label "agent · conversation" (the last " · " parts it) is the agent
   alone, unless the list, its counted rows included, has another conversation

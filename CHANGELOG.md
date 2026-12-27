@@ -24,6 +24,13 @@ versions may break the API.
   first. The list's line of keys says so on such a row. A question or
   permission takes no key before it was drawn, however late that is, and one
   that comes back from under another screen settles again.
+- A reason or a note being typed is for the question or the permission it was
+  begun for. When that one goes away by itself (answered elsewhere, its call
+  gave up, a run began) the text goes with it and a line says that it was not
+  sent; before, Enter sent it to the next question, or to the agent as a
+  prompt. A question that comes while a permission's reason is typed waits for
+  it, one whose ID is used again is a new one, and a panel takes an answer only
+  after a pause in the typing.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and
   the rows under it say a call as the call's own row does, and give way to
   the Ctrl-X list while that is open. A call working in

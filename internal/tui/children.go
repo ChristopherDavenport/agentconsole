@@ -951,10 +951,10 @@ func (m *Model) goToQuestion(pending []string) tea.Cmd {
 		m.refusingQ, m.notingQ, m.refusing = false, false, ""
 		m.endAnswerText()
 	}
-	m.saving, m.askFirst = "", ""
+	m.saving, m.askFirst, m.hushed = "", "", false
 	for _, q := range m.view.Questions {
-		if q.Call != nil && !m.replied[q.ID] && slices.Contains(pending, q.Call.CallID) {
-			m.askFirst = q.ID
+		if key := questionKeyOf(q); q.Call != nil && !m.replied[key] && slices.Contains(pending, q.Call.CallID) {
+			m.askFirst = key
 			break
 		}
 	}
