@@ -1,11 +1,12 @@
 package tui
 
-// The list of children (Ctrl-X): the peers and sub-agents the session
-// shown has linked, each with what its last run is doing, to open one and
-// watch it.
+// The list of what is running (Ctrl-X): the agents the session shown has
+// linked, each with what it was asked and what it is at, to open one and
+// watch it; the work its calls left running, to go to the call; and, under
+// them, the agents that rest.
 //
-// The list itself is the shown model's links, so one linked while the
-// list is open appears by itself. What each child is doing comes from its
+// The list itself is the shown model's links and open work, so what begins
+// while the list is open appears by itself. What each child is doing comes from its
 // own record, and only what a row needs is kept: no view is built for it.
 // While the list is open the newest children are followed, when the
 // record can ([client.SessionFollower]), each on a goroutine under one
@@ -17,7 +18,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +29,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
 	"github.com/ChristopherDavenport/agentconsole/view"
@@ -50,6 +54,9 @@ const (
 	// quietShown is how long a running child writes nothing before its
 	// row says it is quiet.
 	quietShown = time.Minute
+	// idleShown is how many children that rest are listed, the newest; the
+	// cursor brings in the ones after them.
+	idleShown = 3
 )
 
 // WithChildLabel sets the host's name for a child, "" for none, which the
@@ -63,6 +70,15 @@ func WithChildLabel(fn func(view.Link) string) Option {
 type childFacts struct {
 	run  view.Run
 	last time.Time
+	// asked is the first line of the last message the child was given, and
+	// open the calls of its run with no output yet, in order.
+	asked string
+	open  []view.Call
+	// said is the first line of what the child said last in its run.
+	said string
+	// waits is set while its last run stopped for calls somebody is to
+	// allow.
+	waits bool
 	// err is why the child cannot be read, when nothing was.
 	err string
 	// starting is set while a child of this store has no session yet: its
@@ -80,6 +96,12 @@ func (f childFacts) going(now time.Time) (string, bool) {
 		return "", false
 	}
 	return childState(view.Model{Run: f.run, LastEntry: f.last}, now)
+}
+
+// busy is whether the child's work goes on, waiting for an answer included.
+func (f childFacts) busy(now time.Time) bool {
+	_, going := f.going(now)
+	return going || f.waits && !f.stopped && f.err == ""
 }
 
 // fold takes a change of the child's record. A session read whole is read
@@ -108,23 +130,68 @@ func (f *childFacts) add(e agentsession.Entry) {
 	if at.After(f.last) {
 		f.last = at
 	}
-	r, ok := e.(*agentsession.RunEntry)
-	switch {
-	case !ok:
-	case r.IsStart():
-		f.run = view.Run{ID: r.RunID, Started: at}
-	case r.IsEnd() && !f.run.Started.IsZero() && f.run.ID == r.RunID:
-		// An end of a run not started here (a fork closes the one its
-		// base left open) says nothing of the child's own.
-		f.run.Ended = at
+	switch e := e.(type) {
+	case *agentsession.RunEntry:
+		switch {
+		case e.IsStart():
+			f.run, f.open, f.said, f.waits = view.Run{ID: e.RunID, Started: at}, nil, "", false
+		case e.IsEnd() && !f.run.Started.IsZero() && f.run.ID == e.RunID:
+			// An end of a run not started here (a fork closes the one its
+			// base left open) says nothing of the child's own.
+			f.run.Ended, f.open = at, nil
+			f.waits = e.Reason == agentsession.ReasonInputRequired && len(e.Pending) > 0
+		}
+	case *agentsession.ItemEntry:
+		f.item(e)
 	}
 }
 
-// childEntry is one child of the list.
+// item takes an item of the child's: a message it was given, a call it makes
+// or a call's output. What is kept is new each time, since a follow hands the
+// facts on while it goes on reading.
+func (f *childFacts) item(e *agentsession.ItemEntry) {
+	switch it := e.Item.(type) {
+	case *openresponses.Message:
+		switch line := firstLine(it.Text()); {
+		case line == "" || !e.IsVisible():
+		case it.Role == openresponses.RoleUser:
+			f.asked = line
+		case it.Role == openresponses.RoleAssistant:
+			f.said = line
+		}
+	case *openresponses.FunctionCall:
+		f.open = append(slices.Clone(f.open), view.Call{CallID: it.CallID, Name: it.Name, Args: it.Arguments, State: view.CallRunning})
+	case *openresponses.FunctionCallOutput:
+		f.open = slices.DeleteFunc(slices.Clone(f.open), func(c view.Call) bool { return c.CallID == it.CallID })
+	}
+}
+
+// firstLine is the first line of a text that is not blank, cleaned, and no more
+// of it than a row could show.
+func firstLine(text string) string {
+	for line := range strings.Lines(text) {
+		if line = strings.TrimSpace(view.CleanLine(line)); line != "" {
+			return truncate(line, 200)
+		}
+	}
+	return ""
+}
+
+// childEntry is one row of the list: a child, or a call whose work goes on in
+// the background.
 type childEntry struct {
-	link  view.Link
-	state string
-	going bool
+	// key names the row for the cursor, wherever the order moves it.
+	key  string
+	link view.Link
+	// call is the call whose work it is, nil for a child.
+	call *view.Call
+	// about is what the work is, took how long it has gone, zero when that is
+	// not known, and state where it is: what it is at, or how it rests.
+	about, state string
+	took         time.Duration
+	// going rows are first, and those that wait for an answer first of them.
+	going, waits bool
+	started      time.Time
 	// activity is when the child last wrote, or when it was last linked
 	// for one that has said nothing.
 	activity time.Time
@@ -333,13 +400,33 @@ func childLinks(mod view.Model) (links []childLink, closed int) {
 	return links, len(callees)
 }
 
-// childList is the children of the session shown: those going first, then
-// the rest, each newest activity first.
+// childCalls are the calls whose work is a child's to open, which has a row of
+// its own.
+func childCalls(mod view.Model) map[string]bool {
+	spawned := map[string]bool{}
+	for _, l := range mod.Links {
+		if l.SpawnID != "" && l.Session != "" {
+			spawned[l.SpawnID] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, l := range mod.Links {
+		if l.CallID != "" && (l.Session != "" || l.Context != "" && spawned[l.Context]) {
+			out[l.CallID] = true
+		}
+	}
+	return out
+}
+
+// childList is what the session shown has running, the ones that wait for an
+// answer first and then the longest going, and after them the children that
+// rest, the newest activity first.
 func (m *Model) childList() (list []childEntry, closed int) {
-	links, closed := childLinks(m.parentModel())
+	mod := m.parentModel()
+	links, closed := childLinks(mod)
 	now := m.now()
 	for _, l := range links {
-		c := childEntry{link: l.Link, activity: l.linked}
+		c := childEntry{key: l.Session, link: l.Link, activity: l.linked, started: l.linked}
 		f, read := m.childFacts[l.Session]
 		switch {
 		case !read:
@@ -347,37 +434,112 @@ func (m *Model) childList() (list []childEntry, closed int) {
 		case f.err != "":
 			c.state = "cannot be read here"
 		case f.starting:
-			c.state = "starting"
+			c.state, c.going = "starting", true
 		default:
-			c.state, c.going = f.going(now)
-			if f.stopped {
-				c.state = "stopped updating"
+			c.about, c.started = f.asked, f.run.Started
+			if c.going, c.waits = f.busy(now), f.waits; c.going {
+				c.took, c.state = max(now.Sub(f.run.Started), 0), m.childAt(f, now)
+			} else {
+				c.state = restsSince(f, now)
 			}
 			if !f.last.IsZero() {
 				c.activity = f.last
 			}
-			if quiet := now.Sub(f.last); c.going && !f.last.IsZero() && quiet > quietShown {
-				c.state += " · quiet " + roughly(quiet)
-			}
 		}
 		list = append(list, c)
 	}
+	calls, theirs := callsOf(mod), childCalls(mod)
+	for _, o := range mod.Open {
+		call, held := calls[o.CallID]
+		if o.CallID == "" || theirs[o.CallID] {
+			continue
+		}
+		theirs[o.CallID] = true // a call may have more than one work open
+		if !held {
+			call = view.Call{CallID: o.CallID, Name: cmp.Or(o.Tool, kindOf(o))}
+		}
+		list = append(list, childEntry{key: "call " + o.CallID, call: &call, about: m.callHead(call), going: true,
+			took: max(now.Sub(o.Started), 0), started: o.Started, activity: o.Started})
+	}
 	slices.SortStableFunc(list, func(a, b childEntry) int {
-		if a.going != b.going {
-			if a.going {
+		first := func(a, b bool) int {
+			switch {
+			case a == b:
+				return 0
+			case a:
 				return -1
 			}
 			return 1
 		}
-		return b.activity.Compare(a.activity)
+		if c := cmp.Or(first(a.going, b.going), first(a.waits, b.waits)); c != 0 || !a.going {
+			return cmp.Or(c, b.activity.Compare(a.activity))
+		}
+		return a.started.Compare(b.started)
 	})
 	return list, closed
 }
 
-// childCursor is the row of list the cursor is on: the session it was put
-// on, wherever the order has moved it, else the first.
+// childAt is what a child that goes is at: the answer it waits for, its newest
+// call with no output yet, that it has written nothing for a while, or what it
+// said last.
+func (m *Model) childAt(f childFacts, now time.Time) string {
+	quiet := now.Sub(f.last)
+	switch {
+	case f.waits:
+		return "waits for your answer"
+	case len(f.open) > 0:
+		return m.callText(f.open[len(f.open)-1])
+	case !f.last.IsZero() && quiet > quietShown:
+		return "quiet " + roughly(quiet)
+	case f.said != "":
+		return strconv.Quote(f.said)
+	}
+	return ""
+}
+
+// restsSince is how a child that does not go rests.
+func restsSince(f childFacts, now time.Time) string {
+	text, _ := childState(view.Model{Run: f.run, LastEntry: f.last}, now)
+	switch {
+	case f.stopped:
+		return "stopped updating"
+	case text == "":
+		return "has not run"
+	case f.run.Ended.IsZero():
+		return text
+	}
+	if d := now.Sub(f.run.Ended); d >= time.Minute {
+		return "last worked " + roughly(d) + " ago"
+	}
+	return "last worked just now"
+}
+
+// callHead is what a call does, as its tool's renderer says it on the call's own
+// line, else its arguments, on one line.
+func (m *Model) callHead(c view.Call) string {
+	if head, ok := toolHead(m.tools[c.Name], c); ok {
+		return strings.TrimSpace(view.CleanLine(head.String()))
+	}
+	if c.Args == "" {
+		return ""
+	}
+	return view.CleanLine(compactArgs(c.Args))
+}
+
+// callText is a call in a few words: its tool's name, where the head does not
+// stand for it, and what it does.
+func (m *Model) callText(c view.Call) string {
+	name, head := view.CleanLine(c.Name), m.callHead(c)
+	if r := m.tools[c.Name]; r != nil && isBare(r) && head != "" {
+		name = ""
+	}
+	return strings.TrimSpace(name + " " + head)
+}
+
+// childCursor is the row of list the cursor is on: the one it was put on,
+// wherever the order has moved it, else the first.
 func (m *Model) childCursor(list []childEntry) int {
-	return max(slices.IndexFunc(list, func(c childEntry) bool { return c.link.Session == m.childCur }), 0)
+	return max(slices.IndexFunc(list, func(c childEntry) bool { return c.key == m.childCur }), 0)
 }
 
 // childLabel is a child's name: the host's, else the call that made it,
@@ -475,7 +637,7 @@ func (m *Model) dropChild(links []childLink, at time.Time) bool {
 		if _, ok := m.childFollows[l.Session]; !ok || !l.linked.Before(at) {
 			continue
 		}
-		if _, going := m.childFacts[l.Session].going(now); going {
+		if m.childFacts[l.Session].busy(now) {
 			continue
 		}
 		drop, at = l.Session, l.linked
@@ -543,7 +705,7 @@ func (m *Model) childrenRead(msg childrenMsg) tea.Cmd {
 	// The cursor starts on the top row once every child has loaded, failed
 	// or been given up waiting for, and then stays on that session.
 	if list, _ := m.childList(); m.childCur == "" && len(list) > 0 && m.childrenSettled() {
-		m.childCur = list[0].link.Session
+		m.childCur = list[0].key
 	}
 	m.relayout()
 	var next tea.Cmd
@@ -620,11 +782,11 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k":
 		if len(list) > 0 {
-			m.childCur = list[max(m.childCursor(list)-1, 0)].link.Session
+			m.childCur = list[max(m.childCursor(list)-1, 0)].key
 		}
 	case "down", "j":
 		if len(list) > 0 {
-			m.childCur = list[min(m.childCursor(list)+1, len(list)-1)].link.Session
+			m.childCur = list[min(m.childCursor(list)+1, len(list)-1)].key
 		}
 	case "esc", "q":
 		return m, m.closeChildren()
@@ -635,15 +797,20 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// openChild is Enter on the list, or a click on the row selected: the
-// child opens over what is shown, one level deeper. One that could not be
-// read says why.
+// openChild is Enter on the list, or a click on the row selected: a child
+// opens over what is shown, one level deeper, and one that could not be read
+// says why; for a call left running the list closes on it.
 func (m *Model) openChild() tea.Cmd {
 	list, _ := m.childList()
 	if len(list) == 0 {
 		return nil
 	}
-	l := list[m.childCursor(list)].link
+	at := list[m.childCursor(list)]
+	if at.call != nil {
+		back, id := m.closeChildren(), at.call.CallID
+		return tea.Batch(back, m.goToRow(func(r view.Row) bool { return r.Call != nil && r.Call.CallID == id }))
+	}
+	l := at.link
 	label := m.childLabel(l, callsOf(m.parentModel()))
 	f := m.childFacts[l.Session]
 	if f.starting {
@@ -664,42 +831,69 @@ func (m *Model) openChild() tea.Cmd {
 // clickChild is a click on line of the list's content.
 func (m *Model) clickChild(line int) tea.Cmd {
 	list, _ := m.childList()
-	i := line - 1 // under the heading
+	i := slices.Index(m.childLines, line)
 	if i < 0 || i >= len(list) {
 		return nil
 	}
 	if i != m.childCursor(list) {
-		m.childCur = list[i].link.Session
+		m.childCur = list[i].key
 		m.relayout()
 		return nil
 	}
 	return m.openChild()
 }
 
-// renderChildren renders the list, and the line the cursor is on.
+// renderChildren renders the list, and the line the cursor is on, and keeps
+// the line of each row for a click.
 func (m *Model) renderChildren() (string, int) {
 	list, closed := m.childList()
-	parent := m.parentModel()
-	heading := "children of this session"
+	cur, line := m.childCursor(list), 0
+	pal, calls := m.pal.or(), callsOf(m.parentModel())
+	labels := make([]string, len(list))
+	for i, c := range list {
+		if c.call != nil {
+			labels[i] = view.CleanLine(c.call.Name)
+		} else {
+			labels[i] = m.childLabel(c.link, calls)
+		}
+	}
+	going := len(slices.DeleteFunc(slices.Clone(list), func(c childEntry) bool { return !c.going }))
+	heading := "running now"
+	switch {
+	case len(list) == 0:
+		heading = "no agents or background work yet"
+	case going == 0:
+		heading = "nothing is running"
+	}
 	if m.frozen != nil && m.frozen.other {
-		heading = "children of " + view.CleanLine(m.frozen.title)
+		heading += " in " + view.CleanLine(m.frozen.title)
 	}
 	lines := []string{dimStyle.Render(truncate(heading, m.width))}
-	cur, line := m.childCursor(list), 0
-	pal, calls := m.pal.or(), callsOf(parent)
+	m.childLines = m.childLines[:0]
+	cols := runningColsOf(list[:going], labels, m.width)
 	for i, c := range list {
+		if i == going {
+			lines = append(lines, dimStyle.Render("idle"))
+		}
+		if i >= going+max(idleShown, cur-going+1) {
+			lines = append(lines, dimStyle.Render(truncate("  … "+itoa(len(list)-i)+" more", m.width)))
+			break
+		}
 		mark := "  "
 		if i == cur {
 			mark, line = "▶ ", len(lines)
 		}
-		style := dimStyle
+		style, text := dimStyle, ""
 		if c.going {
-			style = pal.style(pal.Running)
+			if style = pal.style(pal.Running); c.waits {
+				style = warnStyle
+			}
+			text = runningRow(mark, labels[i], c, cols, m.width)
+		} else {
+			text = childRow(mark, labels[i], c.state, m.width)
 		}
-		lines = append(lines, style.Render(childRow(mark, m.childLabel(c.link, calls), c.state, m.width)))
-	}
-	if len(list) == 0 {
-		lines = append(lines, truncate("  no peers or sub-agents yet", m.width))
+		m.childLines = append(m.childLines, len(lines))
+		lines = append(lines, style.Render(text))
 	}
 	switch {
 	case closed == 1:
@@ -710,7 +904,91 @@ func (m *Model) renderChildren() (string, int) {
 	return strings.Join(lines, "\n"), line
 }
 
-// childRow is a child's row cut to width: the label is cut to keep the
+const (
+	// labelMost is the most columns the labels of the running rows line up at.
+	labelMost = 24
+	markWidth = 2
+	// tookWidth is the columns of how long a row has gone: "1h05m".
+	tookWidth = 5
+	// textLeast is the fewest columns what a row is about, or at, is worth.
+	textLeast = 8
+)
+
+// runningCols are the columns the rows of what goes share: of the label, of what
+// it is about and of what it is at, 0 for one there is no room for.
+type runningCols struct{ label, about, at int }
+
+// runningColsOf lays out rows in width. The label and the time stay; what a row is
+// at gives way first, but for an answer it waits for, which what it is about gives
+// way to.
+func runningColsOf(rows []childEntry, labels []string, width int) runningCols {
+	var c runningCols
+	waits, about := 0, 0
+	for i, r := range rows {
+		c.label = max(c.label, min(lipgloss.Width(labels[i]), labelMost))
+		c.at = max(c.at, lipgloss.Width(r.state))
+		about = max(about, lipgloss.Width(r.about))
+		if r.waits {
+			waits = lipgloss.Width(r.state)
+		}
+	}
+	room := max(width-markWidth-c.label-tookWidth-2, 0) // for "about  " and "  at"
+	most := max(room/3, room-about-4)
+	if c.at = min(c.at, max(most, 0)); c.at < textLeast {
+		c.at = 0
+	}
+	c.at = max(c.at, min(waits, max(room-2, 0)))
+	if c.about = room - 2; c.at > 0 {
+		c.about -= c.at + 2
+	}
+	if c.about = min(c.about, about); c.about < textLeast && c.about < about {
+		c.about = 0
+	}
+	return c
+}
+
+// runningRow is the row of what goes.
+func runningRow(mark, label string, c childEntry, cols runningCols, width int) string {
+	took := ""
+	if c.took > 0 || c.about != "" {
+		took = briefly(c.took)
+	}
+	out := mark + padded(fitted(label, cols.label), cols.label) + "  "
+	if cols.about > 0 {
+		out += padded(fitted(c.about, cols.about), cols.about) + "  "
+	}
+	out += strings.Repeat(" ", max(tookWidth-lipgloss.Width(took), 0)) + took
+	if cols.at > 0 {
+		out += "  " + fitted(c.state, cols.at)
+	}
+	return truncate(strings.TrimRight(out, " "), width)
+}
+
+// fitted is s cut to n columns, … standing for what was cut.
+func fitted(s string, n int) string {
+	if lipgloss.Width(s) <= n {
+		return s
+	}
+	return truncate(s, max(n-1, 0)) + "…"
+}
+
+// padded is s filled to n columns.
+func padded(s string, n int) string {
+	return s + strings.Repeat(" ", max(n-lipgloss.Width(s), 0))
+}
+
+// briefly is how long something has gone, to the minute after the first.
+func briefly(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return itoa(int(d.Seconds())) + "s"
+	case d < time.Hour:
+		return itoa(int(d.Minutes())) + "m"
+	}
+	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// childRow is the row of a child that rests, cut to width: the label is cut to keep the
 // state.
 func childRow(mark, label, state string, width int) string {
 	if state != "" {

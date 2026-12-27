@@ -9,6 +9,18 @@ versions may break the API.
 
 ### Changed
 
+- Ctrl-X lists what is running, agents and background work together, in place
+  of the peers and sub-agents alone. An agent's row says what it was asked, how
+  long it has gone and what it is at: that it waits for your answer (these come
+  first), the call it makes, that it is quiet, or what it said last, quoted.
+  Work a call left in the background has a row too, and Enter on it goes to the
+  call. The agents that rest are under a heading of their own, the newest three
+  and a count of the others.
+- The run line counts an agent's work as an agent ("3 agents, 1 task"), and
+  the rows under it say a call as the call's own row does. A call working in
+  the background no longer names its task's id.
+- `view.CleanLine` makes a space of the line and paragraph separators U+2028
+  and U+2029 too.
 - Dependencies: agentsession's release of format 0.28, up from v0.0.48, with
   the siblings released beside it. An earlier version refuses a session a 0.28
   writer touched. The request a compaction records of its summary, and the

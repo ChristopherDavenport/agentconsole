@@ -2,8 +2,10 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"iter"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,8 +14,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
+	"github.com/ChristopherDavenport/agentconsole/toolview"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
@@ -61,8 +65,8 @@ func TestTheNewestChildrenAreReadAndAQuietOneSaysSo(t *testing.T) {
 	}
 	m := &Model{view: view.Model{Links: links[:1]}, now: func() time.Time { return now }, width: 80,
 		childFacts: map[string]childFacts{"0": {run: view.Run{Started: now.Add(-4 * time.Minute)}, last: now.Add(-2 * time.Minute)}}}
-	if list, _ := m.childList(); list[0].state != "running 4m00s · quiet 2m" || !list[0].going {
-		t.Errorf("state = %q", list[0].state)
+	if list, _ := m.childList(); list[0].state != "quiet 2m" || list[0].took != 4*time.Minute || !list[0].going {
+		t.Errorf("state = %q, took %v", list[0].state, list[0].took)
 	}
 }
 
@@ -232,5 +236,212 @@ func TestACalleeLinkOfAChildIsNotCountedAndRanksIt(t *testing.T) {
 			!newest[0].linked.Equal(again.Time) || newest[1].Session != "o" {
 			t.Errorf("reversed %v: %+v", reversed, newest)
 		}
+	}
+}
+
+// drawn is the list over mod at a width, as a person reads it.
+func drawn(m *Model, width int) string {
+	m.width = width
+	out, _ := m.renderChildren()
+	return ansi.Strip(out)
+}
+
+// commandHead draws a call as its command, as a shell tool's renderer does.
+type commandHead struct{}
+
+func (commandHead) Head(c view.Call) (toolview.Line, bool) {
+	var in struct {
+		Command string `json:"command"`
+	}
+	if json.Unmarshal([]byte(c.Args), &in) != nil || in.Command == "" {
+		return nil, false
+	}
+	return toolview.Line{toolview.S(toolview.Plain, "$ "+in.Command)}, true
+}
+func (commandHead) Body(view.Call, bool) ([]toolview.Line, bool) { return nil, false }
+
+// The whole list, as a person reads it: what waits for them, what runs, the
+// longest first, a call left running among the agents, and what rests.
+func TestTheListOfWhatRuns(t *testing.T) {
+	now := time.Date(2026, 12, 27, 15, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	link := func(id string, d time.Duration) view.Link {
+		return view.Link{Rel: agentsession.RelSubsession, Session: id, SpawnID: id, Time: ago(d)}
+	}
+	bash := view.Call{CallID: "x1", Name: "bash", Args: `{"command":"make check"}`, State: view.CallRunning}
+	runs := func(d time.Duration, asked string, open ...view.Call) childFacts {
+		return childFacts{run: view.Run{ID: "r", Started: ago(d)}, last: ago(time.Second), asked: asked, open: open}
+	}
+	rests := func(d time.Duration) childFacts {
+		return childFacts{run: view.Run{ID: "r", Started: ago(d + time.Minute), Ended: ago(d)}, last: ago(d)}
+	}
+	waits := rests(9 * time.Minute)
+	waits.waits, waits.asked = true, "Review made-by-definition for what it leaves out"
+	row := func(call, name, args string) view.Row {
+		return view.Row{EntryID: "e-" + call, Call: &view.Call{CallID: call, Name: name, Args: args, State: view.CallEnded}}
+	}
+	many := view.Model{
+		Links: []view.Link{
+			link("links-worker", time.Hour), link("kit-reviewer", time.Hour), link("callee-worker", 2*time.Hour),
+			// The call of a child's work is the child's, by its context.
+			{Rel: agentsession.RelSubsession, CallID: "c1", URL: "inprocess:", Context: "links-worker", Time: ago(22 * time.Minute)},
+		},
+		Rows: []view.Row{row("c1", "agent_send", `{}`), row("c2", "background", `{"command":"make check"}`), row("c3", "deploy", `{"env":"prod"}`)},
+		Open: []view.Open{
+			{Kind: "task", CallID: "c1", Tool: "agent_send", Started: ago(22 * time.Minute), MayStart: true},
+			{Kind: "task", CallID: "c2", Tool: "background", Started: ago(70 * time.Second), MayStart: true},
+			{Kind: "task", CallID: "c3", Tool: "deploy", Started: ago(65 * time.Minute), MayStart: true},
+			{Kind: "source", ID: "mcp:ci", What: "ci", Started: ago(time.Hour), MayStart: true},
+		},
+	}
+	facts := map[string]childFacts{
+		"links-worker":  runs(22*time.Minute, "First land b839717 as you planned and move the rest", bash),
+		"kit-reviewer":  waits,
+		"callee-worker": rests(40 * time.Minute),
+	}
+	for i := range 6 {
+		id := "old-" + itoa(i)
+		many.Links = append(many.Links, link(id, 5*time.Hour))
+		facts[id] = rests(time.Duration(i+1) * time.Hour)
+	}
+	for _, c := range []struct {
+		name  string
+		mod   view.Model
+		width int
+		cur   string
+		want  string
+	}{
+		{"none", view.Model{}, 80, "", "no agents or background work yet"},
+		{"one", view.Model{Rows: many.Rows, Open: many.Open[1:2]}, 80, "", "running now\n" +
+			"▶ background  $ make check     1m"},
+		{"many", many, 80, "links-worker", "running now\n" +
+			"  kit-reviewer  Review made-by-definition for wha…    10m  waits for your answer\n" +
+			"  deploy        env=\"prod\"                          1h05m\n" +
+			"▶ links-worker  First land b839717 as you planned…    22m  bash $ make check\n" +
+			"  background    $ make check                           1m\n" +
+			"idle\n" +
+			"  callee-worker   last worked 40m ago\n" +
+			"  old-0   last worked 1h ago\n" +
+			"  old-1   last worked 2h ago\n" +
+			"  … 4 more"},
+		{"narrow", many, 50, "", "running now\n" +
+			"▶ kit-reviewer    10m  waits for your answer\n" +
+			"  deploy        1h05m\n" +
+			"  links-worker    22m  bash $ make check\n" +
+			"  background       1m\n" +
+			"idle\n" +
+			"  callee-worker   last worked 40m ago\n" +
+			"  old-0   last worked 1h ago\n" +
+			"  old-1   last worked 2h ago\n" +
+			"  … 4 more"},
+		{"the cursor on one that rests further down", view.Model{Links: many.Links[4:]}, 80, "old-4", "nothing is running\n" +
+			"idle\n" +
+			"  old-0   last worked 1h ago\n" +
+			"  old-1   last worked 2h ago\n" +
+			"  old-2   last worked 3h ago\n" +
+			"  old-3   last worked 4h ago\n" +
+			"▶ old-4   last worked 5h ago\n" +
+			"  … 1 more"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tools := toolview.Renderers{"bash": commandHead{}, "background": commandHead{}}
+			m := &Model{view: c.mod, now: func() time.Time { return now }, tools: tools, childFacts: facts, childCur: c.cur}
+			got := drawn(m, c.width)
+			if got != c.want {
+				t.Errorf("the list is\n%s\nwant\n%s", got, c.want)
+			}
+			for i, line := range strings.Split(got, "\n") {
+				if ansi.StringWidth(line) > c.width {
+					t.Errorf("line %d is %d columns wide", i, ansi.StringWidth(line))
+				}
+			}
+		})
+	}
+}
+
+// What a row says of a child is read off the child's own entries: the last
+// message it was given, the calls of its run with no output, and that its run
+// stopped for a call somebody is to allow.
+func TestAChildsRowIsReadOffItsRecord(t *testing.T) {
+	var f childFacts
+	now := time.Now()
+	run := func(e *agentsession.RunEntry) agentsession.Entry {
+		e.Timestamp = now
+		return e
+	}
+	item := func(it openresponses.Item, hidden bool) agentsession.Entry {
+		e := agentsession.NewItemEntry(it)
+		if hidden {
+			no := false
+			e.Visible = &no
+		}
+		return e
+	}
+	call := func(id, name string) openresponses.Item {
+		return &openresponses.FunctionCall{CallID: id, Name: name, Arguments: `{}`}
+	}
+	at := func(want string) {
+		t.Helper()
+		open := ""
+		for _, c := range f.open {
+			open += " " + c.CallID
+		}
+		if got := f.asked + "|" + strings.TrimSpace(open) + "|" + map[bool]string{true: "waits"}[f.waits]; got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	f.add(run(agentsession.NewRunStart("r1", agentsession.SourceInput, "")))
+	f.add(item(openresponses.UserText("\n  Land \x1b[2Jit.\nThen report."), false))
+	f.add(item(openresponses.UserText("[Background, still running]"), true))
+	at("Land [2Jit.||")
+	f.add(item(call("a", "bash"), false))
+	f.add(item(call("b", "read"), false))
+	kept := f
+	f.add(item(openresponses.NewFunctionCallOutput("b", "x"), false))
+	at("Land [2Jit.|a|")
+	if len(kept.open) != 2 {
+		t.Errorf("what was handed on changed: %+v", kept.open)
+	}
+	f.add(run(agentsession.NewRunEnd("r1", agentsession.ReasonInputRequired, "", []string{"a"})))
+	at("Land [2Jit.||waits")
+	f.add(run(agentsession.NewRunStart("r2", agentsession.SourceInput, "")))
+	at("Land [2Jit.||")
+}
+
+// What an agent writes is one line of its row, whatever it holds: nothing that
+// breaks a line, moves the cursor or turns the text about, and cut by the columns
+// it takes.
+func TestAnAgentsWordsStayOnItsRow(t *testing.T) {
+	now := time.Now()
+	for name, text := range map[string]string{
+		"breaks":        "one\rtwo\vthree\ffour\u0085five\u2028six\u2029seven\nnext",
+		"escapes":       "\x1b[2J\x1b[31mred\x1b]0;title\a \x9b2J",
+		"bidi":          "a\u202eb\u2066c\u2069\u200f\u061cd",
+		"wide":          strings.Repeat("漢字", 80),
+		"quotes":        `it said "done"`,
+		"nothing first": " \n\t\n  then this",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var f childFacts
+			start := agentsession.NewRunStart("r1", agentsession.SourceInput, "")
+			start.Timestamp = now
+			f.add(start)
+			f.add(agentsession.NewItemEntry(openresponses.UserText(text)))
+			f.add(agentsession.NewItemEntry(openresponses.AssistantText(text)))
+			if f.asked == "" || f.said == "" {
+				t.Fatalf("asked %q, said %q", f.asked, f.said)
+			}
+			m := &Model{view: view.Model{Links: []view.Link{{Rel: agentsession.RelSubsession, Session: "a", SpawnID: "a", Time: now}}},
+				now: func() time.Time { return now }, childFacts: map[string]childFacts{"a": f}}
+			for _, width := range []int{120, 60, 50} {
+				lines := strings.Split(drawn(m, width), "\n")
+				if len(lines) != 2 || ansi.StringWidth(lines[1]) > width {
+					t.Errorf("at %d: %q", width, lines)
+				}
+				if i := strings.IndexFunc(lines[1], func(r rune) bool { return !strconv.IsPrint(r) }); i >= 0 {
+					t.Errorf("at %d the row holds %q: %q", width, []rune(lines[1][i:])[0], lines[1])
+				}
+			}
+		})
 	}
 }

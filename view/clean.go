@@ -60,15 +60,17 @@ func controls(r rune) bool {
 
 // CleanLine is Clean for text drawn on one row: a name, a label, an ID,
 // an error, a status segment, the line a panel asks about. Each newline
-// and tab Clean keeps becomes a space, so the text cannot add a row that
-// reads as the client's own, or take rows the layout did not give it.
+// and tab Clean keeps becomes a space, as do the line and paragraph
+// separators (U+2028, U+2029), so the text cannot add a row that reads as
+// the client's own, or take rows the layout did not give it.
 func CleanLine(s string) string {
 	s = Clean(s)
-	if !strings.ContainsAny(s, "\n\t") {
+	const breaks = "\n\t\u2028\u2029"
+	if !strings.ContainsAny(s, breaks) {
 		return s
 	}
 	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' {
+		if strings.ContainsRune(breaks, r) {
 			return ' '
 		}
 		return r

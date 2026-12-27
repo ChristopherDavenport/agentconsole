@@ -2768,7 +2768,8 @@ word by word, and the client needs no events of the child's.
 ## Decided in implementation, the list of children
 
 The tree is about this session's lines and links; watching what the agent
-has set going is its own screen.
+has set going is its own screen. The section after this one says what the
+list became; where the two differ, that one holds.
 
 - **Ctrl-X** opens and closes it, from the conversation (live or a view),
   the tree and the keys screen, whatever is pending; the input keeps its
@@ -2806,6 +2807,28 @@ has set going is its own screen.
 - **`console.WithChildLabel(fn)`** is the host's name for a link's child,
   used by the list, the tree and the banner. Without one: the call that
   made it (name and renderer's head), else its spawn ID, else its session.
+
+## Decided in implementation, the list of what is running
+
+- **Ctrl-X is the one place for what runs.** Its rows are the children and
+  the open work of the session's calls (`Model.Open`), one a call, but for the
+  calls whose work is a child's (`childCalls`: the call's link names the
+  child's session, or has its spawn ID as context). Enter on a child opens it
+  as before; on a call the list closes and the row cursor goes to the call.
+  What a source or other work of no call holds open is only counted, on the
+  run line.
+- **A child's row** is its label, the first line of the last message it was
+  given, how long its run has gone and what it is at: "waits for your answer"
+  when its last run stopped for calls somebody is to allow, else its newest
+  call with no output as the call's own row says it, else "quiet 3m", else
+  what it said last in the run, quoted. All are read off the child's own
+  entries as the follow brings them (`childFacts`), and no more is kept.
+- **The order**: what goes before what rests; of what goes, those that wait
+  for an answer first, then the longest going; of what rests, the newest
+  activity first, three shown and the others counted, with the cursor
+  bringing in the ones it goes on to.
+- **What another wrote is one line of its row**: `view.CleanLine`, the first
+  line that is not blank, cut by the columns it takes.
 
 ## Decided in implementation, late outputs, events and what was sent
 
@@ -2862,7 +2885,7 @@ longer a framed user message but record members of their own. The framed
   collapsed to the line count hint, expanded as plain text under it, when
   no renderer draws it (next bullet). `hiddenOutputs`
   hides only an output that is not late. The call's own row says
-  "[background] · task <id>" while it works and "→ result below" once its late
+  "[background]" while it works and "→ result below" once its late
   output exists. An event is `⚡ <name> from <tool> (call above) task <id> ·
   <time>` with the payload as compact JSON on a line under it (cut at 120
   runes with `... (ctrl+o)` as `clipLine` does); a watched source is "from

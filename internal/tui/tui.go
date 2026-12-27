@@ -223,14 +223,16 @@ type Model struct {
 	reveal   bool
 	panes    paneState
 	treeCur  int
-	// The list of children (children.go): childName is the host's name
-	// for one, childFacts what was read of each, childCur the session the
-	// cursor is on and childLine the line it was last drawn on, childGen
+	// The list of what is running (children.go): childName is the host's
+	// name for a child, childFacts what was read of each, childCur the row
+	// the cursor is on and childLine the line it was last drawn on,
+	// childLines the line of each row drawn, for a click, childGen
 	// numbers the openings, and childEvery is the time between two reads.
 	childName  func(view.Link) string
 	childFacts map[string]childFacts
 	childCur   string
 	childLine  int
+	childLines []int
 	childGen   int
 	childEvery time.Duration
 	// feed is the follows of the open list, childFollows the cancel of
@@ -1672,7 +1674,7 @@ func (m *Model) frame() string {
 		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
 	}
 	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), openCount(m.view.Open, true), m.width))
+	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
 	// What is open stays under the run line, whatever has scrolled.
 	parts = append(parts, m.openLines()...)
 	// What waits to join the conversation sits under the run it waits
@@ -1689,7 +1691,7 @@ func (m *Model) frame() string {
 	case m.screen == screenKeys:
 		parts = append(parts, dimStyle.Render(truncate("keys: esc, q or ctrl+/ back; pgup/pgdn scroll", m.width)))
 	case m.screen == screenChildren:
-		parts = append(parts, dimStyle.Render(truncate("children: up/down select, enter watch it (read only), esc back", m.width)))
+		parts = append(parts, dimStyle.Render(truncate("running: up/down select, enter watch an agent (read only) or go to a call, esc back", m.width)))
 	case m.frozen != nil && m.frozen.other:
 		parts = append(parts, dimStyle.Render(truncate("read only: esc back, tab detail", m.width)))
 	case m.frozen != nil:

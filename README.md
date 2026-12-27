@@ -231,10 +231,15 @@ The tree and the record detail:
   as it lands, and the banner says whether its run goes, when it ended,
   and when the main session waits for your answer. There Esc goes back,
   and ctrl+c copies a selection or goes back; it cancels nothing.
-- `ctrl+x` lists the peers and sub-agents of the session shown: each with
-  its name (`console.WithChildLabel`), and how long it has run or when it
-  ended, running ones first. Enter or a second click watches one, read
-  only; there `ctrl+x` lists its own children, and Esc goes back a level.
+- `ctrl+x` lists what is running in the session shown, the longest going
+  first: its agents, each with its name (`console.WithChildLabel`), the first
+  line of what it was asked, how long it has gone and what it is at (the call
+  it makes, else what it said last), and the work its calls left in the
+  background. The agents that wait for your answer come first, and those that
+  rest are under them, the newest three and a count of the others, which the
+  cursor goes on to. Enter or a second click watches an agent, read only;
+  there `ctrl+x` lists its own, and Esc goes back a level. On a call's work it
+  goes to the call in the conversation.
 - `ctrl+p` and `ctrl+n` move a cursor over the conversation's rows, and
   `ctrl+b` continues from the selected row. Esc clears the cursor. A left
   click selects the row under it; a click on the row already selected

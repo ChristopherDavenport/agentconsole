@@ -47,19 +47,22 @@ func shownState(s runState, m view.Model, live bool) runState {
 	return s
 }
 
-// openCount counts the open items by kind, in words: "2 tasks, 1
-// source". Tasks come first, then sources, then the other kinds in the
-// order the list first names them, each named as its rows name it
-// (openLine), singular or plural. With mayOnly it counts only the items
-// that may start a run. "" when it counts none.
-func openCount(open []view.Open, mayOnly bool) string {
-	n := map[string]int{}
-	order := []string{"task", "source"}
-	for _, o := range open {
+// openCount counts the open items by kind, in words: "2 agents, 1 task, 1
+// source". The work of the children comes first, as agents, then tasks, then
+// sources, then the other kinds in the order the list first names them, each
+// named as its rows name it (openLine), singular or plural. With mayOnly it
+// counts only the items that may start a run. "" when it counts none.
+func (m *Model) openCount(mayOnly bool) string {
+	n, theirs := map[string]int{}, childCalls(m.view)
+	order := []string{"agent", "task", "source"}
+	for _, o := range m.view.Open {
 		if mayOnly && !o.MayStart {
 			continue
 		}
 		k := kindOf(o)
+		if theirs[o.CallID] {
+			k = "agent"
+		}
 		if n[k] == 0 && !slices.Contains(order, k) {
 			order = append(order, k)
 		}
@@ -123,7 +126,7 @@ func (m *Model) openLines() []string {
 		if !m.live() {
 			text = " " + stoppedHeader + ": "
 		}
-		line := truncate("  "+itoa(len(open))+text+openCount(open, false), m.width)
+		line := truncate("  "+itoa(len(open))+text+m.openCount(false), m.width)
 		if !m.live() || mayStart(open) == 0 {
 			line = dimStyle.Render(line)
 		}
@@ -133,12 +136,21 @@ func (m *Model) openLines() []string {
 	if !m.live() {
 		lines = append(lines, dimStyle.Render(truncate("  "+stoppedHeader, m.width)))
 	}
+	calls, theirs := callsOf(m.view), childCalls(m.view)
 	for i, o := range open {
 		if i == openMax {
 			lines = append(lines, dimStyle.Render(truncate("  +"+itoa(len(open)-openMax)+" more", m.width)))
 			break
 		}
-		lines = append(lines, openLine(o, m.width, m.now()))
+		kind, text := kindOf(o), openText(o)
+		if theirs[o.CallID] {
+			kind = "agent"
+		}
+		if c, ok := calls[o.CallID]; ok && m.tools[c.Name] != nil {
+			// As the call's own row says it.
+			text = m.callText(c)
+		}
+		lines = append(lines, openLine(o, kind, text, m.width, m.now()))
 	}
 	return lines
 }
@@ -157,22 +169,9 @@ func since(at, now time.Time) string {
 	return at.Format("15:04")
 }
 
-// openLine is one open item's row, cut to width: the kind, the label
-// (the call's tool and its label, a source's name, else its id), the
-// consent that lets it start a run, dimmed (nothing for none: the row is
-// dim already when it may not start one), and when it started (since).
-// The label is cut first, then the consent goes, so the kind and the
-// time stay.
-func openLine(o view.Open, width int, now time.Time) string {
-	head := "  " + kindOf(o) + "  "
-	cons := ""
-	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
-		cons = "  " + c
-	}
-	tail := ""
-	if !o.Started.IsZero() {
-		tail = "  since " + since(o.Started, now)
-	}
+// openText is what an open item is: the call's tool and its label, a source's
+// name, else its id.
+func openText(o view.Open) string {
 	var label []string
 	for _, s := range []string{o.Tool, o.What} {
 		if s = strings.Join(strings.Fields(view.CleanLine(s)), " "); s != "" {
@@ -182,7 +181,24 @@ func openLine(o view.Open, width int, now time.Time) string {
 	if len(label) == 0 && o.ID != "" {
 		label = append(label, view.CleanLine(o.ID))
 	}
-	text := strings.Join(label, " · ")
+	return strings.Join(label, " · ")
+}
+
+// openLine is one open item's row, cut to width: the kind, what it is, the
+// consent that lets it start a run, dimmed (nothing for none: the row is
+// dim already when it may not start one), and when it started (since).
+// The label is cut first, then the consent goes, so the kind and the
+// time stay.
+func openLine(o view.Open, kind, text string, width int, now time.Time) string {
+	head := "  " + kind + "  "
+	cons := ""
+	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
+		cons = "  " + c
+	}
+	tail := ""
+	if !o.Started.IsZero() {
+		tail = "  since " + since(o.Started, now)
+	}
 	room := width - lipgloss.Width(head) - lipgloss.Width(cons) - lipgloss.Width(tail)
 	if room < 8 {
 		cons = ""

@@ -44,7 +44,7 @@ func TestALateOutputIsTheResultRowOfItsCall(t *testing.T) {
 			a := newViewApp(t, &handSource{}, (&intents{}).act)
 			a.resize(110, 40)
 			lateStart(t, a)
-			s := a.waitFor("the call working in the background", has("task", "[background]", "task t1"))
+			s := a.waitFor("the call working in the background", all(has("task", "[background]"), lacks("task t1 ")))
 			if strings.Contains(s, "started task t1") && strings.Contains(s, "↩") {
 				t.Errorf("a result row before the late output:\n%s", s)
 			}

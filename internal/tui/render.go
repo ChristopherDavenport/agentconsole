@@ -885,7 +885,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	case moving(c):
 		dotCh, state = dot(spin), style.Render(state)
 	case bg:
-		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)+backgroundTask(c)
+		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)
 	case c.State == view.CallDeferred && !c.HeldBeside:
 		dotCh = "◆"
 	}
@@ -1675,16 +1675,6 @@ func backgroundClock(c view.Call, a asks) string {
 		return ""
 	}
 	return a.toolStyle(c.Name).Render(" · " + elapsed(max(a.now.Sub(c.Background.Started), 0)))
-}
-
-// backgroundTask is the task a call's work in the background is, dim:
-// " · task t1"; "" for work that is no task or names none.
-func backgroundTask(c view.Call) string {
-	b := c.Background
-	if b == nil || b.Kind != "task" || b.ID == "" {
-		return ""
-	}
-	return dimStyle.Render(" · task " + shortID(b.ID))
 }
 
 // backgroundNote is what a call whose background work ended says of it,

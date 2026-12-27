@@ -40,9 +40,9 @@ func TestTheListOfChildrenShowsStatesAndRefreshes(t *testing.T) {
 	t.Cleanup(func() { g.release("mid") })
 	a.exchange("one", "r1")
 	a.key("ctrl+x")
-	a.waitFor("an empty list", has("children of this session", "no peers or sub-agents yet", "children: up/down select, enter watch it (read only), esc back"))
+	a.waitFor("an empty list", has("no agents or background work yet", "running: up/down select, enter watch an agent (read only) or go to a call, esc back"))
 	a.key("ctrl+x")
-	a.waitFor("closed", all(has("r1", "say something"), lacks("children of")))
+	a.waitFor("closed", all(has("r1", "say something"), lacks("no agents or")))
 
 	// The going one is linked first, and still listed first.
 	a.child("spawn-run", "brief-run", say(g, map[int]string{0: "mid"}, "run ", "answer"))
@@ -51,24 +51,24 @@ func TestTheListOfChildrenShowsStatesAndRefreshes(t *testing.T) {
 	ended(t, done)
 	a.typeText("half")
 	a.key("ctrl+x")
-	s := a.waitFor("the states", has("running ", "ended "))
+	s := a.waitFor("the states", has("running now", "brief-run", "idle", "last worked just now"))
 	run, over := rowOf(s, "spawn-run"), rowOf(s, "spawn-done")
 	if run < 0 || over < 0 || run > over {
 		t.Fatalf("order: the running child at %d, the ended one at %d:\n%s", run, over, s)
 	}
-	if l := lineWith(s, "spawn-run"); !strings.Contains(l, "▶") || !strings.Contains(l, "running ") {
+	if l := lineWith(s, "spawn-run"); !strings.Contains(l, "▶") || !strings.Contains(l, "brief-run  ") {
 		t.Errorf("the running row is %q", l)
 	}
-	if l := lineWith(s, "spawn-done"); !strings.Contains(l, "ended ") {
+	if l := lineWith(s, "spawn-done"); !strings.Contains(l, "last worked ") {
 		t.Errorf("the ended row is %q", l)
 	}
 
 	// One linked while the list is open appears, and one that ends changes.
 	_, done = a.child("spawn-late", "brief-late", say(nil, nil, "late answer"))
 	ended(t, done)
-	a.waitFor("the new child, read", func(s string) bool { return strings.Contains(lineWith(s, "spawn-late"), "ended ") })
+	a.waitFor("the new child, read", func(s string) bool { return strings.Contains(lineWith(s, "spawn-late"), "last worked ") })
 	g.release("mid")
-	s = a.waitFor("the run over", all(has("spawn-run"), lacks("running ")))
+	s = a.waitFor("the run over", all(has("spawn-run", "nothing is running"), lacks("running now")))
 	// The cursor stayed on the session as the order changed.
 	if l := lineWith(s, "▶"); !strings.Contains(l, "spawn-run") {
 		t.Errorf("the cursor moved to %q", l)
@@ -89,7 +89,7 @@ func TestOpeningARunningChildFromTheListFollowsIt(t *testing.T) {
 	a.child("spawn-run", "brief-run", say(g, map[int]string{0: "mid"}, "run ", "answer"))
 	g.arrive(t, "mid")
 	a.key("ctrl+x")
-	a.waitFor("the list", has("running "))
+	a.waitFor("the list", has("running now", "brief-run"))
 	// A click selects, a second one opens.
 	a.click("spawn-run")
 	a.waitFor("the child", has("VIEWING spawn-run", "brief-run", "· running "))
@@ -120,16 +120,16 @@ func TestCtrlXInAChildViewListsItsOwnChildren(t *testing.T) {
 	ended(t, done)
 
 	a.key("ctrl+x")
-	a.waitFor("the list", all(has("parent", "ended "), lacks("grand")))
+	a.waitFor("the list", all(has("parent", "last worked "), lacks("grand")))
 	a.key("enter")
 	a.waitFor("the child", has("VIEWING parent", "parent answer"))
 	a.key("ctrl+x")
-	a.waitFor("its children", has("children of parent", "grand", "ended "))
+	a.waitFor("its children", has("nothing is running in parent", "grand", "last worked "))
 	// ctrl+c goes back to the view, and cancels nothing.
 	a.key("ctrl+c")
-	a.waitFor("the view", all(has("VIEWING parent", "parent answer"), lacks("children of")))
+	a.waitFor("the view", all(has("VIEWING parent", "parent answer"), lacks("nothing is running")))
 	a.key("ctrl+x")
-	a.waitFor("its children", has("grand", "ended "))
+	a.waitFor("its children", has("grand", "last worked "))
 	a.key("enter")
 	a.waitFor("the grandchild", has("VIEWING grand", "grand answer"))
 	a.key("esc")
@@ -139,11 +139,11 @@ func TestCtrlXInAChildViewListsItsOwnChildren(t *testing.T) {
 	// It opens from the tree and the keys screen too.
 	a.key("ctrl+t")
 	a.key("ctrl+x")
-	a.waitFor("from the tree", has("children of this session"))
+	a.waitFor("from the tree", has("nothing is running", "parent"))
 	a.key("esc")
 	a.key("f1")
 	a.key("ctrl+x")
-	a.waitFor("from the keys", has("children of this session"))
+	a.waitFor("from the keys", has("nothing is running", "parent"))
 }
 
 func TestTheHostNamesAChild(t *testing.T) {
@@ -164,8 +164,8 @@ func TestTheHostNamesAChild(t *testing.T) {
 	}
 	a.key("esc")
 	a.key("ctrl+x")
-	s = a.waitFor("the list", has("reviewer", "ended "))
-	if l := lineWith(s, "reviewer"); !strings.Contains(l, "main") || !strings.Contains(l, "ended ") || strings.Contains(l, "\x1b") {
+	s = a.waitFor("the list", has("reviewer", "last worked "))
+	if l := lineWith(s, "reviewer"); !strings.Contains(l, "main") || !strings.Contains(l, "last worked ") || strings.Contains(l, "\x1b") {
 		t.Errorf("the list's row is %q", l)
 	}
 	a.key("enter")
@@ -183,8 +183,8 @@ func TestANarrowListKeepsTheState(t *testing.T) {
 	ended(t, done)
 	a.resize(40, 20)
 	a.key("ctrl+x")
-	s := a.waitFor("the list", has("ended "))
-	if l := lineWith(s, "a long"); !strings.Contains(l, "…") || !strings.Contains(l, "ended ") {
+	s := a.waitFor("the list", has("last worked "))
+	if l := lineWith(s, "a long"); !strings.Contains(l, "…") || !strings.Contains(l, "last worked just now") {
 		t.Errorf("the row is %q", l)
 	}
 }
@@ -246,7 +246,7 @@ func TestClosingTheListEndsItsFollowsAndNothingIsRead(t *testing.T) {
 	until(t, "the tree's follows", func() bool { return c.live.Load() == tree })
 	for _, leave := range []string{"esc", "ctrl+x", "ctrl+c", "ctrl+t", "f1"} {
 		a.key("ctrl+x")
-		a.waitFor("the states", has("running ", "ended "))
+		a.waitFor("the states", has("running now", "brief-run", "last worked "))
 		until(t, "two follows", func() bool { return c.live.Load() == tree+2 })
 		a.key(leave)
 		until(t, "only the tree's after "+leave, func() bool { return c.live.Load() == tree })
@@ -260,7 +260,7 @@ func TestClosingTheListEndsItsFollowsAndNothingIsRead(t *testing.T) {
 	}
 	// Opening a child ends the list's follows, and follows the child.
 	a.key("ctrl+x")
-	a.waitFor("the states", has("running ", "ended "))
+	a.waitFor("the states", has("running now", "brief-run", "last worked "))
 	a.key("enter")
 	a.waitFor("the child", has("VIEWING spawn-run"))
 	until(t, "the view's follow over the tree's", func() bool { return c.live.Load() == tree+1 })
@@ -289,9 +289,9 @@ func TestTheListSeesAChildStartAndRunAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.key("ctrl+x")
-	a.waitFor("no session yet", all(has("spawn-1", "starting"), lacks("cannot be read", "running")))
+	a.waitFor("no session yet", all(has("spawn-1", "starting"), lacks("cannot be read", "last worked")))
 	a.key("enter")
-	a.waitFor("why", all(has("it has not started yet", "children of"), lacks("VIEWING")))
+	a.waitFor("why", all(has("it has not started yet", "running now"), lacks("VIEWING")))
 
 	ag := agentturn.New(cfgWith(say(g, map[int]string{0: "first"}, "one ", "done"), say(g, map[int]string{0: "again"}, "two ", "done")))
 	ag.Subscribe(func(ctx context.Context, ev agentturn.Event) error {
@@ -310,17 +310,17 @@ func TestTheListSeesAChildStartAndRunAgain(t *testing.T) {
 	}
 	done := prompt("first")
 	g.arrive(t, "first")
-	a.waitFor("it runs", has("spawn-1", "running "))
+	a.waitFor("it runs", all(has("spawn-1", "first  "), lacks("starting")))
 	g.release("first")
 	ended(t, done)
-	a.waitFor("it ended", has("spawn-1", "ended "))
+	a.waitFor("it ended", has("spawn-1", "last worked "))
 
 	done = prompt("again")
 	g.arrive(t, "again")
-	a.waitFor("it runs again", has("spawn-1", "running "))
+	a.waitFor("it runs again", has("spawn-1", "again  "))
 	g.release("again")
 	ended(t, done)
-	a.waitFor("it ended again", has("spawn-1", "ended "))
+	a.waitFor("it ended again", has("spawn-1", "last worked "))
 }
 
 // stuck is a record whose follows yield nothing until they are cancelled.
@@ -381,9 +381,9 @@ func TestCtrlCOnTheListOnlyClosesIt(t *testing.T) {
 	src.emit(&agentturn.RunStart{RunID: "run1"})
 	a.waitFor("the main run", lacks("○ idle"))
 	a.key("ctrl+x")
-	a.waitFor("the list", has("children of this session"))
+	a.waitFor("the list", has("no agents or background work yet"))
 	a.key("ctrl+c")
-	a.waitFor("closed", all(has("say something"), lacks("children of")))
+	a.waitFor("closed", all(has("say something"), lacks("no agents or")))
 	if n := ctl.count(); n != 0 || a.quitted() {
 		t.Errorf("%d intents, quit %v", n, a.quitted())
 	}
@@ -421,7 +421,7 @@ func TestABranchViewListsTheMainSessionsChildren(t *testing.T) {
 	a.press("down", "enter")
 	a.waitFor("the branch", has("VIEWING branch"))
 	a.key("ctrl+x")
-	a.waitFor("the list", has("children of this session", "spawn-1", "ended "))
+	a.waitFor("the list", has("nothing is running", "spawn-1", "last worked "))
 }
 
 // Views of another session list what the record marks hidden only when the
@@ -465,7 +465,7 @@ func TestAPendingPermissionIsStillAnsweredAfterTheList(t *testing.T) {
 	askAbout(src, "run1", "c1")
 	a.waitFor("the panel", has("Permission requested"))
 	a.key("ctrl+x")
-	a.waitFor("the list", all(has("children of this session"), lacks("Permission requested")))
+	a.waitFor("the list", all(has("no agents or background work yet"), lacks("Permission requested")))
 	a.send(tea.KeyPressMsg{Code: 'y', Text: "y"}) // the list takes no answer
 	a.key("esc")
 	a.waitFor("the panel again", has("Permission requested"))
@@ -509,9 +509,11 @@ func TestFollowsThatNeverYieldStarveNoOther(t *testing.T) {
 		ended(t, done)
 	}
 	a.key("ctrl+x")
-	a.waitFor("the fifth read", func(s string) bool { return strings.Contains(lineWith(s, "spawn-read"), "ended ") })
+	// It was linked first, so the cursor goes past the others to it.
+	a.press("down", "down", "down", "down")
+	a.waitFor("the fifth read", func(s string) bool { return strings.Contains(lineWith(s, "spawn-read"), "last worked ") })
 	// The cursor settled, on the top row, with four still silent.
-	a.key("down")
+	a.key("up")
 	a.waitFor("a cursor that moves", func(s string) bool { return strings.Contains(s, "▶") })
 }
 
@@ -538,7 +540,7 @@ func TestAChildWhoseFollowFailedStoppedUpdating(t *testing.T) {
 	a.child("spawn-run", "brief", say(g, map[int]string{0: "mid"}, "run ", "answer"))
 	g.arrive(t, "mid")
 	a.key("ctrl+x")
-	a.waitFor("stopped", all(has("spawn-run", "stopped updating"), lacks("running ")))
+	a.waitFor("stopped", all(has("spawn-run", "stopped updating", "nothing is running"), lacks("running now")))
 	a.key("enter")
 	a.waitFor("it opens", has("VIEWING spawn-run"))
 }
@@ -569,9 +571,9 @@ func TestAForkedChildsInheritedRunsAreNotItsOwn(t *testing.T) {
 	a.key("ctrl+x")
 	s := a.waitFor("both read", func(s string) bool {
 		f := lineWith(s, "forked")
-		return f != "" && !strings.Contains(f, "linked ") && strings.Contains(lineWith(s, "spawn-done"), "ended ")
+		return f != "" && !strings.Contains(f, "linked ") && strings.Contains(lineWith(s, "spawn-done"), "last worked ")
 	})
-	if f := lineWith(s, "forked"); strings.Contains(f, "ended") || strings.Contains(f, "running") {
+	if f := lineWith(s, "forked"); !strings.Contains(f, "has not run") {
 		t.Errorf("the fork's row is %q", f)
 	}
 }

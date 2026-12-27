@@ -156,12 +156,18 @@ func (m *Model) jumpResult() tea.Cmd {
 		m.setNote("this row is neither a delivered result nor a call")
 		return nil
 	}
-	for _, r := range rows {
-		if r.EntryID == "" || !other(r) {
+	return m.goToRow(other)
+}
+
+// goToRow moves the row cursor to the first row drawn that is the one asked for.
+// It stays where it is, with a note, when that is not drawn or is folded away.
+func (m *Model) goToRow(is func(view.Row) bool) tea.Cmd {
+	for _, r := range m.shown().Rows {
+		if r.EntryID == "" || !is(r) {
 			continue
 		}
 		if !slices.Contains(selectable(m.shown(), m.outlineState()), r.EntryID) {
-			m.setNote("the other end is folded away: expand its turn or run (ctrl+o)")
+			m.setNote("it is folded away: expand its turn or run (ctrl+o)")
 			return nil
 		}
 		m.curEntry = r.EntryID
@@ -169,6 +175,6 @@ func (m *Model) jumpResult() tea.Cmd {
 		m.relayout()
 		return m.wantPane()
 	}
-	m.setNote("the other end is not in the conversation")
+	m.setNote("it is not in the conversation")
 	return nil
 }
