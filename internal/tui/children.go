@@ -944,33 +944,29 @@ func (m *Model) answers(c childEntry) bool {
 // about a call of pending. With none of those (an agent whose calls the host
 // names otherwise) the first open is asked, as ever. It answers nothing: what
 // was being typed as an answer to a question or a permission is dropped, or the
-// next Enter would send it, and the panel opens anew, so it takes no key before
-// it was drawn and has settled.
+// next Enter would send it, and the question takes no key before it was drawn
+// and a pause (mayAnswer).
 func (m *Model) goToQuestion(pending []string) tea.Cmd {
 	if m.refusingQ || m.notingQ || m.refusing != "" {
 		m.refusingQ, m.notingQ, m.refusing = false, false, ""
 		m.endAnswerText()
 	}
-	m.saving, m.askFirst, m.hushed = "", "", false
+	m.saving, m.askFirst = "", ""
 	for _, q := range m.view.Questions {
 		if key := questionKeyOf(q); q.Call != nil && !m.replied[key] && slices.Contains(pending, q.Call.CallID) {
 			m.askFirst = key
 			break
 		}
 	}
-	var next tea.Cmd
 	if m.frozen != nil {
 		m.back = m.back[:min(len(m.back), 1)] // the live level
 		m.screen = screenConversation
 		m.childGen++
-		next = m.up()
-	} else {
-		m.cancelOpening() // a view still opening would come over the question
-		m.openSeq++
-		next = m.closeChildren()
+		return m.up()
 	}
-	m.panelGoneTo = m.panelOn
-	return next
+	m.cancelOpening() // a view still opening would come over the question
+	m.openSeq++
+	return m.closeChildren()
 }
 
 // childrenHint is the line of keys under the list: what Enter does on the row

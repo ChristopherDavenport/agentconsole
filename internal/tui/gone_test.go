@@ -35,16 +35,16 @@ func none(t *testing.T, a *app, ctl *intents, when string) {
 }
 
 const (
-	goneQuestion   = "the question went away: what you typed was not sent"
-	gonePermission = "the permission went away: what you typed was not sent"
+	goneQuestion   = "the question went away: what you typed was not sent (enter or esc to go on)"
+	gonePermission = "the permission went away: what you typed was not sent (enter or esc to go on)"
 )
 
 // What is typed for a question goes with it when it closes by itself: not to
 // the next question, not to the agent, whether the person stops or types on.
 func TestWhatIsTypedForAQuestionGoesWithIt(t *testing.T) {
-	for _, c := range []struct{ name, key, prompt string }{
-		{"a reason", "n", "Reason for refusing"},
-		{"a note", "a", "A note with the answer"},
+	for _, c := range []struct{ name, key, prompt, end string }{
+		{"a reason", "n", "Reason for refusing", "enter"},
+		{"a note", "a", "A note with the answer", "esc"},
 	} {
 		for _, other := range []bool{true, false} {
 			name := c.name + ", and no other question"
@@ -71,23 +71,28 @@ func TestWhatIsTypedForAQuestionGoesWithIt(t *testing.T) {
 				if other != strings.Contains(s, "asks q2") {
 					t.Errorf("the other question:\n%s", s)
 				}
-				// The person has not looked up yet, and types on for longer than
-				// a panel settles.
-				for range 5 {
+				// The person has not looked up yet, and types on, for longer than
+				// a panel settles, and with pauses as long.
+				for i := range 6 {
 					a.typeText("yan")
 					a.key("enter")
-					clock.Add(700 * time.Millisecond)
-					a.screen()
+					clock.Add(time.Duration(700*(1+i%2)) * time.Millisecond)
 				}
 				none(t, a, ctl, "typing on")
 				if s := a.screen(); !strings.Contains(s, goneQuestion) || !strings.HasSuffix(strings.TrimSpace(inputLine(s)), "a draft") {
 					t.Errorf("after typing on:\n%s", s)
 				}
-				// Then they do.
+				// Then they do. The key that ends the line does only that.
 				clock.Add(2 * time.Second)
-				a.key("enter")
-				none(t, a, ctl, "the enter of the text")
+				a.key(c.end)
+				none(t, a, ctl, "the key that ends the line")
+				if s := a.screen(); strings.Contains(s, "went away") {
+					t.Errorf("the line stayed:\n%s", s)
+				}
 				if other {
+					a.typeText("y")
+					none(t, a, ctl, "a y at once after the line")
+					clock.Add(2 * time.Second)
 					a.typeText("y")
 					if r, ok := ctl.next(t, 1).(client.Reply); !ok || r.ID != "q2" || r.Answer.Note != "" {
 						t.Errorf("answered %+v", r)
@@ -159,6 +164,7 @@ func TestAQuestionWaitsForTheReasonBeingTyped(t *testing.T) {
 		t.Fatalf("the reason being typed:\n%s", s)
 	}
 	none(t, a, ctl, "typing the reason")
+	clock.Add(2 * time.Second)
 	a.key("enter")
 	if r, ok := ctl.next(t, 1).(client.Answer); !ok || len(r.Calls) != 1 || r.Calls[0].Reason != "no, any other way" {
 		t.Errorf("answered %+v", r)
@@ -275,10 +281,15 @@ func TestTheRestOfAReasonDroppedIsNoAnswer(t *testing.T) {
 	clock.Add(2 * time.Second)
 	a.typeText("nbecause it is m")
 	a.send(tui.IntentDone("abort", errors.New("no run")))
-	a.waitFor("the panel back", all(has("[y] approve", "abort: no run"), lacks("because")))
+	a.waitFor("the panel back", all(has("[y] approve", "what you typed was not sent (enter or esc to go on)"), lacks("because")))
+	a.typeText("y")
+	clock.Add(2 * time.Second)
 	a.typeText("y way")
 	a.key("enter")
 	none(t, a, ctl, "typing on")
+	clock.Add(2 * time.Second)
+	a.key("enter")
+	a.waitFor("why", has("abort: no run"))
 	if s := a.screen(); !strings.Contains(s, "[y] approve") {
 		t.Errorf("a key of the reason chose:\n%s", s)
 	}

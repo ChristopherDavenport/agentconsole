@@ -459,11 +459,11 @@ type asks struct {
 // asksOf is what m's panels ask, with the host's rules offered so far.
 func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
 	a := asks{perms: map[string]view.Permission{}, questions: map[string][]agentturn.Question{}, rules: map[string]string{}}
-	for id, o := range offers {
-		a.rules[id] = o.Rule
-	}
 	for _, p := range m.Permissions {
 		a.perms[p.CallID] = p
+		if o, ok := offers[permissionKeyOf(p)]; ok {
+			a.rules[p.CallID] = o.Rule
+		}
 	}
 	for _, q := range m.Questions {
 		a.questions[q.CallID] = append(a.questions[q.CallID], q)

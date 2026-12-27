@@ -18,6 +18,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os/exec"
 	"strconv"
@@ -164,7 +165,8 @@ type Model struct {
 	handled     string
 	answer      []string
 
-	// decided are the answers given so far to the permissions out, by call.
+	// decided are the answers given so far to the permissions out, by their
+	// key (permissionKeyOf).
 	decided map[string]client.CallAnswer
 	// refusing is the kind of refusal whose reason is being typed, empty
 	// when none is.
@@ -173,8 +175,8 @@ type Model struct {
 	// for the person to confirm it with Enter (A asks), empty when none.
 	saving string
 	// offer asks the host for the grant it offers for a permission
-	// (WithGrantOffer); offers are its answers so far, by call, and
-	// offering the calls it has been asked about.
+	// (WithGrantOffer); offers are its answers so far, by the permission's
+	// key, and offering the ones it has been asked about.
 	offer    func(context.Context, view.Permission) client.GrantOffer
 	offers   map[string]client.GrantOffer
 	offering map[string]bool
@@ -191,14 +193,11 @@ type Model struct {
 	askFirst string
 	// typingFor is the key of the question or the permission whose reason or
 	// note is being typed. That one stays asked, whatever comes, and when it
-	// goes away the text goes with it (syncAnswer): the person may be typing
-	// on, so the keys go nowhere (hushed) until they pause for the settle after
-	// hushAt, when the line that says so was drawn (hushDrawn) or the last key
-	// was pressed, and the first Enter then still does nothing.
+	// goes away the text goes with it (syncAnswer) and gone says so, in a line
+	// that takes every key until Enter or Esc ends it: the person may be typing
+	// on, however long they pause.
 	typingFor string
-	hushed    bool
-	hushDrawn bool
-	hushAt    time.Time
+	gone      string
 
 	rec  client.Record
 	insp *inspect.Inspector
@@ -281,18 +280,13 @@ type Model struct {
 	// draft is what the input held when a refusal's reason or a note
 	// took it over, given back once the answer is sent or dropped.
 	draft string
-	// panel names the permission or question panel on screen and
-	// panelAt when it was first drawn (panelDrawn); it takes no answer until
-	// settle has passed since on now's clock with no key pressed, so a key the
-	// user was already typing (a y mid-word of a steer) is not taken as the
-	// answer, however long the line. A panel
-	// that comes back from under another screen opens anew. panelGoneTo names
-	// the one the person went to from the list of what is running: they were
-	// not typing in the input, so it does not get the keys pressed too early.
-	panelOn     string
-	panelAt     time.Time
-	panelDrawn  bool
-	panelGoneTo string
+	// seen is what the last frame drew of what is asked (asking), its choices on
+	// the screen, and since when, or since the last key it did not take: a key
+	// is an answer only to that, panelSettle later (mayAnswer).
+	seen struct {
+		key string
+		at  time.Time
+	}
 	panelSettle time.Duration
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
@@ -602,9 +596,53 @@ func questionKeyOf(q agentturn.Question) string {
 	return strings.Join(parts, "\x00")
 }
 
-// permissionKeyOf names a permission: by its call. One whose call ID is used
-// again comes after a run that took the first away, which the view shows.
-func permissionKeyOf(p view.Permission) string { return "p\x00" + p.CallID }
+// permissionKeyOf names a permission, as questionKeyOf does a question.
+func permissionKeyOf(p view.Permission) string {
+	return strings.Join([]string{"p", p.CallID, p.Name, p.Args, p.Question}, "\x00")
+}
+
+// asking names what waits for a key on the conversation, in its step: the line
+// that an answer went away, or the question or the permission asked, being
+// chosen on, having its reason or note typed or its saved grant confirmed, and
+// the rule offered with it. "" for none.
+func (m *Model) asking() string {
+	switch {
+	case m.frozen != nil || m.screen != screenConversation:
+		return ""
+	case m.gone != "":
+		return "gone"
+	}
+	step := fmt.Sprint(m.notingQ, m.refusingQ, m.refusing, m.saving != "")
+	if q, _, ok := m.question(); ok {
+		return questionKeyOf(q) + step
+	}
+	if p, _, ok := m.pending(); ok {
+		return fmt.Sprint(permissionKeyOf(p), p.Subject, m.offers[permissionKeyOf(p)], step)
+	}
+	return ""
+}
+
+// mayAnswer is the one gate of an answer: what is asked now is what the last
+// frame drew, whole, and there was a pause since.
+func (m *Model) mayAnswer() bool {
+	key := m.asking()
+	return key != "" && key == m.seen.key && m.now().Sub(m.seen.at) >= m.panelSettle
+}
+
+// tooEarly takes a key that may not answer what is asked. The pause begins
+// again: a person typing a line as a panel comes may take longer over it than
+// the panel's settle. The key goes on with the line in the input, if there is
+// one; Enter sends nothing.
+func (m *Model) tooEarly(msg tea.KeyPressMsg) tea.Cmd {
+	m.seen.at = m.now()
+	if msg.Code == tea.KeyEnter || m.typingFor != "" || m.gone != "" || m.in.Value() == "" {
+		return nil
+	}
+	m.in.Focus()
+	cmd := m.updateInput(msg)
+	m.relayout()
+	return cmd
+}
 
 // unreplied is the first question of the followed session with no reply
 // yet, whatever is shown.
@@ -636,7 +674,7 @@ func (m *Model) openPermission(key string) (view.Permission, int, bool) {
 		return view.Permission{}, 0, false
 	}
 	for i, p := range m.view.Permissions {
-		if _, decided := m.decided[p.CallID]; !decided && permissionKeyOf(p) == key {
+		if _, decided := m.decided[key]; !decided && permissionKeyOf(p) == key {
 			return p, i, true
 		}
 	}
@@ -646,11 +684,8 @@ func (m *Model) openPermission(key string) (view.Permission, int, bool) {
 // undecided is the first permission of the followed session with no
 // answer yet, with no run going, whatever is shown.
 func (m *Model) undecided() (view.Permission, int, bool) {
-	if m.running() {
-		return view.Permission{}, 0, false
-	}
-	for i, p := range m.view.Permissions {
-		if _, ok := m.decided[p.CallID]; !ok {
+	for _, p := range m.view.Permissions {
+		if p, i, ok := m.openPermission(permissionKeyOf(p)); ok {
 			return p, i, true
 		}
 	}
@@ -708,8 +743,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case treeMsg:
 		return m, m.treeLearned(msg)
 	case offerMsg:
-		if m.offering[msg.callID] {
-			m.offers[msg.callID] = msg.offer
+		if m.offering[msg.key] {
+			m.offers[msg.key] = msg.offer
 			m.relayout()
 		}
 		return m, nil
@@ -831,10 +866,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.refusing != "" {
 			// The reason being typed goes, as Esc would drop it, and the
 			// draft the input held comes back. The rest of it is no answer.
-			m.endAnswerText()
-			m.hush()
+			m.dropAnswerText("")
 		}
-		m.refusing = ""
 		m.err = msg.kind + ": " + msg.err.Error()
 		m.in.Focus()
 		m.relayout()
@@ -932,6 +965,9 @@ func (m *Model) syncQuestions() {
 // gave up, a run took it away), and says so in a line. The text is that one's
 // alone: it does not go to another, nor to the agent.
 func (m *Model) syncAnswer() {
+	if _, _, asked := m.unreplied(); asked {
+		m.saving = "" // the confirmation was another panel's
+	}
 	what, open := "", false
 	switch {
 	case m.refusing != "":
@@ -946,28 +982,30 @@ func (m *Model) syncAnswer() {
 	if open {
 		return
 	}
-	lost := "nothing was sent"
+	m.dropAnswerText("the " + what + " went away: ")
+}
+
+// dropAnswerText drops the reason or the note being typed, and has a line say
+// so, after why, which Enter or Esc ends.
+func (m *Model) dropAnswerText(why string) {
+	m.gone = why + "nothing was sent"
 	if strings.TrimSpace(m.in.Value()) != "" {
-		lost = "what you typed was not sent"
+		m.gone = why + "what you typed was not sent"
 	}
 	m.refusing, m.refusingQ, m.notingQ = "", false, false
 	m.endAnswerText()
-	m.err = "the " + what + " went away: " + lost
-	m.hush()
 }
 
-// hush has the keys of a person who may be typing on for an answer that is no
-// longer asked go nowhere (typingFor).
-func (m *Model) hush() { m.hushed, m.hushDrawn, m.hushAt = true, false, m.now() }
-
-// typingOn is whether a key or a paste comes from a person who is still typing
-// for the answer that went away, which holds until they pause.
-func (m *Model) typingOn() bool {
-	if !m.hushed || m.panelSettle <= 0 || m.hushDrawn && m.now().Sub(m.hushAt) >= m.panelSettle {
-		return false
+// errLine is the line over the run line: that an answer went away, with the keys
+// that end it where they do, else the last error; "" for neither.
+func (m *Model) errLine() string {
+	switch {
+	case m.gone == "":
+		return m.err
+	case m.screen != screenConversation || m.frozen != nil:
+		return m.gone
 	}
-	m.hushAt = m.now()
-	return true
+	return m.gone + " (enter or esc to go on)"
 }
 
 // syncPermissions forgets answers and offers for calls no longer out:
@@ -978,17 +1016,17 @@ func (m *Model) syncPermissions() {
 	}
 	out := map[string]bool{}
 	for _, p := range m.view.Permissions {
-		out[p.CallID] = true
+		out[permissionKeyOf(p)] = true
 	}
-	for id := range m.decided {
-		if !out[id] {
-			delete(m.decided, id)
+	for key := range m.decided {
+		if !out[key] {
+			delete(m.decided, key)
 		}
 	}
-	for id := range m.offering {
-		if !out[id] {
-			delete(m.offering, id)
-			delete(m.offers, id)
+	for key := range m.offering {
+		if !out[key] {
+			delete(m.offering, key)
+			delete(m.offers, key)
 		}
 	}
 	if !out[m.saving] {
@@ -1000,10 +1038,10 @@ func (m *Model) syncPermissions() {
 // permission: past it, the panel offers only "once".
 const offerTimeout = 2 * time.Second
 
-// offerMsg is the grant the host offers for the permission of callID.
+// offerMsg is the grant the host offers for the permission of this key.
 type offerMsg struct {
-	callID string
-	offer  client.GrantOffer
+	key   string
+	offer client.GrantOffer
 }
 
 // askOffers asks the host, off the program's goroutine, for the grant it
@@ -1015,15 +1053,16 @@ func (m *Model) askOffers() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, p := range m.view.Permissions {
-		if m.offering[p.CallID] {
+		key := permissionKeyOf(p)
+		if m.offering[key] {
 			continue
 		}
-		m.offering[p.CallID] = true
+		m.offering[key] = true
 		fn, ctx := m.offer, m.ctx
 		cmds = append(cmds, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(ctx, offerTimeout)
 			defer cancel()
-			return offerMsg{callID: p.CallID, offer: fn(ctx, p)}
+			return offerMsg{key: key, offer: fn(ctx, p)}
 		})
 	}
 	return tea.Batch(cmds...)
@@ -1194,6 +1233,16 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case screenChildren:
 		return m.childrenKey(msg)
 	}
+	if m.gone != "" && m.frozen == nil {
+		// Enter or Esc ends the line, and does nothing else; no other key
+		// does anything.
+		if !m.mayAnswer() || msg.Code != tea.KeyEnter && msg.Code != tea.KeyEscape {
+			return m, m.tooEarly(msg)
+		}
+		m.gone = ""
+		m.relayout()
+		return m, nil
+	}
 	if m.frozen == nil {
 		if cmd, ok := m.completionKey(msg); ok {
 			return m, cmd
@@ -1237,17 +1286,9 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+g" {
 		return m, m.editInput()
 	}
-	if m.typingOn() {
-		return m, nil
-	}
-	if m.hushed {
-		m.hushed = false
-		if msg.Code == tea.KeyEnter {
-			return m, nil // the Enter of the text that went away
-		}
-	}
-	if m.settling() {
-		return m, m.keyBeforeSettle(msg)
+	// What goes on to a reason or a note is no answer until Enter.
+	if text := m.typingFor != "" && (msg.Code != tea.KeyEnter || isNewlineKey(msg)); !text && !unsaved && m.asking() != "" && !m.mayAnswer() {
+		return m, m.tooEarly(msg)
 	}
 	if m.isPasteKey(msg) {
 		return m, m.pasteAttachment(readClipboard)
@@ -1299,10 +1340,9 @@ func (m *Model) newline() tea.Cmd { return m.updateInput(tea.PasteMsg{Content: "
 // a question or a permission waits for one the input is blurred and takes
 // nothing, until a refusal's reason is being typed.
 func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
-	if !m.typing() || m.typingOn() {
+	if !m.typing() || m.gone != "" {
 		return nil
 	}
-	m.hushed = false
 	return m.updateInput(msg)
 }
 
@@ -1326,7 +1366,7 @@ func (m *Model) permissionKey(msg tea.KeyPressMsg, p view.Permission) (tea.Model
 			verdict := m.refusing
 			m.endAnswerText()
 			m.refusing = ""
-			return m.decide(client.CallAnswer{CallID: p.CallID, Verdict: verdict, Reason: reason})
+			return m.decide(p, client.CallAnswer{Verdict: verdict, Reason: reason})
 		case tea.KeyEscape:
 			m.endAnswerText()
 			m.refusing = ""
@@ -1335,37 +1375,37 @@ func (m *Model) permissionKey(msg tea.KeyPressMsg, p view.Permission) (tea.Model
 		}
 		return m, m.updateInput(msg)
 	}
-	offer := m.offers[p.CallID]
-	if m.saving == p.CallID {
+	key := permissionKeyOf(p)
+	offer := m.offers[key]
+	if m.saving == key {
 		// The confirmation of a saved grant: Enter makes it, any other
 		// key goes back to the panel, answering nothing.
 		m.saving = ""
 		if msg.Code == tea.KeyEnter && offer.Rule != "" && offer.Saved {
-			return m.decide(client.CallAnswer{CallID: p.CallID, Verdict: client.VerdictApprove, Grant: client.GrantSaved, Rule: offer.Rule})
+			return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove, Grant: client.GrantSaved, Rule: offer.Rule})
 		}
 		m.relayout()
 		return m, nil
 	}
-	m.saving = ""
 	switch msg.String() {
 	case "y", "Y":
-		return m.decide(client.CallAnswer{CallID: p.CallID, Verdict: client.VerdictApprove})
+		return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove})
 	case "a":
 		if offer.Rule != "" {
-			return m.decide(client.CallAnswer{CallID: p.CallID, Verdict: client.VerdictApprove, Grant: client.GrantSession, Rule: offer.Rule})
+			return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove, Grant: client.GrantSession, Rule: offer.Rule})
 		}
 	case "A":
 		if offer.Rule != "" && offer.Saved {
-			m.saving = p.CallID
+			m.saving = key
 			m.relayout()
 		}
 	case "n", "N":
 		m.refusing = client.VerdictRefuse
-		m.beginAnswerText(permissionKeyOf(p))
+		m.beginAnswerText(key)
 		m.relayout()
 	case "s", "S":
 		m.refusing = client.VerdictStop
-		m.beginAnswerText(permissionKeyOf(p))
+		m.beginAnswerText(key)
 		m.relayout()
 	}
 	return m, nil
@@ -1446,17 +1486,18 @@ func (m *Model) reply(q agentturn.Question, r agenttool.Answer) (tea.Model, tea.
 	}
 }
 
-// decide records the answer to the permission asked, and once every
+// decide records the answer a to the permission p, and once every
 // permission out has one, sends them all.
-func (m *Model) decide(a client.CallAnswer) (tea.Model, tea.Cmd) {
-	m.decided[a.CallID] = a
+func (m *Model) decide(p view.Permission, a client.CallAnswer) (tea.Model, tea.Cmd) {
+	a.CallID = p.CallID
+	m.decided[permissionKeyOf(p)] = a
 	if _, _, more := m.pending(); more {
 		m.relayout()
 		return m, nil
 	}
 	var answers []client.CallAnswer
 	for _, p := range m.view.Permissions {
-		answers = append(answers, m.decided[p.CallID])
+		answers = append(answers, m.decided[permissionKeyOf(p)])
 	}
 	m.err = ""
 	cmd := m.intend("answer", client.Answer{Calls: answers})
@@ -1504,9 +1545,6 @@ func (m *Model) layoutParts(fill bool) {
 	if !m.ready {
 		return
 	}
-	if m.screen != screenConversation {
-		m.panelOn = "" // it opens anew with the conversation
-	}
 	atBottom := m.vp.AtBottom() || m.drawn != m.screen
 	if m.drawn == screenConversation && m.screen != screenConversation {
 		m.convOff, m.convBottom = m.vp.YOffset(), m.vp.AtBottom()
@@ -1528,7 +1566,7 @@ func (m *Model) layoutParts(fill bool) {
 	if m.screen == screenConversation {
 		used += len(pane)
 	}
-	if m.err != "" {
+	if m.errLine() != "" {
 		used++
 	}
 	used += len(m.openLines()) + len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
@@ -1592,19 +1630,8 @@ func (m *Model) layoutParts(fill bool) {
 	}
 	m.reveal = false
 	m.drawn = m.screen
-	askedQ, _, asking := m.question()
-	askedP, _, permitting := m.pending()
-	on := ""
-	switch {
-	case asking:
-		on = questionKeyOf(askedQ)
-	case permitting:
-		on = permissionKeyOf(askedP)
-	}
-	if on != m.panelOn {
-		m.panelOn, m.panelAt, m.panelDrawn = on, m.now(), false
-		m.saving = "" // the confirmation was the other panel's
-	}
+	_, _, asking := m.question()
+	_, _, permitting := m.pending()
 	if (asking && !m.refusingQ && !m.notingQ) || (!asking && permitting && m.refusing == "") {
 		m.in.Blur()
 	} else {
@@ -1663,14 +1690,14 @@ func (m *Model) panel() string {
 	if p.MayHaveRun {
 		b.WriteString("\n  " + warnStyle.Render("it was started before it was held, and may have run"))
 	}
-	o := m.offers[p.CallID]
+	o := m.offers[permissionKeyOf(p)]
 	o.Rule = cutField(panelText(o.Rule), w)
 	switch {
 	case m.refusing == client.VerdictRefuse:
 		b.WriteString("\n  Reason for refusing (optional), Enter to refuse, Esc to go back")
 	case m.refusing == client.VerdictStop:
 		b.WriteString("\n  Reason for refusing and stopping the run (optional), Enter to refuse, Esc to go back")
-	case m.saving == p.CallID:
+	case m.saving == permissionKeyOf(p):
 		b.WriteString("\n  " + warnStyle.Render("Save "+o.Rule+" beyond this session?"))
 		b.WriteString("\n  Enter saves it and approves the call; any other key goes back")
 	default:
@@ -1792,7 +1819,16 @@ func (m *Model) View() tea.View {
 }
 
 // frame is the screen's content.
+//
+// It changes nothing but the notes of what it drew: m.lines, m.inputY and
+// m.seen, the panel whose choices are on the screen.
 func (m *Model) frame() string {
+	seen := ""
+	defer func() {
+		if seen != m.seen.key {
+			m.seen.key, m.seen.at = seen, m.now()
+		}
+	}()
 	if !m.ready {
 		return "starting..."
 	}
@@ -1809,17 +1845,16 @@ func (m *Model) frame() string {
 	}
 	if p := m.panel(); p != "" {
 		parts = append(parts, p)
-		if !m.panelDrawn {
-			m.panelDrawn, m.panelAt = true, m.now()
-		}
 	}
-	if m.err != "" {
+	if line := m.errLine(); line != "" {
 		// An error's text is a provider's, a tool's or a controller's, on
 		// the one row relayout gave it.
-		parts = append(parts, errStyle.Render(truncate(view.CleanLine(m.err), m.width)))
-		if m.hushed && !m.hushDrawn {
-			m.hushDrawn, m.hushAt = true, m.now()
-		}
+		parts = append(parts, errStyle.Render(truncate(view.CleanLine(line), m.width)))
+	}
+	// What is asked is drawn when the parts so far, which end with its choices,
+	// are on the screen.
+	if strings.Count(strings.Join(parts, "\n"), "\n") < m.height {
+		seen = m.asking()
 	}
 	// A blank line keeps the run line off what is above it.
 	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
@@ -2005,29 +2040,3 @@ func (m *Model) endAnswerText() {
 // longer than the gap between two keys of a word, shorter than reading
 // the question.
 const defaultPanelSettle = 500 * time.Millisecond
-
-// settling reports whether a permission or question panel is on screen,
-// waiting for y or n, and drawn less than the settle ago, or not yet. A
-// reason or a note being typed into the input is not a panel's key.
-func (m *Model) settling() bool {
-	if m.panelOn == "" || m.panelSettle <= 0 || m.refusing != "" || m.refusingQ || m.notingQ {
-		return false
-	}
-	return !m.panelDrawn || m.now().Sub(m.panelAt) < m.panelSettle
-}
-
-// keyBeforeSettle keeps a key pressed as a panel opens with the input
-// line, where the user was typing it; Enter sends nothing, so the line
-// waits for the panel's answer. A person who came from the list of what is
-// running (panelGoneTo) was typing nothing: the key goes nowhere. The panel
-// waits for a pause: the settle counts from the last such key.
-func (m *Model) keyBeforeSettle(msg tea.KeyPressMsg) tea.Cmd {
-	m.panelAt = m.now()
-	if msg.Code == tea.KeyEnter || isNewlineKey(msg) || m.panelGoneTo == m.panelOn {
-		return nil
-	}
-	m.in.Focus()
-	cmd := m.updateInput(msg)
-	m.relayout()
-	return cmd
-}

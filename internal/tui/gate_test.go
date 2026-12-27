@@ -1,0 +1,279 @@
+package tui_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ChristopherDavenport/agentturn"
+
+	"github.com/ChristopherDavenport/agentconsole/client"
+	"github.com/ChristopherDavenport/agentconsole/internal/tui"
+	"github.com/ChristopherDavenport/agentconsole/view"
+)
+
+// The gate of an answer (mayAnswer): a key answers only what the last frame drew
+// whole, in the step it drew it in, after a pause.
+
+// rv is a model driven by hand, synchronously: every command runs at once.
+type rv struct {
+	t     *testing.T
+	m     *tui.Model
+	ctl   *intents
+	clock *fakeClock
+}
+
+func newRV(t *testing.T, size bool, opts ...tui.Option) *rv {
+	a := newViewApp(t, &handSource{}, (&intents{}).act)
+	ctl := &intents{}
+	clock := &fakeClock{now: time.Now()}
+	a.mu.Lock()
+	m := tui.New(a.ctx, a.record, &handSource{}, ctl.act, append([]tui.Option{tui.WithPanelSettle(time.Second), tui.WithClock(clock.Now)}, opts...)...)
+	a.mu.Unlock()
+	r := &rv{t: t, m: m, ctl: ctl, clock: clock}
+	if size {
+		r.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	}
+	return r
+}
+
+func (r *rv) send(msg tea.Msg) {
+	_, cmd := r.m.Update(msg)
+	r.run(cmd)
+}
+
+func (r *rv) run(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case msg := <-done:
+		switch msg := msg.(type) {
+		case nil:
+		case tea.BatchMsg:
+			for _, c := range msg {
+				r.run(c)
+			}
+		default:
+			if strings.Contains(fmt.Sprintf("%T", msg), "spinner") || strings.Contains(fmt.Sprintf("%T", msg), "Blink") {
+				return
+			}
+			r.send(msg)
+		}
+	case <-time.After(300 * time.Millisecond): // a tick or a wait: left
+	}
+}
+
+func (r *rv) keys(s string) {
+	for _, c := range s {
+		if c == '\r' {
+			r.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+			continue
+		}
+		r.send(tea.KeyPressMsg{Code: c, Text: string(c)})
+	}
+}
+
+func (r *rv) draw() string { return ansi.Strip(r.m.View().Content) }
+
+// none fails the test when anything was sent.
+func (r *rv) none(when string) {
+	r.t.Helper()
+	if n := r.ctl.count(); n != 0 {
+		r.t.Fatalf("%s: sent %+v", when, r.ctl.next(r.t, 1))
+	}
+}
+
+func perm(id, args string) view.Permission {
+	return view.Permission{CallID: id, Name: "rm", Args: args, Question: "approval required"}
+}
+
+// Nothing is answered before the terminal has a size, or while it has none.
+func TestNoKeyAnswersBeforeTheFirstFrame(t *testing.T) {
+	for _, zero := range []bool{false, true} {
+		for name, mod := range map[string]view.Model{
+			"a question":   {Questions: []agentturn.Question{*asksAbout("q1", "c1")}},
+			"a permission": {Permissions: []view.Permission{perm("c1", `{"path":"/"}`)}},
+		} {
+			r := newRV(t, false)
+			if zero {
+				r.send(tea.WindowSizeMsg{})
+			}
+			r.send(tui.ModelMsg{Model: mod})
+			for range 3 {
+				r.draw()
+				r.clock.Add(2 * time.Second)
+				r.keys("yn\ry")
+			}
+			r.none(name + " never drawn")
+			r.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+			r.keys("y")
+			r.none(name + " not drawn yet")
+			r.draw()
+			r.clock.Add(2 * time.Second)
+			r.keys("y")
+			r.ctl.next(t, 1)
+		}
+	}
+}
+
+// The confirmation of a saved rule is a step of its own: drawn, and after a pause.
+func TestASavedRuleIsConfirmedOnlyWhereItWasDrawn(t *testing.T) {
+	r := newRV(t, true, tui.WithGrantOffer(func(context.Context, view.Permission) client.GrantOffer {
+		return client.GrantOffer{Rule: "bash(*)", Saved: true}
+	}))
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("A\r")
+	r.clock.Add(2 * time.Second)
+	r.keys("\r")
+	r.none("the confirmation not drawn")
+	if s := r.draw(); !strings.Contains(s, "Save bash(*)") {
+		t.Fatalf("no confirmation:\n%s", s)
+	}
+	r.keys("\r")
+	r.none("the confirmation just drawn")
+	r.clock.Add(2 * time.Second)
+	r.keys("\r")
+	if a, ok := r.ctl.next(t, 1).(client.Answer); !ok || a.Calls[0].Grant != client.GrantSaved || a.Calls[0].CallID != "c1" {
+		t.Errorf("sent %+v", a)
+	}
+}
+
+// A choice offered since the frame is none yet: the key pressed as the rule
+// arrives was not pressed for it.
+func TestAKeyIsNoAnswerToAChoiceThatJustCame(t *testing.T) {
+	offered := make(chan struct{})
+	r := newRV(t, true, tui.WithGrantOffer(func(context.Context, view.Permission) client.GrantOffer {
+		<-offered
+		return client.GrantOffer{Rule: "bash(*)"}
+	}))
+	_, cmd := r.m.Update(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	close(offered)
+	r.run(cmd)
+	r.keys("a")
+	r.none("the rule not drawn")
+	if s := r.draw(); !strings.Contains(s, "always bash(*)") {
+		t.Fatalf("the rule is not offered:\n%s", s)
+	}
+	r.clock.Add(2 * time.Second)
+	r.keys("a")
+	r.ctl.next(t, 1)
+}
+
+// A permission of the same call ID with no run seen between.
+func TestOtherArgumentsUnderOneIDAreAnotherPermission(t *testing.T) {
+	r := newRV(t, true)
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{"path":"build"}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{"path":"/"}`)}}})
+	r.keys("y") // not drawn
+	if r.ctl.count() != 0 {
+		t.Errorf("a y for the first approved the second: %+v", r.ctl.next(t, 1))
+	}
+}
+
+// An answer given is not that of a later permission of the ID.
+func TestAnAnswerIsNotALaterPermissions(t *testing.T) {
+	r := newRV(t, true)
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{"path":"build"}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("y")
+	r.ctl.next(t, 1)
+	r.send(tui.IntentDone("answer", nil))
+	// A reset of the record: no run seen, another call under the ID and one more.
+	r.send(tui.ModelMsg{Model: view.Model{Turn: view.Turn{RunID: "other"}, Permissions: []view.Permission{perm("c1", `{"path":"/"}`), perm("c2", `{}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("y")
+	if r.ctl.count() > 1 {
+		t.Errorf("the second answer: %+v", r.ctl.next(t, 2))
+	}
+}
+
+// Redraws and a resize do not begin the settle again, nor end it early.
+func TestRedrawsNeitherRestartNorEndThePause(t *testing.T) {
+	r := newRV(t, true)
+	q := view.Model{Questions: []agentturn.Question{*asksAbout("q1", "c1")}}
+	r.send(tui.ModelMsg{Model: q})
+	r.draw()
+	for i := range 5 {
+		r.clock.Add(300 * time.Millisecond)
+		q.Open = []view.Open{{Kind: "task", ID: "t", CallID: "x", What: fmt.Sprint("out ", i)}}
+		r.send(tui.ModelMsg{Model: q})
+		r.send(tea.WindowSizeMsg{Width: 90 + i, Height: 30})
+		r.draw()
+	}
+	r.keys("y")
+	if r.ctl.count() != 1 {
+		t.Errorf("after 1.5s of redraws a y is no answer:\n%s", r.draw())
+	}
+	// And early:
+	r2 := newRV(t, true)
+	r2.send(tui.ModelMsg{Model: q})
+	r2.draw()
+	r2.clock.Add(400 * time.Millisecond)
+	r2.send(tea.WindowSizeMsg{Width: 80, Height: 20})
+	r2.draw()
+	r2.keys("y")
+	if r2.ctl.count() != 0 {
+		t.Errorf("a resize ended the settle")
+	}
+}
+
+// A paste is no answer, as the panel comes or once it settled, and is not sent.
+func TestAPasteIsNoAnswer(t *testing.T) {
+	r := newRV(t, true)
+	r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{*asksAbout("q1", "c1")}}})
+	r.draw()
+	r.send(tea.PasteMsg{Content: "y\ny\n"})
+	r.clock.Add(2 * time.Second)
+	r.send(tea.PasteMsg{Content: "y\n"})
+	r.keys("\r")
+	if r.ctl.count() != 0 {
+		t.Errorf("a paste answered or was sent: %+v", r.ctl.next(t, 1))
+	}
+}
+
+// A note typed for one question, a pause to think, and typing on.
+func TestTheRestOfANoteGoesNowhereAfterAPause(t *testing.T) {
+	r := newRV(t, true)
+	q1, q2 := *asksAbout("q1", "c1"), *asksAbout("q2", "c2")
+	r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q1, q2}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("aonly in the build dir, ")
+	r.draw()
+	r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q2}}}) // q1 was answered elsewhere
+	r.draw()
+	r.clock.Add(1100 * time.Millisecond) // the person thinks, eyes on the keys
+	r.keys("and say why\r")
+	if r.ctl.count() != 0 {
+		t.Errorf("the rest of the note answered the next question: %+v", r.ctl.next(t, 1))
+	}
+	// And with no other question: the rest goes to the input, and Enter sends it.
+	r = newRV(t, true)
+	r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q1}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("aonly in the build dir, ")
+	r.send(tui.ModelMsg{Model: view.Model{}})
+	r.draw()
+	r.clock.Add(1100 * time.Millisecond)
+	r.keys("then delete the rest\r")
+	if r.ctl.count() != 0 {
+		t.Errorf("the rest of the note went to the agent: %+v", r.ctl.next(t, 1))
+	}
+}

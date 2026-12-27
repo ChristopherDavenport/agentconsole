@@ -153,6 +153,7 @@ func TestHasteOnTheWayToAQuestionAnswersNothing(t *testing.T) {
 			a.waitFor("the question", has("Question (1/"))
 			clock.Add(time.Minute)
 			at(a, "one")
+			a.setBlind(true)
 			haste := func(when string) {
 				t.Helper()
 				for _, k := range []string{"enter", "y", "a", "n", "enter"} {
@@ -168,6 +169,7 @@ func TestHasteOnTheWayToAQuestionAnswersNothing(t *testing.T) {
 			haste("before it was drawn")
 			clock.Add(time.Minute)
 			haste("a minute on, still not drawn")
+			a.setBlind(false)
 			s := a.screen()
 			if !strings.Contains(s, "[y] allow") || strings.Contains(s, "Reason for") || !strings.Contains(s, "> say something") {
 				t.Fatalf("the question as it is first drawn:\n%s", s)

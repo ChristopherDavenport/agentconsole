@@ -202,6 +202,7 @@ func deferAll(reason string) func(context.Context, agentturn.ToolCallInfo) (*age
 // time, and the commands the model returns run on goroutines whose results
 // come back as messages, as the program does.
 type app struct {
+	blind  bool // draws nothing by itself, only when a test reads the screen
 	ctl    *agentkit.Control
 	record client.Record
 	t      *testing.T
@@ -355,13 +356,17 @@ func newAppRecord(t *testing.T, start starter, build func(context.Context, *sess
 	return a
 }
 
-// send applies a message, then runs the command it returned.
+// send applies a message and draws, as the program does after each, then runs
+// the command it returned.
 func (a *app) send(msg tea.Msg) {
 	a.mu.Lock()
 	if _, ok := msg.(tea.QuitMsg); ok {
 		a.quit = true
 	}
 	_, cmd := a.m.Update(msg)
+	if !a.blind {
+		a.m.View()
+	}
 	a.mu.Unlock()
 	a.run(cmd)
 }
@@ -553,4 +558,11 @@ func all(cs ...func(string) bool) func(string) bool {
 
 func cfgWith(m ...step) agentturn.Config {
 	return agentturn.Config{ModelName: "scripted", Model: &script{responses: m}}
+}
+
+// setBlind has the app draw nothing by itself, only when a test reads the screen.
+func (a *app) setBlind(blind bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.blind = blind
 }

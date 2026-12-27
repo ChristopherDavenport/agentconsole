@@ -21,16 +21,17 @@ versions may break the API.
 - Enter on an agent that waits for your answer goes from the list to its
   question, in the live conversation, ahead of the other open ones (to the
   first open one when none is known to be the agent's); Esc leaves it for the
-  first. The list's line of keys says so on such a row. A question or
-  permission takes no key before it was drawn, however late that is, and one
-  that comes back from under another screen settles again.
+  first. The list's line of keys says so on such a row.
+- A key answers a question or a permission only as the last frame drew it, its
+  choices included, and after a pause: not before the terminal has a size, not
+  under other arguments than were drawn, and not in the confirmation of a saved
+  rule before that was drawn, each of which a key pressed ahead could do.
 - A reason or a note being typed is for the question or the permission it was
   begun for. When that one goes away by itself (answered elsewhere, its call
   gave up, a run began) the text goes with it and a line says that it was not
-  sent; before, Enter sent it to the next question, or to the agent as a
-  prompt. A question that comes while a permission's reason is typed waits for
-  it, one whose ID is used again is a new one, and a panel takes an answer only
-  after a pause in the typing.
+  sent, which takes every key until Enter or Esc ends it; before, Enter sent
+  the text to the next question, or to the agent as a prompt. A question that
+  comes while a permission's reason is typed waits for it.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and
   the rows under it say a call as the call's own row does, and give way to
   the Ctrl-X list while that is open. A call working in
