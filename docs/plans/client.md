@@ -2824,6 +2824,12 @@ list became; where the two differ, that one holds.
   call with no output as the call's own row says it, else "quiet 3m", else
   what it said last in the run, quoted. All are read off the child's own
   entries as the follow brings them (`childFacts`), and no more is kept.
+- **A label names the conversation only where that tells rows apart.** A
+  host's label "agent · conversation" (the last " · " parts it) is the agent
+  alone, unless the list, its counted rows included, has another conversation
+  of the agent: then the first 8 runes of each conversation, or as many as
+  differ, and a narrow column cuts the agent before them. The tree and the
+  banner keep the host's whole label.
 - **The order**: what goes before what rests; of what goes, those that wait
   for an answer first, then the longest going; of what rests, the newest
   activity first, three shown and the others counted, with the cursor

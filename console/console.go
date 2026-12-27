@@ -146,8 +146,10 @@ func WithToolRenderers(rs toolview.Renderers) Option {
 
 // WithChildLabel names the peers and sub-agents the client lists (Ctrl-X)
 // and shows in the tree and the banner: fn returns the host's name for the
-// session a link names, or "" for the client's own. It runs on the
-// program's goroutine, at each layout, so it returns promptly.
+// session a link names, or "" for the client's own. A name in two parts,
+// "agent · conversation", is the agent alone in the list, unless another
+// conversation of that agent is in it. It runs on the program's goroutine,
+// at each layout, so it returns promptly.
 func WithChildLabel(fn func(view.Link) string) Option {
 	return func(c *config) { c.childLabel = fn }
 }

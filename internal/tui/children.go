@@ -60,8 +60,10 @@ const (
 )
 
 // WithChildLabel sets the host's name for a child, "" for none, which the
-// list, the tree and the banner of its view use. fn runs on the program's
-// goroutine, at each layout, and must return promptly.
+// list, the tree and the banner of its view use; the list leaves out the
+// conversation of an "agent · conversation" that is the agent's only one there
+// (rowLabels). fn runs on the program's goroutine, at each layout, and must
+// return promptly.
 func WithChildLabel(fn func(view.Link) string) Option {
 	return func(m *Model) { m.childName = fn }
 }
@@ -564,6 +566,89 @@ func (m *Model) childLabel(l view.Link, calls map[string]view.Call) string {
 	return "session " + shortID(l.Session)
 }
 
+// rowLabel is the name of a row of the list, and which conversation of that
+// name's it is, "" where no other row has the name.
+type rowLabel struct{ name, conv string }
+
+func (l rowLabel) String() string {
+	if l.conv == "" {
+		return l.name
+	}
+	return l.name + convSep + l.conv
+}
+
+// fit is the label cut to n columns: the name gives way before the
+// conversation, which is what tells it from the other rows of the name.
+func (l rowLabel) fit(n int) string {
+	if room := n - lipgloss.Width(convSep+l.conv); l.conv != "" && room >= textLeast/2 {
+		return fitted(l.name, room) + convSep + l.conv
+	}
+	return fitted(l.String(), n)
+}
+
+// convSep is what a host puts between an agent's name and its conversation's
+// in a child's label.
+const convSep = " · "
+
+// rowLabels are the names of the list's rows. A host's label of an agent and
+// its conversation ("reviewer · c8283917d1…") is the agent alone, unless the
+// list has another conversation of that agent: then as much of each
+// conversation's name as tells them apart, and no less than an id's short form.
+func (m *Model) rowLabels(list []childEntry) []rowLabel {
+	labels, calls := make([]rowLabel, len(list)), callsOf(m.parentModel())
+	convs := map[string][]string{}
+	for i, c := range list {
+		if c.call != nil {
+			labels[i].name = view.CleanLine(c.call.Name)
+			continue
+		}
+		labels[i].name = m.childLabel(c.link, calls)
+		host := m.hostLabel(c.link)
+		if at := strings.LastIndex(host, convSep); at > 0 {
+			name, conv := host[:at], host[at+len(convSep):]
+			labels[i] = rowLabel{name, conv}
+			if !slices.Contains(convs[name], conv) {
+				convs[name] = append(convs[name], conv)
+			}
+		}
+	}
+	short := map[string]int{}
+	for name, all := range convs {
+		short[name] = apart(all)
+	}
+	for i, l := range labels {
+		if l.conv != "" {
+			labels[i].conv = firstRunes(l.conv, short[l.name])
+		}
+	}
+	return labels
+}
+
+// apart is how many of their first runes tell names, each different, apart: 8
+// (shortID) or more, and 0 for a name alone.
+func apart(names []string) int {
+	if len(names) < 2 {
+		return 0
+	}
+	for n := 8; ; n++ {
+		seen := map[string]bool{}
+		for _, s := range names {
+			seen[firstRunes(s, n)] = true
+		}
+		if len(seen) == len(names) {
+			return n
+		}
+	}
+}
+
+// firstRunes is the first n runes of s.
+func firstRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
 // callsOf are mod's calls by their ID.
 func callsOf(mod view.Model) map[string]view.Call {
 	out := map[string]view.Call{}
@@ -848,15 +933,7 @@ func (m *Model) clickChild(line int) tea.Cmd {
 func (m *Model) renderChildren() (string, int) {
 	list, closed := m.childList()
 	cur, line := m.childCursor(list), 0
-	pal, calls := m.pal.or(), callsOf(m.parentModel())
-	labels := make([]string, len(list))
-	for i, c := range list {
-		if c.call != nil {
-			labels[i] = view.CleanLine(c.call.Name)
-		} else {
-			labels[i] = m.childLabel(c.link, calls)
-		}
-	}
+	pal, labels := m.pal.or(), m.rowLabels(list)
 	going := len(slices.DeleteFunc(slices.Clone(list), func(c childEntry) bool { return !c.going }))
 	heading := "running now"
 	switch {
@@ -921,11 +998,11 @@ type runningCols struct{ label, about, at int }
 // runningColsOf lays out rows in width. The label and the time stay; what a row is
 // at gives way first, but for an answer it waits for, which what it is about gives
 // way to.
-func runningColsOf(rows []childEntry, labels []string, width int) runningCols {
+func runningColsOf(rows []childEntry, labels []rowLabel, width int) runningCols {
 	var c runningCols
 	waits, about := 0, 0
 	for i, r := range rows {
-		c.label = max(c.label, min(lipgloss.Width(labels[i]), labelMost))
+		c.label = max(c.label, min(lipgloss.Width(labels[i].String()), labelMost))
 		c.at = max(c.at, lipgloss.Width(r.state))
 		about = max(about, lipgloss.Width(r.about))
 		if r.waits {
@@ -948,12 +1025,12 @@ func runningColsOf(rows []childEntry, labels []string, width int) runningCols {
 }
 
 // runningRow is the row of what goes.
-func runningRow(mark, label string, c childEntry, cols runningCols, width int) string {
+func runningRow(mark string, label rowLabel, c childEntry, cols runningCols, width int) string {
 	took := ""
 	if c.took > 0 || c.about != "" {
 		took = briefly(c.took)
 	}
-	out := mark + padded(fitted(label, cols.label), cols.label) + "  "
+	out := mark + padded(label.fit(cols.label), cols.label) + "  "
 	if cols.about > 0 {
 		out += padded(fitted(c.about, cols.about), cols.about) + "  "
 	}
@@ -990,13 +1067,10 @@ func briefly(d time.Duration) string {
 
 // childRow is the row of a child that rests, cut to width: the label is cut to keep the
 // state.
-func childRow(mark, label, state string, width int) string {
+func childRow(mark string, label rowLabel, state string, width int) string {
 	if state != "" {
 		state = "   " + state
 	}
 	room := width - lipgloss.Width(mark) - lipgloss.Width(state)
-	if lipgloss.Width(label) > room {
-		label = truncate(label, max(room-1, 1)) + "…"
-	}
-	return truncate(mark+label+state, width)
+	return truncate(mark+label.fit(max(room, 2))+state, width)
 }

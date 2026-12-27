@@ -445,3 +445,47 @@ func TestAnAgentsWordsStayOnItsRow(t *testing.T) {
 		})
 	}
 }
+
+// An agent's conversation is named only where the list has another of the same
+// agent, as short as tells them apart, and the agent's name gives way to it.
+func TestARowNamesItsConversationOnlyAmongOthers(t *testing.T) {
+	now := time.Now()
+	host := WithChildLabel(func(l view.Link) string { return l.SpawnID })
+	for _, c := range []struct {
+		name   string
+		labels []string
+		width  int
+		want   []string
+	}{
+		{"one each", []string{"reviewer · c8283917d1", "worker · main", "memory pass"}, 80,
+			[]string{"reviewer  ", "worker  ", "memory pass  "}},
+		{"two of one", []string{"reviewer · c8283917d1", "reviewer · main", "worker · c8283917d1"}, 80,
+			[]string{"reviewer · c8283917  ", "reviewer · main  ", "worker  "}},
+		{"alike at first", []string{"reviewer · round-2-first", "reviewer · round-2-second"}, 80,
+			[]string{"reviewer · round-2-f  ", "reviewer · round-2-s  "}},
+		{"a long name", []string{"made-by-definition-reviewer · c8283917d1", "made-by-definition-reviewer · ca128d00d1"}, 80,
+			[]string{"made-by-defi… · c8283917  ", "made-by-defi… · ca128d00  "}},
+		{"another generation", []string{"scout · main", "scout (2) · main"}, 80, []string{"scout  ", "scout (2)  "}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Going, and at rest: the names are the same.
+			for _, ended := range []time.Time{{}, now} {
+				m := &Model{now: func() time.Time { return now }, childFacts: map[string]childFacts{}}
+				host(m)
+				for i, l := range c.labels {
+					m.view.Links = append(m.view.Links, view.Link{Rel: agentsession.RelSubsession, Session: itoa(i), SpawnID: l, Time: now})
+					m.childFacts[itoa(i)] = childFacts{run: view.Run{Started: now.Add(-time.Second), Ended: ended}, last: now}
+				}
+				lines := strings.Split(drawn(m, c.width), "\n")
+				lines = lines[len(lines)-len(c.want):]
+				for i, want := range c.want {
+					if ended.IsZero() || c.name != "a long name" {
+						if got := lines[i][len(lines[i])-len(strings.TrimLeft(lines[i], "▶ ")):]; !strings.HasPrefix(got, want) {
+							t.Errorf("row %d is %q, want %q first", i, lines[i], want)
+						}
+					}
+				}
+			}
+		})
+	}
+}

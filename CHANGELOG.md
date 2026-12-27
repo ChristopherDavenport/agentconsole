@@ -15,7 +15,9 @@ versions may break the API.
   first), the call it makes, that it is quiet, or what it said last, quoted.
   Work a call left in the background has a row too, and Enter on it goes to the
   call. The agents that rest are under a heading of their own, the newest three
-  and a count of the others.
+  and a count of the others. A host's label "agent · conversation"
+  (`console.WithChildLabel`) is the agent alone there, unless the list has two
+  conversations of that agent.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and
   the rows under it say a call as the call's own row does, and give way to
   the Ctrl-X list while that is open. A call working in

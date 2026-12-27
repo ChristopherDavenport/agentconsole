@@ -165,7 +165,8 @@ func TestTheHostNamesAChild(t *testing.T) {
 	a.key("esc")
 	a.key("ctrl+x")
 	s = a.waitFor("the list", has("reviewer", "last worked "))
-	if l := lineWith(s, "reviewer"); !strings.Contains(l, "main") || !strings.Contains(l, "last worked ") || strings.Contains(l, "\x1b") {
+	// The agent's only conversation is not named there.
+	if l := lineWith(s, "reviewer"); strings.Contains(l, "main") || !strings.Contains(l, "last worked ") || strings.Contains(l, "\x1b") {
 		t.Errorf("the list's row is %q", l)
 	}
 	a.key("enter")
