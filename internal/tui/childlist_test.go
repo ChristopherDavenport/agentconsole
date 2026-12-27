@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"iter"
@@ -14,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -65,8 +67,8 @@ func TestTheNewestChildrenAreReadAndAQuietOneSaysSo(t *testing.T) {
 	}
 	m := &Model{view: view.Model{Links: links[:1]}, now: func() time.Time { return now }, width: 80,
 		childFacts: map[string]childFacts{"0": {run: view.Run{Started: now.Add(-4 * time.Minute)}, last: now.Add(-2 * time.Minute)}}}
-	if list, _ := m.childList(); list[0].state != "quiet 2m" || list[0].took != 4*time.Minute || !list[0].going {
-		t.Errorf("state = %q, took %v", list[0].state, list[0].took)
+	if list, _ := m.childList(); list[0].state != "quiet 2m" || !list[0].started.Equal(now.Add(-4*time.Minute)) || !list[0].going {
+		t.Errorf("state = %q, started %v", list[0].state, list[0].started)
 	}
 }
 
@@ -285,11 +287,12 @@ func TestTheListOfWhatRuns(t *testing.T) {
 		return childFacts{run: view.Run{ID: "r", Started: ago(d + time.Minute), Ended: ago(d)}, last: ago(d)}
 	}
 	waits := rests(9 * time.Minute)
-	waits.waits, waits.asked = true, "Review made-by-definition for what it leaves out"
+	waits.waits, waits.pending, waits.asked = true, []string{"k1"}, "Review made-by-definition for what it leaves out"
 	row := func(call, name, args string) view.Row {
 		return view.Row{EntryID: "e-" + call, Call: &view.Call{CallID: call, Name: name, Args: args, State: view.CallEnded}}
 	}
 	many := view.Model{
+		Questions: []agentturn.Question{{ID: "q", Call: &agentturn.AskedCall{CallID: "k1", Callee: "kit-reviewer"}}},
 		Links: []view.Link{
 			link("links-worker", time.Hour), link("kit-reviewer", time.Hour), link("callee-worker", 2*time.Hour),
 			// The call of a child's work is the child's, by its context.
@@ -506,15 +509,16 @@ func TestTheListOfWhatRunsKeepsWhatItIsAbout(t *testing.T) {
 	ago := func(d time.Duration) time.Time { return now.Add(-d * time.Second) }
 	m := &Model{now: func() time.Time { return now }, tools: toolview.Renderers{"background": namedHead{}}, childFacts: map[string]childFacts{},
 		view: view.Model{
-			Rows: []view.Row{{EntryID: "e", Call: &view.Call{CallID: "c", Name: "background", Args: `{"command":"sleep 60; echo make check"}`}}},
-			Open: []view.Open{{Kind: "task", CallID: "c", Tool: "background", Started: ago(5), MayStart: true}},
+			Questions: []agentturn.Question{{ID: "q", Call: &agentturn.AskedCall{CallID: "k1", Callee: "kit-reviewer"}}},
+			Rows:      []view.Row{{EntryID: "e", Call: &view.Call{CallID: "c", Name: "background", Args: `{"command":"sleep 60; echo make check"}`}}},
+			Open:      []view.Open{{Kind: "task", CallID: "c", Tool: "background", Started: ago(5), MayStart: true}},
 		}}
 	WithChildLabel(func(l view.Link) string { return l.SpawnID + " · c" + l.Session + "8283917" })(m)
 	for i, f := range []childFacts{
 		{asked: "Bump the readers of one store together: agentconsole, agenteval", run: view.Run{Started: ago(7)}},
 		{asked: "First land b839717 as you planned and move the rest after it", run: view.Run{Started: ago(9)},
 			said: "The merge is in and make check is green; now the trace test."},
-		{asked: "Review made-by-definition for what it leaves out", run: view.Run{Started: ago(8), Ended: ago(6)}, waits: true},
+		{asked: "Review made-by-definition for what it leaves out", run: view.Run{Started: ago(8), Ended: ago(6)}, waits: true, pending: []string{"k1"}},
 	} {
 		f.last = now
 		m.childFacts[itoa(i)] = f
@@ -546,6 +550,100 @@ func TestTheListOfWhatRunsKeepsWhatItIsAbout(t *testing.T) {
 			if line := lines[i+2]; !strings.Contains(line, about) || ansi.StringWidth(line) > width {
 				t.Errorf("at %d the row does not say what it is about, or is too wide: %q", width, line)
 			}
+		}
+	}
+}
+
+// A child waits for the person only while a question of its own is open, and the
+// row leads to that one: by its call, by the agent's name in front of it, or to
+// the questions where whose it is cannot be told.
+func TestAChildWaitsForItsOwnQuestion(t *testing.T) {
+	now := time.Now()
+	stopped := func(pending ...string) childFacts {
+		return childFacts{run: view.Run{ID: "r", Started: now.Add(-time.Hour), Ended: now.Add(-time.Minute)}, last: now, waits: true, pending: pending}
+	}
+	q := func(id, callee, call string) agentturn.Question {
+		return agentturn.Question{ID: id, Call: &agentturn.AskedCall{CallID: call, Callee: callee}}
+	}
+	const rests, some = "rests", "some question"
+	for _, c := range []struct {
+		name  string
+		facts map[string]childFacts // by the label
+		open  []agentturn.Question
+		perms []view.Permission
+		want  map[string]string // the question by its ID, or rests, or some
+	}{
+		{"none open", map[string]childFacts{"a": stopped("1")}, nil, nil, map[string]string{"a": rests}},
+		{"by its call", map[string]childFacts{"a": stopped("1"), "b": stopped("2", "3")},
+			[]agentturn.Question{q("x", "", "3"), q("y", "", "1")}, nil, map[string]string{"a": "y", "b": "x"}},
+		{"one call ID, two agents", map[string]childFacts{"a": stopped("1"), "b": stopped("1")},
+			[]agentturn.Question{q("x", "a", "1"), q("y", "b", "1")}, nil, map[string]string{"a": "x", "b": "y"}},
+		{"another's question", map[string]childFacts{"a": stopped("1"), "b": stopped("1")},
+			[]agentturn.Question{q("y", "b", "1")}, nil, map[string]string{"a": rests, "b": "y"}},
+		{"the name in front", map[string]childFacts{"far · main": stopped("1"), "far · other": stopped("2"), "near": stopped("2")},
+			[]agentturn.Question{q("x", "far", "far/2"), q("y", "far", "far/1")}, nil, map[string]string{"far · main": "y", "far · other": "x", "near": rests}},
+		{"the name alone", map[string]childFacts{"far (2) · main": stopped("1"), "near": stopped("2")},
+			[]agentturn.Question{q("x", "far", "far/cut short"), q("y", "near", "2")}, nil, map[string]string{"far (2) · main": "x", "near": "y"}},
+		{"two of one name", map[string]childFacts{"a · m": stopped("1"), "a · n": stopped("1")},
+			[]agentturn.Question{q("x", "a", "1")}, nil, map[string]string{"a · m": some, "a · n": some}},
+		{"a call nobody knows", map[string]childFacts{"a": stopped("1"), "b": stopped("2")},
+			[]agentturn.Question{q("x", "", "9"), q("y", "", "2")}, nil, map[string]string{"a": some, "b": "y"}},
+		{"a tool's own question", map[string]childFacts{"a": stopped("1")}, []agentturn.Question{{ID: "x"}}, nil, map[string]string{"a": rests}},
+		{"a permission", map[string]childFacts{"a": stopped("1"), "b": stopped("2")}, nil, []view.Permission{{CallID: "1"}}, map[string]string{"a": some, "b": rests}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := &Model{now: func() time.Time { return now }, childFacts: map[string]childFacts{}, view: view.Model{Questions: c.open, Permissions: c.perms}}
+			WithChildLabel(func(l view.Link) string { return l.SpawnID })(m)
+			for label, f := range c.facts {
+				m.childFacts[label] = f
+				m.view.Links = append(m.view.Links, rvLink(label, now))
+			}
+			list, _ := m.childList()
+			for _, row := range list {
+				got := rests
+				if row.waits {
+					got = some
+				}
+				for _, q := range c.open {
+					if row.asks == questionKeyOf(q) {
+						got = q.ID
+					}
+				}
+				if got != c.want[row.key] || row.going != row.waits {
+					t.Errorf("%s: %s (going %v), want %s", row.key, got, row.going, c.want[row.key])
+				}
+				m.childCur = row.key
+				hint := map[string]string{rests: "enter watch", some: "enter go to the questions"}[got]
+				if s := m.childrenHint(); !strings.Contains(s, cmp.Or(hint, "enter answer")) {
+					t.Errorf("%s: the keys are %q", row.key, s)
+				}
+				if got == rests && row.state != "stopped: it waited for an answer" {
+					t.Errorf("%s rests as %q", row.key, row.state)
+				}
+			}
+		})
+	}
+}
+
+func rvLink(id string, at time.Time) view.Link {
+	return view.Link{Rel: agentsession.RelSubsession, Session: id, SpawnID: id, Time: at}
+}
+
+// The time of a row is said when it is known, and fits its column however long
+// it is; work with no start time is last of what runs.
+func TestATimeOnlyWhereOneIsKnown(t *testing.T) {
+	now := time.Date(2026, 12, 27, 15, 0, 0, 0, time.UTC)
+	m := &Model{now: func() time.Time { return now }, view: view.Model{Open: []view.Open{
+		{Kind: "task", CallID: "x1", Tool: "unknown"},
+		{Kind: "task", CallID: "x2", Tool: "ahead", Started: now.Add(time.Minute)},
+		{Kind: "task", CallID: "x3", Tool: "long", Started: now.Add(-73 * time.Hour)},
+	}}}
+	if got, want := drawn(m, 80), "running now\n▶ long       73h\n  ahead       0s\n  unknown"; got != want {
+		t.Errorf("the list is\n%s\nwant\n%s", got, want)
+	}
+	for d, want := range map[time.Duration]string{0: "0s", 59 * time.Second: "59s", 90 * time.Minute: "1h30m", 11 * time.Hour: "11h", 99 * time.Hour: "99h", 100 * time.Hour: "4d", 9000 * 24 * time.Hour: "9000d"} {
+		if got := briefly(d); got != want || len(got) > tookWidth {
+			t.Errorf("%v is %q, want %q", d, got, want)
 		}
 	}
 }

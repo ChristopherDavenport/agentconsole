@@ -29,6 +29,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ChristopherDavenport/agentsession"
+	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -191,13 +192,16 @@ type childEntry struct {
 	link view.Link
 	// call is the call whose work it is, nil for a child.
 	call *view.Call
-	// about is what the work is, took how long it has gone, zero when that is
-	// not known, and state where it is: what it is at, or how it rests.
+	// about is what the work is, and state where it is: what it is at, or how
+	// it rests.
 	about, state string
-	took         time.Duration
 	// going rows are first, and those that wait for an answer first of them.
+	// started is since when, zero when that is not known.
 	going, waits bool
 	started      time.Time
+	// asks is the open question that is this one's, by its key, "" when it
+	// waits and which one it waits on cannot be told.
+	asks string
 	// activity is when the child last wrote, or when it was last linked
 	// for one that has said nothing.
 	activity time.Time
@@ -432,7 +436,7 @@ func (m *Model) childList() (list []childEntry, closed int) {
 	links, closed := childLinks(mod)
 	now := m.now()
 	for _, l := range links {
-		c := childEntry{key: l.Session, link: l.Link, activity: l.linked, started: l.linked}
+		c := childEntry{key: l.Session, link: l.Link, activity: l.linked}
 		f, read := m.childFacts[l.Session]
 		switch {
 		case !read:
@@ -443,9 +447,10 @@ func (m *Model) childList() (list []childEntry, closed int) {
 			c.state, c.going = "starting", true
 		default:
 			c.about, c.started = f.asked, f.run.Started
-			if c.going = f.busy(now); c.going {
-				c.waits = f.waits
-				c.took, c.state = max(now.Sub(f.run.Started), 0), m.childAt(f, now)
+			if _, c.going = f.going(now); c.going {
+				c.state = m.childAt(f, now)
+			} else if c.asks, c.waits = m.childAsks(l.Link, links); c.waits {
+				c.going, c.state = true, "waits for your answer"
 			} else {
 				c.state = restsSince(f, now)
 			}
@@ -466,7 +471,7 @@ func (m *Model) childList() (list []childEntry, closed int) {
 			call = view.Call{CallID: o.CallID, Name: cmp.Or(o.Tool, kindOf(o))}
 		}
 		list = append(list, childEntry{key: "call " + o.CallID, call: &call, about: m.callAbout(call), going: true,
-			took: max(now.Sub(o.Started), 0), started: o.Started, activity: o.Started})
+			started: o.Started, activity: o.Started})
 	}
 	slices.SortStableFunc(list, func(a, b childEntry) int {
 		first := func(a, b bool) int {
@@ -481,19 +486,70 @@ func (m *Model) childList() (list []childEntry, closed int) {
 		if c := cmp.Or(first(a.going, b.going), first(a.waits, b.waits)); c != 0 || !a.going {
 			return cmp.Or(c, b.activity.Compare(a.activity))
 		}
-		return a.started.Compare(b.started)
+		return cmp.Or(first(!a.started.IsZero(), !b.started.IsZero()), a.started.Compare(b.started))
 	})
 	return list, closed
 }
 
-// childAt is what a child that goes is at: the answer it waits for, its newest
-// call with no output yet, that it has written nothing for a while, or what it
-// said last.
+// childAsks is whether the child l, of the children links, waits for the
+// person, and the open question it waits on, "" when that cannot be told. Its
+// last run stopping for an answer is not enough: the question may have been
+// asked of somebody else, or long ago.
+//
+// A question is the child's by its call, which that run left pending, with the
+// child's name in front where the host puts it there (another machine's agent),
+// or by that name alone. One about a call no child is known to have made may be
+// any's that waits. The callee a question names is never another's.
+func (m *Model) childAsks(l view.Link, links []childLink) (key string, waits bool) {
+	fits := func(l view.Link, q agentturn.Question) int {
+		f, name := m.childFacts[l.Session], m.agentName(l)
+		switch {
+		case !f.waits || f.stopped || q.Call == nil || q.Call.Callee != "" && q.Call.Callee != name:
+			return 0
+		case slices.Contains(f.pending, q.Call.CallID), slices.Contains(f.pending, strings.TrimPrefix(q.Call.CallID, name+"/")):
+			return 3
+		case strings.HasPrefix(q.Call.CallID, name+"/"):
+			return 2
+		}
+		return 1
+	}
+	for _, q := range m.view.Questions {
+		mine, others := fits(l, q), 0
+		for _, o := range links {
+			if o.Session != l.Session {
+				others = max(others, fits(o.Link, q))
+			}
+		}
+		if mine == 0 || mine < others || m.replied[questionKeyOf(q)] {
+			continue
+		}
+		if waits = true; mine > 1 && mine > others {
+			return questionKeyOf(q), true
+		}
+	}
+	return "", waits || slices.ContainsFunc(m.view.Permissions, func(p view.Permission) bool {
+		return fits(l, agentturn.Question{Call: &agentturn.AskedCall{CallID: p.CallID}}) == 3
+	})
+}
+
+// agentName is the name of the agent a child is, as a question names its callee:
+// the host's label with no conversation, and no "(2)" of an agent made again.
+func (m *Model) agentName(l view.Link) string {
+	name := m.childLabel(l, nil)
+	if at := strings.LastIndex(name, convSep); at > 0 {
+		name = name[:at]
+	}
+	if at := strings.LastIndex(name, " ("); at > 0 && strings.HasSuffix(name, ")") {
+		name = name[:at]
+	}
+	return name
+}
+
+// childAt is what a child that goes is at: its newest call with no output yet,
+// that it has written nothing for a while, or what it said last.
 func (m *Model) childAt(f childFacts, now time.Time) string {
 	quiet := now.Sub(f.last)
 	switch {
-	case f.waits:
-		return "waits for your answer"
 	case len(f.open) > 0:
 		return m.callText(f.open[len(f.open)-1])
 	case !f.last.IsZero() && quiet > quietShown:
@@ -510,6 +566,8 @@ func restsSince(f childFacts, now time.Time) string {
 	switch {
 	case f.stopped:
 		return "stopped updating"
+	case f.waits:
+		return "stopped: it waited for an answer"
 	case text == "":
 		return "has not run"
 	case f.run.Ended.IsZero():
@@ -898,8 +956,7 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 // openChild is Enter on the list, or a click on the row selected: one that
-// waits for an answer brings the person to its question, while any is open;
-// another child opens over what is shown, one level deeper, and one that could
+// waits for an answer brings the person to its question; another child opens over what is shown, one level deeper, and one that could
 // not be read says why; for a call left running the list closes on it.
 func (m *Model) openChild() tea.Cmd {
 	list, _ := m.childList()
@@ -911,8 +968,8 @@ func (m *Model) openChild() tea.Cmd {
 		back, id := m.closeChildren(), at.call.CallID
 		return tea.Batch(back, m.goToRow(func(r view.Row) bool { return r.Call != nil && r.Call.CallID == id }))
 	}
-	if m.answers(at) {
-		return m.goToQuestion(m.childFacts[at.link.Session].pending)
+	if at.waits {
+		return m.goToQuestion(at.asks)
 	}
 	l := at.link
 	label := m.childLabel(l, callsOf(m.parentModel()))
@@ -932,32 +989,18 @@ func (m *Model) openChild() tea.Cmd {
 	return tea.Batch(open, m.closeChildren())
 }
 
-// answers is whether Enter on the row goes to a question: it waits for an
-// answer and one is open.
-func (m *Model) answers(c childEntry) bool {
-	_, _, open := m.unreplied()
-	return c.waits && open
-}
-
 // goToQuestion leaves the list, and any view under it, for the followed
 // session's conversation, where questions are answered, and asks first the one
-// about a call of pending. With none of those (an agent whose calls the host
-// names otherwise) the first open is asked, as ever. It answers nothing: what
-// was being typed as an answer to a question or a permission is dropped, or the
-// next Enter would send it, and the question takes no key before it was drawn
-// and a pause (mayAnswer).
-func (m *Model) goToQuestion(pending []string) tea.Cmd {
+// with this key; with "" the first open is asked, as ever. It answers nothing:
+// what was being typed as an answer to a question or a permission is dropped, or
+// the next Enter would send it, and the question takes no key before it was
+// drawn and a pause (mayAnswer).
+func (m *Model) goToQuestion(key string) tea.Cmd {
 	if m.refusingQ || m.notingQ || m.refusing != "" {
 		m.refusingQ, m.notingQ, m.refusing = false, false, ""
 		m.endAnswerText()
 	}
-	m.saving, m.askFirst = "", ""
-	for _, q := range m.view.Questions {
-		if key := questionKeyOf(q); q.Call != nil && !m.replied[key] && slices.Contains(pending, q.Call.CallID) {
-			m.askFirst = key
-			break
-		}
-	}
+	m.saving, m.askFirst = "", key
 	if m.frozen != nil {
 		m.back = m.back[:min(len(m.back), 1)] // the live level
 		m.screen = screenConversation
@@ -973,8 +1016,12 @@ func (m *Model) goToQuestion(pending []string) tea.Cmd {
 // selected, after the way back, which a narrow terminal then does not cut.
 func (m *Model) childrenHint() string {
 	enter := "enter watch an agent (read only) or go to a call"
-	if list, _ := m.childList(); len(list) > 0 && m.answers(list[m.childCursor(list)]) {
-		enter = "enter answer"
+	if list, _ := m.childList(); len(list) > 0 {
+		if at := list[m.childCursor(list)]; at.asks != "" {
+			enter = "enter answer"
+		} else if at.waits {
+			enter = "enter go to the questions"
+		}
 	}
 	return "running: esc back, up/down select, " + enter
 }
@@ -1031,7 +1078,7 @@ func (m *Model) renderChildren() (string, int) {
 			if style = pal.style(pal.Running); c.waits {
 				style = warnStyle
 			}
-			text = runningRow(mark, labels[i], c, cols, m.width)
+			text = runningRow(mark, labels[i], c, cols, m.width, m.now())
 		} else {
 			text = childRow(mark, labels[i], c.state, m.width)
 		}
@@ -1099,10 +1146,10 @@ func runningColsOf(rows []childEntry, labels []rowLabel, width int) runningCols 
 }
 
 // runningRow is the row of what goes.
-func runningRow(mark string, label rowLabel, c childEntry, cols runningCols, width int) string {
+func runningRow(mark string, label rowLabel, c childEntry, cols runningCols, width int, now time.Time) string {
 	took := ""
-	if c.took > 0 || c.about != "" {
-		took = briefly(c.took)
+	if !c.started.IsZero() {
+		took = briefly(max(now.Sub(c.started), 0))
 	}
 	took = strings.Repeat(" ", max(tookWidth-lipgloss.Width(took), 0)) + took
 	if c.waits && lipgloss.Width(c.state) > cols.at {
@@ -1139,15 +1186,20 @@ func padded(s string, n int) string {
 	return s + strings.Repeat(" ", max(n-lipgloss.Width(s), 0))
 }
 
-// briefly is how long something has gone, to the minute after the first.
+// briefly is how long something has gone, to the minute after the first, in
+// tookWidth columns.
 func briefly(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return itoa(int(d.Seconds())) + "s"
 	case d < time.Hour:
 		return itoa(int(d.Minutes())) + "m"
+	case d < 10*time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	case d < 100*time.Hour:
+		return itoa(int(d.Hours())) + "h"
 	}
-	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	return itoa(int(d.Hours()/24)) + "d"
 }
 
 // childRow is the row of a child that rests, cut to width: the label is cut to keep the

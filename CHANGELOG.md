@@ -19,9 +19,11 @@ versions may break the API.
   (`console.WithChildLabel`) is the agent alone there, unless the list has two
   conversations of that agent.
 - Enter on an agent that waits for your answer goes from the list to its
-  question, in the live conversation, ahead of the other open ones (to the
-  first open one when none is known to be the agent's); Esc leaves it for the
-  first. The list's line of keys says so on such a row.
+  question, in the live conversation, ahead of the other open ones; Esc leaves
+  it for the first. The list's line of keys says "enter answer" on such a row,
+  and "enter go to the questions" where which one is the agent's cannot be told.
+  An agent waits only while a question of its own is open: one that stopped for
+  an answer nobody is asked for any more rests, and says so.
 - A key answers a question or a permission only as the last frame drew it, its
   choices included, and after a pause: not before the terminal has a size, not
   under other arguments than were drawn, and not in the confirmation of a saved

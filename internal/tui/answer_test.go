@@ -62,9 +62,7 @@ func answerApp(t *testing.T, evs ...agentturn.Event) (*app, *handSource, *intent
 func at(a *app, name string) {
 	a.t.Helper()
 	a.key("ctrl+x")
-	a.waitFor("the list", func(s string) bool {
-		return strings.Count(s, "waits for your answer") == 3 && strings.Contains(s, "▶")
-	})
+	a.waitFor("the list", all(has("▶", "one ", "two ", "three "), lacks("linked ")))
 	for range 3 {
 		a.key("up")
 	}
@@ -103,6 +101,9 @@ func TestEnterOnOneThatWaitsAsksItsQuestionFirst(t *testing.T) {
 	// The question of the third is about a call the row does not know: the
 	// first open one is asked, not the read-only view.
 	at(a, "three")
+	if s := a.screen(); !strings.Contains(s, "enter go to the questions") {
+		t.Errorf("the keys say whose question it is:\n%s", s)
+	}
 	a.key("enter")
 	if s := a.screen(); !strings.Contains(s, "asks q1") || strings.Contains(s, "VIEWING") {
 		t.Errorf("not the first open question:\n%s", s)
@@ -112,7 +113,7 @@ func TestEnterOnOneThatWaitsAsksItsQuestionFirst(t *testing.T) {
 	src.emit(&agentturn.QuestionClosed{ID: "q1"}, &agentturn.QuestionClosed{ID: "q3"})
 	a.waitFor("no question", lacks("Question ("))
 	at(a, "two")
-	if s := a.screen(); strings.Contains(s, "enter answer") || !strings.Contains(s, "enter watch an agent") {
+	if s := a.screen(); strings.Contains(s, "enter answer") || !strings.Contains(s, "enter watch an agent") || strings.Contains(s, "running now") {
 		t.Errorf("the keys with no question open:\n%s", s)
 	}
 	a.key("enter")
@@ -232,7 +233,7 @@ func TestEnterOnOneThatWaitsLeavesAView(t *testing.T) {
 	}
 	a.openListed("parent")
 	a.key("ctrl+x")
-	a.waitFor("its child waits", func(s string) bool { return strings.Contains(lineWith(s, "grand"), "waits for your answer") })
+	a.waitFor("its child", func(s string) bool { return strings.Contains(lineWith(s, "grand"), "it waited for an answer") })
 	src.emit(asksAbout("q1", "c1"), asksAbout("q2", "g1"))
 	a.waitFor("the keys", has("enter answer"))
 	a.key("enter")

@@ -2820,19 +2820,27 @@ list became; where the two differ, that one holds.
   they are the same work; the run line's count stays. What a source or
   other work of no call holds open is only counted there.
 - **A child's row** is its label, the first line of the last message it was
-  given, how long its run has gone and what it is at: "waits for your answer"
-  when its last run stopped for calls somebody is to allow, else its newest
-  call with no output as the call's own row says it, else "quiet 3m", else
+  given, how long its run has gone (nothing where that is not known, and at most
+  5 columns: "9h59m", "73h", "12d") and what it is at: "waits for your answer"
+  while a question of its own is open, else its newest call with no output as the call's own row says it, else "quiet 3m", else
   what it said last in the run, quoted. All are read off the child's own
   entries as the follow brings them (`childFacts`), and no more is kept.
+- **A child waits for the person while a question of its own is open**
+  (`childAsks`), and is then first of what runs. Its last run stopping for an
+  answer is not enough, since the question may have gone to somebody else, or be
+  of a session long left: that child rests, "stopped: it waited for an answer". A
+  question is a child's by its call, which that run's end lists (`Pending`), with
+  the agent's name in front of the ID where the host puts it (another machine's
+  agent), or by that name alone; a question that names another callee is never
+  its own, and one two children fit alike, or no child is known for, is not told
+  apart. A question a tool asks for itself, with no call, is no child's.
 - **Enter on one that waits goes to its question**, in the live conversation,
-  since a read-only view answers nothing. The child's last run end lists the
-  calls that wait (`Pending`); the open question whose `Call.CallID` is one of
-  them is asked first (`askFirst`) until it is answered, closes or is left with
-  Esc, and the others keep their order. Where none matches (a host that names a
-  remote agent's calls otherwise) the first open is asked; with no question open
-  the row opens the child as any other. Going there answers nothing: an answer
-  being typed is dropped, and the question has to be drawn like any other.
+  since a read-only view answers nothing. That question is asked first
+  (`askFirst`) until it is answered, closes or is left with Esc, and the others
+  keep their order. The line of keys says "enter answer" there; where whose it is
+  cannot be told it says "enter go to the questions", and the first open is
+  asked. Going there answers nothing: an answer being typed is dropped, and the
+  question has to be drawn like any other.
 - **One gate of an answer** (`mayAnswer`), asked as the key comes. What is asked
   has a name (`asking`): the question or permission with its content (an ID used
   again, or other arguments under one, is another), its step (choosing, typing a
