@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -177,7 +176,7 @@ func (f *childFacts) item(e *agentsession.ItemEntry) {
 // of it than a row could show.
 func firstLine(text string) string {
 	for line := range strings.Lines(text) {
-		if line = strings.TrimSpace(view.CleanLine(line)); line != "" {
+		if line = column(line); line != "" {
 			return truncate(line, 200)
 		}
 	}
@@ -555,7 +554,7 @@ func (m *Model) childAt(f childFacts, now time.Time) string {
 	case !f.last.IsZero() && quiet > quietShown:
 		return "quiet " + roughly(quiet)
 	case f.said != "":
-		return strconv.Quote(f.said)
+		return quoted(f.said)
 	}
 	return ""
 }
@@ -583,19 +582,19 @@ func restsSince(f childFacts, now time.Time) string {
 // line, else its arguments, on one line.
 func (m *Model) callHead(c view.Call) string {
 	if head, ok := toolHead(m.tools[c.Name], c); ok {
-		return strings.TrimSpace(view.CleanLine(head.String()))
+		return column(head.String())
 	}
 	if c.Args == "" {
 		return ""
 	}
-	return view.CleanLine(compactArgs(c.Args))
+	return column(compactArgs(c.Args))
 }
 
 // callAbout is callHead for a row that has the tool's name already, which a head
 // that stands for the name begins with ("background $ make check").
 func (m *Model) callAbout(c view.Call) string {
 	head := m.callHead(c)
-	if rest, ok := strings.CutPrefix(head, view.CleanLine(c.Name)+" "); ok {
+	if rest, ok := strings.CutPrefix(head, column(c.Name)+" "); ok {
 		return strings.TrimSpace(rest)
 	}
 	return head
@@ -604,7 +603,7 @@ func (m *Model) callAbout(c view.Call) string {
 // callText is a call in a few words: its tool's name, where the head does not
 // stand for it, and what it does.
 func (m *Model) callText(c view.Call) string {
-	name, head := view.CleanLine(c.Name), m.callHead(c)
+	name, head := column(c.Name), m.callHead(c)
 	if r := m.tools[c.Name]; r != nil && isBare(r) && head != "" {
 		name = ""
 	}
@@ -659,15 +658,15 @@ func (m *Model) childLabel(l view.Link, calls map[string]view.Call) string {
 		return s
 	}
 	if c, ok := calls[l.CallID]; ok && l.CallID != "" {
-		label := view.CleanLine(c.Name)
+		label := column(c.Name)
 		if head, ok := toolHead(m.tools[c.Name], c); ok {
-			label += " " + view.CleanLine(head.String())
+			label += " " + column(head.String())
 		}
 		if label != "" {
 			return label
 		}
 	}
-	if s := view.CleanLine(l.SpawnID); s != "" {
+	if s := column(l.SpawnID); s != "" {
 		return s
 	}
 	return "session " + shortID(l.Session)
@@ -706,7 +705,7 @@ func (m *Model) rowLabels(list []childEntry) []rowLabel {
 	convs := map[string][]string{}
 	for i, c := range list {
 		if c.call != nil {
-			labels[i].name = view.CleanLine(c.call.Name)
+			labels[i].name = column(c.call.Name)
 			continue
 		}
 		labels[i].name = m.childLabel(c.link, calls)
@@ -773,7 +772,7 @@ func (m *Model) hostLabel(l view.Link) string {
 	if m.childName == nil {
 		return ""
 	}
-	return strings.TrimSpace(view.CleanLine(m.childName(l)))
+	return column(m.childName(l))
 }
 
 // newestChildren are the newest children linked, the ones that are read,
@@ -1162,7 +1161,7 @@ func runningColsOf(rows []childEntry, labels []rowLabel, width int) runningCols 
 	room := max(width-markWidth-c.label-tookWidth-2, 0) // for "about  " and "  at"
 	lay := func(at, least int) {
 		most := max(room/3, room-about-4)
-		if c.at = min(at, max(most, 0)); c.at < textLeast {
+		if c.at = min(at, max(most, 0)); c.at < textLeast && c.at < at {
 			c.at = 0
 		}
 		c.at = max(c.at, least)

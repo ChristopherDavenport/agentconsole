@@ -2881,8 +2881,15 @@ list became; where the two differ, that one holds.
   waits for the person when it was not on one: then on the nearest that does
   not, or on none. Enter does nothing for as long as a panel's settle after the
   selection moved by itself, which it also does while the list first loads.
-- **What another wrote is one line of its row**: `view.CleanLine`, the first
-  line that is not blank, cut by the columns it takes.
+- **What another wrote is one line of its row** (`column`): the first line that
+  is not blank, cut by the columns it takes, with no way to look like the row's
+  own columns. Each run of white space is one space, letters drawn blank
+  included; characters of no width go, tag characters and soft hyphens too, but
+  for a joiner between two letters of a script that spells with it or two parts
+  of an emoji (a flag made of tags is its plain flag); a character keeps four
+  combining marks. `view.Clean` and `view.CleanLine` do none of this, since code
+  and output are drawn with them and what is hidden there is for the reader to
+  find or copy.
 
 ## Decided in implementation, late outputs, events and what was sent
 

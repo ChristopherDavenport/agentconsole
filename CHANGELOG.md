@@ -24,6 +24,10 @@ versions may break the API.
   and "enter go to the questions" where which one is the agent's cannot be told.
   An agent waits only while a question of its own is open: one that stopped for
   an answer nobody is asked for any more rests, and says so.
+- What others wrote cannot look like the columns of a row in the list or under
+  the run line: each run of white space is one space, characters of no width go
+  (the joiners real words and emoji need stay), and a character keeps four
+  combining marks. Code and output are shown as they were.
 - The list's selection stays by its place when its row goes, but not by itself
   on an agent that waits for you, and Enter does nothing for a moment after it
   moved by itself.

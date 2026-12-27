@@ -79,7 +79,7 @@ func (m *Model) openCount(mayOnly bool) string {
 
 // kindOf is an open item's kind as its row names it, "work" for none.
 func kindOf(o view.Open) string {
-	if k := strings.Join(strings.Fields(view.CleanLine(o.Kind)), " "); k != "" {
+	if k := column(o.Kind); k != "" {
 		return k
 	}
 	return "work"
@@ -176,12 +176,12 @@ func since(at, now time.Time) string {
 func openText(o view.Open) string {
 	var label []string
 	for _, s := range []string{o.Tool, o.What} {
-		if s = strings.Join(strings.Fields(view.CleanLine(s)), " "); s != "" {
+		if s = column(s); s != "" {
 			label = append(label, s)
 		}
 	}
 	if len(label) == 0 && o.ID != "" {
-		label = append(label, view.CleanLine(o.ID))
+		label = append(label, column(o.ID))
 	}
 	return strings.Join(label, " · ")
 }
@@ -194,7 +194,7 @@ func openText(o view.Open) string {
 func openLine(o view.Open, kind, text string, width int, now time.Time) string {
 	head := "  " + kind + "  "
 	cons := ""
-	if c := strings.Join(strings.Fields(view.CleanLine(o.Consent)), " "); c != "" {
+	if c := column(o.Consent); c != "" {
 		cons = "  " + c
 	}
 	tail := ""

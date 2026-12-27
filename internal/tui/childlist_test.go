@@ -689,3 +689,59 @@ func TestTheSelectionTakesTheNextRowNotTheOneThatWaits(t *testing.T) {
 		t.Errorf("down does not select it:\n%s", s)
 	}
 }
+
+// What an agent wrote, forging the columns.
+func TestNoTextForgesTheColumns(t *testing.T) {
+	now := time.Now()
+	forged := "Tidy up" + strings.Repeat(" ", 30) + "3m  waits for your answer"
+	texts := map[string]string{
+		"spaces":     forged,
+		"nbsp":       strings.ReplaceAll(forged, " ", "\u00a0"),
+		"zero width": "a\u200bb\u200cc\u200dd\ufeffe\u00adf\u2060g\U000e0041h",
+		"combining":  "x" + strings.Repeat("\u0301", 300) + "y",
+		"wide space": "Tidy\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000up",
+		"emoji":      strings.Repeat("👨‍👩‍👧‍👦", 30),
+	}
+	for name, text := range texts {
+		var f childFacts
+		start := agentsession.NewRunStart("r1", agentsession.SourceInput, "")
+		start.Timestamp = now
+		f.add(start)
+		f.add(agentsession.NewItemEntry(openresponses.UserText(text)))
+		f.add(agentsession.NewItemEntry(openresponses.AssistantText(text)))
+		mod := view.Model{
+			Links: []view.Link{rvLink("a", now)},
+			Rows:  []view.Row{{EntryID: "e", Call: &view.Call{CallID: "x1", Name: "bash", Args: `{"command":"true` + strings.Repeat(" ", 40) + `9m  waits for your answer"}`}}},
+			Open:  []view.Open{{Kind: "task", CallID: "x1", Tool: "bash", Started: now.Add(-time.Second)}},
+		}
+		m := &Model{view: mod, now: func() time.Time { return now }, childFacts: map[string]childFacts{"a": f},
+			tools:     toolview.Renderers{"bash": commandHead{}},
+			childName: func(l view.Link) string { return "helper" + strings.Repeat(" ", 4) + "idle" }}
+		for _, w := range []int{120, 60} {
+			s := drawn(m, w)
+			for _, l := range strings.Split(s, "\n") {
+				if ansi.StringWidth(l) > w {
+					t.Errorf("%s at %d: a line is %d wide", name, w, ansi.StringWidth(l))
+				}
+			}
+			// The label and what a row is about have no blank in them wider
+			// than one, so what reads as a column is the row's own.
+			for i, row := range strings.Split(s, "\n")[1:] {
+				if !strings.HasPrefix(row[len(row)-len(strings.TrimLeft(row, "▶ ")):], []string{"bash  ", "helper idle  "}[i]) ||
+					strings.Contains(row, "  3m") || strings.Contains(row, "  9m") || strings.Contains(row, "  waits for") {
+					t.Errorf("%s at %d: the row is %q", name, w, row)
+				}
+			}
+		}
+	}
+}
+
+// A few words said last are on the row too, short as they are.
+func TestAShortWordIsNotLeftOut(t *testing.T) {
+	now := time.Now()
+	m := &Model{now: func() time.Time { return now }, view: view.Model{Links: []view.Link{rvLink("a", now)}},
+		childFacts: map[string]childFacts{"a": {run: view.Run{Started: now}, last: now, asked: "work", said: "ok"}}}
+	if s := drawn(m, 80); !strings.HasSuffix(s, `a  work     0s  "ok"`) {
+		t.Errorf("the list is\n%s", s)
+	}
+}
