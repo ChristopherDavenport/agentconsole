@@ -2864,8 +2864,10 @@ list became; where the two differ, that one holds.
 - **An answer being typed is for one question or permission** (`typingFor`, its
   key). That one stays asked until the text is sent or left, so a question that
   comes meanwhile waits. When it is no longer open the text is dropped and the
-  input's draft comes back, and a line says "the question went away: what you
-  typed was not sent (enter or esc to go on)" (`gone`). The person may be typing
+  input's draft comes back, and a line says "enter to go on: what you typed was
+  not sent, the question went away" (`gone`; Esc does too), on as many rows as it
+  takes, or "enter: not sent" where those are too few. With no room for that
+  either it does not hold the keyboard. The person may be typing
   on, with any pause, so nothing is taken until Enter or Esc, which the same gate
   holds and which does only that; what is asked next then has its own pause. The
   confirmation of a saved grant ends when a question comes.

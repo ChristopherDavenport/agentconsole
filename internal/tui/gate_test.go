@@ -329,3 +329,81 @@ func TestLeavingAConfirmationChoosesNothing(t *testing.T) {
 		}
 	}
 }
+
+func top(frame string, h int) string {
+	ls := strings.Split(frame, "\n")
+	return strings.Join(ls[:min(len(ls), h)], "\n")
+}
+
+// The line that an answer went away says how it is ended, in a small window too,
+// and is ended only where it was on the screen.
+func TestTheLineThatHoldsTheKeyboardSaysHowItEnds(t *testing.T) {
+	for _, size := range [][2]int{{80, 20}, {40, 10}, {40, 6}, {40, 4}, {20, 5}, {12, 4}, {9, 6}} {
+		r := newRV(t, true)
+		q1, q2 := *asksAbout("q1", "c1"), *asksAbout("q2", "c2")
+		r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q1, q2}}})
+		r.draw()
+		r.clock.Add(2 * time.Second)
+		r.keys("abecause")
+		r.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q2}}})
+		s := top(r.draw(), size[1])
+		told := strings.Contains(s, "went away") || strings.Contains(s, "not sent")
+		r.clock.Add(2 * time.Second)
+		r.keys("\r")
+		ended := !strings.Contains(r.draw(), "enter")
+		if told != strings.Contains(s, "enter") || !told {
+			t.Errorf("%dx%d: the line, and how to end it:\n%s", size[0], size[1], s)
+		}
+		if ended && !told {
+			t.Errorf("%dx%d: the line was ended and was not on the screen", size[0], size[1])
+		}
+	}
+}
+
+// At every width the key that ends the line is the first thing on it, and all of
+// the line is there to read, on a window high enough; where not even the short
+// one fits, no key is held.
+func TestTheLineThatHoldsTheKeyboardAtEveryWidth(t *testing.T) {
+	q1, q2 := *asksAbout("q1", "c1"), *asksAbout("q2", "c2")
+	gone := func(w, h int, rest ...agentturn.Question) *rv {
+		r := newRV(t, true)
+		r.send(tui.ModelMsg{Model: view.Model{Questions: append([]agentturn.Question{q1}, rest...)}})
+		r.draw()
+		r.clock.Add(2 * time.Second)
+		r.keys("ano")
+		r.send(tea.WindowSizeMsg{Width: w, Height: h})
+		r.send(tui.ModelMsg{Model: view.Model{Questions: rest}})
+		return r
+	}
+	r := gone(80, 20, q2)
+	for w := 20; w <= 80; w++ {
+		r.send(tea.WindowSizeMsg{Width: w, Height: 20})
+		s := r.draw()
+		if flat := strings.Join(strings.Fields(s), " "); !strings.Contains(flat, goneQuestion) || !strings.Contains(s, "\nenter to go on:") {
+			t.Fatalf("at %d columns:\n%s", w, s)
+		}
+		for _, l := range strings.Split(s, "\n") {
+			if ansi.StringWidth(l) > w {
+				t.Errorf("at %d a row is %d wide: %q", w, ansi.StringWidth(l), l)
+			}
+		}
+	}
+	for _, w := range []int{1, 7, 8, 14, 15, 20, 40} {
+		for h := 1; h <= 7; h++ {
+			r := gone(w, h)
+			held := strings.Contains(top(r.draw(), h), "enter")
+			r.clock.Add(2 * time.Second)
+			r.keys("x")
+			if taken := r.m.InputValue() == "x"; taken == held {
+				t.Errorf("%dx%d: how to end it is said: %v, and a key is taken: %v\n%s", w, h, held, taken, r.draw())
+			}
+			r.keys("\r")
+			r.draw()
+			r.clock.Add(2 * time.Second)
+			if r.keys("\r"); held && strings.Contains(r.draw(), "enter") {
+				t.Errorf("%dx%d: enter does not end it:\n%s", w, h, r.draw())
+			}
+		}
+	}
+}

@@ -44,7 +44,8 @@ versions may break the API.
 - A reason or a note being typed is for the question or the permission it was
   begun for. When that one goes away by itself (answered elsewhere, its call
   gave up, a run began) the text goes with it and a line says that it was not
-  sent, which takes every key until Enter or Esc ends it; before, Enter sent
+  sent, which takes every key until Enter or Esc ends it, as it says first, in
+  any window with room to say so; before, Enter sent
   the text to the next question, or to the agent as a prompt. A question that
   comes while a permission's reason is typed waits for it.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and

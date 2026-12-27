@@ -619,7 +619,7 @@ func (m *Model) asking() string {
 	switch {
 	case m.frozen != nil || m.screen != screenConversation:
 		return ""
-	case m.gone != "":
+	case m.goneRows() != nil:
 		return "gone"
 	}
 	if q, _, ok := m.question(); ok {
@@ -650,7 +650,7 @@ func (m *Model) mayAnswer() bool {
 // one; Enter sends nothing.
 func (m *Model) tooEarly(msg tea.KeyPressMsg) tea.Cmd {
 	m.seen.at = m.now()
-	if msg.Code == tea.KeyEnter || m.typingFor != "" || m.gone != "" || m.in.Value() == "" {
+	if msg.Code == tea.KeyEnter || m.typingFor != "" || m.asking() == "gone" || m.in.Value() == "" {
 		return nil
 	}
 	m.in.Focus()
@@ -998,30 +998,57 @@ func (m *Model) syncAnswer() {
 	if open {
 		return
 	}
-	m.dropAnswerText("the " + what + " went away: ")
+	m.dropAnswerText(", the " + what + " went away")
 }
 
 // dropAnswerText drops the reason or the note being typed, and has a line say
-// so, after why, which Enter or Esc ends.
+// so, and why, which Enter or Esc ends.
 func (m *Model) dropAnswerText(why string) {
-	m.gone = why + "nothing was sent"
+	m.gone = "nothing was sent" + why
 	if strings.TrimSpace(m.in.Value()) != "" {
-		m.gone = why + "what you typed was not sent"
+		m.gone = "what you typed was not sent" + why
 	}
 	m.refusing, m.refusingQ, m.notingQ = "", false, false
 	m.endAnswerText()
 }
 
-// errLine is the line over the run line: that an answer went away, with the keys
-// that end it where they do, else the last error; "" for neither.
-func (m *Model) errLine() string {
-	switch {
-	case m.gone == "":
-		return m.err
-	case m.screen != screenConversation || m.frozen != nil:
-		return m.gone
+// goneRows is the line that an answer went away, which holds the keyboard, as it
+// is drawn on the conversation: the key that ends it first, on as many rows as it
+// takes, and short where there are not as many. The status, a row of the
+// conversation and the run line are left, but for the run line when it is that or
+// no line at all. nil where there is no room even so: then nothing is held.
+func (m *Model) goneRows() []string {
+	if m.gone == "" || m.frozen != nil || m.screen != screenConversation {
+		return nil
 	}
-	return m.gone + " (enter or esc to go on)"
+	room := m.height - m.statusRowsUsed() - 2
+	if line := wrap("enter to go on: "+m.gone, max(m.width, 1)); lipgloss.Height(line) <= room && m.width >= 20 {
+		return strings.Split(line, "\n")
+	}
+	short := []string{"enter: not sent"}
+	if m.width < len(short[0]) {
+		short = []string{"enter:", "not sent"}
+	}
+	if m.width < len("not sent") || len(short) > room+1 {
+		return nil
+	}
+	return short
+}
+
+// errRows is what stands over the run line: that an answer went away, else the
+// last error, a row; nil for neither.
+func (m *Model) errRows() []string {
+	line := m.gone
+	if rows := m.goneRows(); rows != nil {
+		return rows
+	} else if line == "" || m.frozen == nil && m.screen == screenConversation {
+		line = m.err
+	}
+	if line == "" {
+		return nil
+	}
+	// An error's text is a provider's, a tool's or a controller's.
+	return []string{truncate(view.CleanLine(line), m.width)}
 }
 
 // syncPermissions forgets answers and offers for calls no longer out:
@@ -1249,7 +1276,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case screenChildren:
 		return m.childrenKey(msg)
 	}
-	if m.gone != "" && m.frozen == nil {
+	if m.asking() == "gone" {
 		// Enter or Esc ends the line, and does nothing else; no other key
 		// does anything.
 		if !m.mayAnswer() || msg.Code != tea.KeyEnter && msg.Code != tea.KeyEscape {
@@ -1360,7 +1387,7 @@ func (m *Model) newline() tea.Cmd { return m.updateInput(tea.PasteMsg{Content: "
 // a question or a permission waits for one the input is blurred and takes
 // nothing, until a refusal's reason is being typed.
 func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
-	if !m.typing() || m.gone != "" {
+	if !m.typing() || m.asking() == "gone" {
 		return nil
 	}
 	return m.updateInput(msg)
@@ -1582,16 +1609,11 @@ func (m *Model) layoutParts(fill bool) {
 	if m.screen == screenConversation {
 		used += len(pane)
 	}
-	if m.errLine() != "" {
-		used++
-	}
+	used += len(m.errRows())
 	used += len(m.openLines()) + len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
 	// The panel leaves the conversation a row. Tight, it leaves the status, the
 	// run line, the error's and, for a reason or a note, the input's.
-	tight := m.statusRowsUsed() + 1
-	if m.errLine() != "" {
-		tight++
-	}
+	tight := m.statusRowsUsed() + 1 + len(m.errRows())
 	if m.typingFor != "" {
 		tight += visible
 	}
@@ -1776,20 +1798,21 @@ func (m *Model) frame() string {
 		parts = append(parts, m.paneLines()...)
 	}
 	parts = append(parts, m.box.lines...)
-	if line := m.errLine(); line != "" {
-		// An error's text is a provider's, a tool's or a controller's, on
-		// the one row relayout gave it.
-		parts = append(parts, errStyle.Render(truncate(view.CleanLine(line), m.width)))
+	for _, row := range m.errRows() {
+		parts = append(parts, errStyle.Render(row))
 	}
 	// What is asked is drawn when the parts so far, which end with its choices,
 	// are on the screen.
-	if key := m.asking(); key == m.box.key && (m.box.whole || m.gone != "") && strings.Count(strings.Join(parts, "\n"), "\n") < m.height {
+	key, rows := m.asking(), strings.Count(strings.Join(parts, "\n"), "\n")+1
+	if key == m.box.key && (m.box.whole || key == "gone") && rows <= m.height {
 		seen = key
 	}
 	if !m.box.tight {
 		parts = append(parts, "") // keeps the run line off what is above it
 	}
-	parts = append(parts, runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
+	if key != "gone" || rows < m.height { // the line that holds the keyboard goes before it
+		parts = append(parts, runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
+	}
 	if !m.box.tight {
 		// What is open stays under the run line, whatever has scrolled.
 		parts = append(parts, m.openLines()...)

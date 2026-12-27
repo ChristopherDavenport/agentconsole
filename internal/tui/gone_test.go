@@ -35,8 +35,8 @@ func none(t *testing.T, a *app, ctl *intents, when string) {
 }
 
 const (
-	goneQuestion   = "the question went away: what you typed was not sent (enter or esc to go on)"
-	gonePermission = "the permission went away: what you typed was not sent (enter or esc to go on)"
+	goneQuestion   = "enter to go on: what you typed was not sent, the question went away"
+	gonePermission = "enter to go on: what you typed was not sent, the permission went away"
 )
 
 // What is typed for a question goes with it when it closes by itself: not to
@@ -281,7 +281,7 @@ func TestTheRestOfAReasonDroppedIsNoAnswer(t *testing.T) {
 	clock.Add(2 * time.Second)
 	a.typeText("nbecause it is m")
 	a.send(tui.IntentDone("abort", errors.New("no run")))
-	a.waitFor("the panel back", all(has("[y] approve", "what you typed was not sent (enter or esc to go on)"), lacks("because")))
+	a.waitFor("the panel back", all(has("[y] approve", "enter to go on: what you typed was not sent"), lacks("because")))
 	a.typeText("y")
 	clock.Add(2 * time.Second)
 	a.typeText("y way")
