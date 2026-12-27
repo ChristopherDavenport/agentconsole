@@ -260,6 +260,15 @@ func (commandHead) Head(c view.Call) (toolview.Line, bool) {
 }
 func (commandHead) Body(view.Call, bool) ([]toolview.Line, bool) { return nil, false }
 
+// namedHead is commandHead with the tool's name in the head, which stands for it.
+type namedHead struct{ commandHead }
+
+func (namedHead) Bare() bool { return true }
+func (h namedHead) Head(c view.Call) (toolview.Line, bool) {
+	l, ok := h.commandHead.Head(c)
+	return append(toolview.Line{toolview.S(toolview.Dim, c.Name+" ")}, l...), ok
+}
+
 // The whole list, as a person reads it: what waits for them, what runs, the
 // longest first, a call left running among the agents, and what rests.
 func TestTheListOfWhatRuns(t *testing.T) {
@@ -344,7 +353,7 @@ func TestTheListOfWhatRuns(t *testing.T) {
 			"  … 1 more"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			tools := toolview.Renderers{"bash": commandHead{}, "background": commandHead{}}
+			tools := toolview.Renderers{"bash": commandHead{}, "background": namedHead{}}
 			m := &Model{view: c.mod, now: func() time.Time { return now }, tools: tools, childFacts: facts, childCur: c.cur}
 			got := drawn(m, c.width)
 			if got != c.want {

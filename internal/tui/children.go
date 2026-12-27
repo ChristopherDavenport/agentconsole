@@ -460,7 +460,7 @@ func (m *Model) childList() (list []childEntry, closed int) {
 		if !held {
 			call = view.Call{CallID: o.CallID, Name: cmp.Or(o.Tool, kindOf(o))}
 		}
-		list = append(list, childEntry{key: "call " + o.CallID, call: &call, about: m.callHead(call), going: true,
+		list = append(list, childEntry{key: "call " + o.CallID, call: &call, about: m.callAbout(call), going: true,
 			took: max(now.Sub(o.Started), 0), started: o.Started, activity: o.Started})
 	}
 	slices.SortStableFunc(list, func(a, b childEntry) int {
@@ -526,6 +526,16 @@ func (m *Model) callHead(c view.Call) string {
 		return ""
 	}
 	return view.CleanLine(compactArgs(c.Args))
+}
+
+// callAbout is callHead for a row that has the tool's name already, which a head
+// that stands for the name begins with ("background $ make check").
+func (m *Model) callAbout(c view.Call) string {
+	head := m.callHead(c)
+	if rest, ok := strings.CutPrefix(head, view.CleanLine(c.Name)+" "); ok {
+		return strings.TrimSpace(rest)
+	}
+	return head
 }
 
 // callText is a call in a few words: its tool's name, where the head does not
