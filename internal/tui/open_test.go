@@ -15,6 +15,9 @@ import (
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
+// openShort is a height the open rows are one summary line at.
+const openShort = 14
+
 var openAt = time.Date(2026, 12, 8, 9, 5, 0, 0, time.Local)
 
 // openModel is a program over a hand-made view model, sized width by
@@ -374,5 +377,34 @@ func TestAShortTerminalCollapsesTheOpenRows(t *testing.T) {
 	_, tall := openModel(t, 80, 16)
 	if s := ansi.Strip(tall(vm)); strings.Contains(s, "3 open:") || strings.Count(s, "review the diff") != 2 {
 		t.Errorf("16 rows lists them one a row:\n%s", s)
+	}
+}
+
+// The list of what is running shows the open work itself: while it is shown
+// the rows under the run line are gone, the count stays, and the list has
+// their room. They are back with the conversation.
+func TestTheOpenRowsGiveWayToTheListOfWhatRuns(t *testing.T) {
+	for _, height := range []int{30, openShort} {
+		m, draw := openModel(t, 100, height)
+		draw(view.Model{Open: []view.Open{task("t1", openAt), source("s1", "ci", "granted")}})
+		key := func(k tea.KeyPressMsg) string {
+			m.Update(k)
+			return ansi.Strip(m.View().Content)
+		}
+		ctrlX := tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}
+		has := func(s string) bool { return strings.Contains(s, "since 09:05") || strings.Contains(s, "2 open:") }
+		if s := ansi.Strip(m.View().Content); !has(s) {
+			t.Fatalf("no open rows at first:\n%s", s)
+		}
+		s := key(ctrlX)
+		if has(s) || !strings.Contains(s, "running now") || !strings.Contains(s, "◎ listening · 1 task, 1 source") {
+			t.Errorf("the list at height %d:\n%s", height, s)
+		}
+		if n := strings.Count(s, "\n") + 1; n != height {
+			t.Errorf("the list's screen is %d rows, want %d", n, height)
+		}
+		if s = key(ctrlX); !has(s) {
+			t.Errorf("no open rows after the list:\n%s", s)
+		}
 	}
 }

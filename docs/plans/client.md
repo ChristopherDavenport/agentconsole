@@ -2815,8 +2815,9 @@ list became; where the two differ, that one holds.
   calls whose work is a child's (`childCalls`: the call's link names the
   child's session, or has its spawn ID as context). Enter on a child opens it
   as before; on a call the list closes and the row cursor goes to the call.
-  What a source or other work of no call holds open is only counted, on the
-  run line.
+  While it is shown the rows of open work under the run line are not, since
+  they are the same work; the run line's count stays. What a source or
+  other work of no call holds open is only counted there.
 - **A child's row** is its label, the first line of the last message it was
   given, how long its run has gone and what it is at: "waits for your answer"
   when its last run stopped for calls somebody is to allow, else its newest

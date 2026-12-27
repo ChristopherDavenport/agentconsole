@@ -115,10 +115,12 @@ func (m *Model) live() bool { return m.feedErr == "" }
 // the rows are what was open when the record stopped, under a dim
 // header that says so: nothing is listening to them. On a terminal under
 // openFullHeight rows they are one summary line instead, counted by kind,
-// dim when none may start a run. relayout counts these lines.
+// dim when none may start a run. There are none while the list of what is
+// running is shown (children.go), which has the same work; the run line's
+// count stays. relayout counts these lines.
 func (m *Model) openLines() []string {
 	open := m.view.Open
-	if len(open) == 0 {
+	if len(open) == 0 || m.screen == screenChildren {
 		return nil
 	}
 	if m.height < openFullHeight {

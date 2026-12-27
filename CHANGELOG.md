@@ -17,7 +17,8 @@ versions may break the API.
   call. The agents that rest are under a heading of their own, the newest three
   and a count of the others.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and
-  the rows under it say a call as the call's own row does. A call working in
+  the rows under it say a call as the call's own row does, and give way to
+  the Ctrl-X list while that is open. A call working in
   the background no longer names its task's id.
 - `view.CleanLine` makes a space of the line and paragraph separators U+2028
   and U+2029 too.
