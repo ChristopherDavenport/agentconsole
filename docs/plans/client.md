@@ -2852,6 +2852,15 @@ list became; where the two differ, that one holds.
   was refused. So nothing is answered with no window size, a panel that comes
   back opens anew, and a choice that has just come is none yet. A key refused
   goes on with the line in the input, if there is one, else nowhere.
+- **The choices of a panel are always drawn** (panel.go). The layout gives them
+  their rows first and cuts the text above them, with "… n more lines (down to
+  read)"; Down and Up page through all of it, up to 20,000 characters a field,
+  and are no key pressed too early. Where fewer than four rows are left for the
+  text the panel is tight: the pane, the open and queued rows, the completions
+  and the input (but for the row of a reason being typed) give it theirs, and
+  each field has one row, so who asks and why is there beside a long command.
+  Under 10 columns, or with no row for the text, it says that the window is too
+  small and takes no answer. At 40x10 a question has three rows of text.
 - **An answer being typed is for one question or permission** (`typingFor`, its
   key). That one stays asked until the text is sent or left, so a question that
   comes meanwhile waits. When it is no longer open the text is dropped and the

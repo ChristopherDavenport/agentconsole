@@ -296,6 +296,7 @@ type Model struct {
 		key string
 		at  time.Time
 	}
+	box         panelBox // the panel, as last laid out (panel.go)
 	panelSettle time.Duration
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
@@ -621,14 +622,19 @@ func (m *Model) asking() string {
 	case m.gone != "":
 		return "gone"
 	}
-	step := fmt.Sprint(m.notingQ, m.refusingQ, m.refusing, m.saving != "")
 	if q, _, ok := m.question(); ok {
-		return questionKeyOf(q) + step
+		return questionKeyOf(q) + m.step()
 	}
 	if p, _, ok := m.pending(); ok {
-		return fmt.Sprint(permissionKeyOf(p), p.Subject, m.offers[permissionKeyOf(p)], step)
+		return fmt.Sprint(permissionKeyOf(p), p.Subject, m.offers[permissionKeyOf(p)], m.step())
 	}
 	return ""
+}
+
+// step names what is being done with what is asked: choosing, typing a reason or
+// a note, or confirming a saved grant.
+func (m *Model) step() string {
+	return fmt.Sprint(m.notingQ, m.refusingQ, m.refusing, m.saving != "")
 }
 
 // mayAnswer is the one gate of an answer: what is asked now is what the last
@@ -1295,6 +1301,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+g" {
 		return m, m.editInput()
 	}
+	if m.box.cut && m.typingFor == "" && !unsaved && (msg.String() == "up" || msg.String() == "down") {
+		m.readPanel(msg.String() == "down")
+		return m, nil
+	}
 	// What goes on to a reason or a note is no answer until Enter.
 	if text := m.typingFor != "" && (msg.Code != tea.KeyEnter || isNewlineKey(msg)); !text && !unsaved && m.asking() != "" && !m.mayAnswer() {
 		return m, m.tooEarly(msg)
@@ -1558,7 +1568,6 @@ func (m *Model) layoutParts(fill bool) {
 	if m.drawn == screenConversation && m.screen != screenConversation {
 		m.convOff, m.convBottom = m.vp.YOffset(), m.vp.AtBottom()
 	}
-	panel := m.panel()
 	pane := m.paneLines()
 	rows := inputRowsUsed(m.in.Value(), m.in.Width())
 	m.in.MaxHeight = m.inputMaxRows()
@@ -1569,9 +1578,6 @@ func (m *Model) layoutParts(fill bool) {
 		used = 2 + 1 + visible + 2 // the run line and the blank over it, the buffer, the input's rows, its bars
 	}
 	used += m.statusRowsUsed()
-	if panel != "" {
-		used += lipgloss.Height(panel)
-	}
 	if m.screen == screenConversation {
 		used += len(pane)
 	}
@@ -1579,6 +1585,20 @@ func (m *Model) layoutParts(fill bool) {
 		used++
 	}
 	used += len(m.openLines()) + len(m.queuedLines()) + len(m.submitLines()) + len(m.completionLines())
+	// The panel leaves the conversation a row. Tight, it leaves the status, the
+	// run line, the error's and, for a reason or a note, the input's.
+	tight := m.statusRowsUsed() + 1
+	if m.errLine() != "" {
+		tight++
+	}
+	if m.typingFor != "" {
+		tight += visible
+	}
+	m.fitPanel(m.height-used-1, m.height-tight-1)
+	if m.box.tight {
+		used = tight
+	}
+	used += len(m.box.lines)
 	m.vp.SetWidth(m.width)
 	m.vp.SetHeight(max(m.height-used, 1))
 	if !fill && m.screen == screenConversation && m.drawn == m.screen && m.filledWidth == m.width {
@@ -1668,64 +1688,6 @@ func (m *Model) showLine(line, height int) {
 	}
 }
 
-// panel is the question or the permission being asked about, if one is.
-func (m *Model) panel() string {
-	if q, i, ok := m.question(); ok {
-		return m.questionPanel(q, i)
-	}
-	p, i, ok := m.pending()
-	if !ok {
-		return ""
-	}
-	// What the panel says of the call is the model's and the policy's:
-	// one line each (panelText), so a carriage return, a sequence or a
-	// newline in it cannot draw over the panel's own lines or add one
-	// that reads as the panel's, and each is cut to a few rows.
-	w := max(m.width, 10)
-	p.Name, p.Args, p.Question, p.Subject = panelText(p.Name), panelText(p.Args), panelText(p.Question), panelText(p.Subject)
-	var b strings.Builder
-	b.WriteString(warnStyle.Render("Permission requested") + " (" + itoa(i+1) + "/" + itoa(len(m.view.Permissions)) + "): " + p.Name)
-	if p.Args != "" {
-		b.WriteString(" " + clipLine(p.Args, false))
-	}
-	if p.Question != "" {
-		b.WriteString(panelField("", p.Question, w))
-	}
-	if p.Subject != "" && !strings.Contains(p.Question, p.Subject) {
-		// A compound call's question is about one part of it, which is
-		// also where the policy says why.
-		b.WriteString(panelField("about: ", p.Subject, w))
-	}
-	if p.MayHaveRun {
-		b.WriteString("\n  " + warnStyle.Render("it was started before it was held, and may have run"))
-	}
-	o := m.offers[permissionKeyOf(p)]
-	o.Rule = cutField(panelText(o.Rule), w)
-	switch {
-	case m.refusing == client.VerdictRefuse:
-		b.WriteString("\n  Reason for refusing (optional), Enter to refuse, Esc to go back")
-	case m.refusing == client.VerdictStop:
-		b.WriteString("\n  Reason for refusing and stopping the run (optional), Enter to refuse, Esc to go back")
-	case m.saving == permissionKeyOf(p):
-		b.WriteString("\n  " + warnStyle.Render("Save "+o.Rule+" beyond this session?"))
-		b.WriteString("\n  Enter saves it and approves the call; any other key goes back")
-	default:
-		b.WriteString("\n  [y] approve")
-		sep := "   "
-		if o.Rule != "" {
-			// The grant's rule may be long: the refusals go on a line
-			// of their own.
-			b.WriteString("   [a] always " + o.Rule + " this session")
-			if o.Saved {
-				b.WriteString("   [A] and save it")
-			}
-			sep = "\n  "
-		}
-		b.WriteString(sep + "[n] refuse   [s] refuse and stop")
-	}
-	return wrap(b.String(), w)
-}
-
 // panelRows is how many rows one field of a panel (a question, what it
 // is about, an address) takes at most.
 const panelRows = 3
@@ -1764,46 +1726,6 @@ func cutField(s string, width int) string {
 		return s
 	}
 	return truncate(s, n-lipgloss.Width(cutMark)) + cutMark
-}
-
-// questionPanel is the panel for a question a running call asked.
-func (m *Model) questionPanel(q agentturn.Question, i int) string {
-	var b strings.Builder
-	b.WriteString(warnStyle.Render("Question") + " (" + itoa(i+1) + "/" + itoa(len(m.view.Questions)) + ")")
-	if c := q.Call; c != nil {
-		b.WriteString(": " + panelText(c.Name))
-		if len(c.Args) > 0 {
-			b.WriteString(" " + clipLine(panelText(string(c.Args)), false))
-		}
-	}
-	// The question, its subject and its address are the tool's: one
-	// line each, cut to a few rows, as in the permission panel.
-	w := max(m.width, 10)
-	msg, url := panelText(q.Elicitation.Message), panelText(q.Elicitation.URL)
-	if msg != "" {
-		b.WriteString(panelField("", msg, w))
-	}
-	if c := q.Call; c != nil && c.Decision != nil {
-		if s := panelText(c.Decision.Subject); s != "" && !strings.Contains(msg, s) {
-			b.WriteString(panelField("about: ", s, w))
-		}
-	}
-	if url != "" {
-		b.WriteString(panelField("", url, w))
-	}
-	switch {
-	case m.refusingQ:
-		b.WriteString("\n  Reason for refusing (optional), Enter to refuse, Esc to go back")
-	case m.notingQ:
-		b.WriteString("\n  A note with the answer, Enter to allow, Esc to go back")
-	case asksForForm(q):
-		b.WriteString("\n  It asks for a form this client cannot fill.   [n] refuse")
-	case q.Call != nil:
-		b.WriteString("\n  [y] allow   [a] allow with a note   [n] refuse")
-	default:
-		b.WriteString("\n  [y] yes   [a] yes with a note   [n] no")
-	}
-	return wrap(b.String(), max(m.width, 10))
 }
 
 // feedNote prefixes the status line when a stream stopped.
@@ -1849,12 +1771,10 @@ func (m *Model) frame() string {
 	}
 	parts = append(parts, m.vp.View())
 	inputY := -1
-	if m.screen == screenConversation {
+	if m.screen == screenConversation && !m.box.tight {
 		parts = append(parts, m.paneLines()...)
 	}
-	if p := m.panel(); p != "" {
-		parts = append(parts, p)
-	}
+	parts = append(parts, m.box.lines...)
 	if line := m.errLine(); line != "" {
 		// An error's text is a provider's, a tool's or a controller's, on
 		// the one row relayout gave it.
@@ -1862,22 +1782,31 @@ func (m *Model) frame() string {
 	}
 	// What is asked is drawn when the parts so far, which end with its choices,
 	// are on the screen.
-	if strings.Count(strings.Join(parts, "\n"), "\n") < m.height {
-		seen = m.asking()
+	if key := m.asking(); key == m.box.key && (m.box.whole || m.gone != "") && strings.Count(strings.Join(parts, "\n"), "\n") < m.height {
+		seen = key
 	}
-	// A blank line keeps the run line off what is above it.
-	parts = append(parts, "", runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
-	// What is open stays under the run line, whatever has scrolled.
-	parts = append(parts, m.openLines()...)
-	// What waits to join the conversation sits under the run it waits
-	// on, over the input it was typed in.
-	parts = append(parts, m.queuedLines()...)
-	// What the submit function has not answered, and its last reply,
-	// sit over the input too: neither is on the record.
-	parts = append(parts, m.submitLines()...)
-	// The host's completions of the word being typed sit just over it.
-	parts = append(parts, m.completionLines()...)
+	if !m.box.tight {
+		parts = append(parts, "") // keeps the run line off what is above it
+	}
+	parts = append(parts, runLine(m.pal, shownState(state, m.view, m.live()), runPhase(m.view), runFigures(m.view, state, now), m.spinner.View(), m.openCount(true), m.width))
+	if !m.box.tight {
+		// What is open stays under the run line, whatever has scrolled.
+		parts = append(parts, m.openLines()...)
+		// What waits to join the conversation sits under the run it waits
+		// on, over the input it was typed in.
+		parts = append(parts, m.queuedLines()...)
+		// What the submit function has not answered, and its last reply,
+		// sit over the input too: neither is on the record.
+		parts = append(parts, m.submitLines()...)
+		// The host's completions of the word being typed sit just over it.
+		parts = append(parts, m.completionLines()...)
+	}
 	switch {
+	case m.box.tight:
+		if m.typingFor != "" {
+			inputY = strings.Count(strings.Join(parts, "\n"), "\n") + 1
+			parts = append(parts, m.in.View())
+		}
 	case m.screen == screenTree:
 		parts = append(parts, dimStyle.Render(truncate("tree: esc back, up/down select, enter view the branch, c continue from here", m.width)))
 	case m.screen == screenKeys:

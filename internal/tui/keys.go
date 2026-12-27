@@ -57,6 +57,7 @@ var keyGroups = []keyGroup{
 		{"a", "always: allow the host's rule this session; on a question, yes with a note"},
 		{"A", "always, the rule saved beyond the session: Enter confirms, other keys go back"},
 		{"n", "refuse it, and let the run go on; type an optional reason, Enter refuses, Esc goes back"},
+		{"Up Down", "on a panel that shows a part of its text: read the rest, a page at a time"},
 		{"Esc", "on a question gone to from what is running: leave it open, for the first one"},
 		{"s", "on a permission: refuse it and stop the run; type an optional reason as for n"},
 	}},
