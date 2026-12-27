@@ -828,6 +828,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case replyDoneMsg:
 		if msg.err != nil {
 			delete(m.replied, msg.key)
+			m.saving = "" // the question is asked again, over the confirmation
 			m.err = "reply: " + msg.err.Error()
 		}
 		m.relayout()
@@ -1301,12 +1302,15 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+g" {
 		return m, m.editInput()
 	}
-	if m.box.cut && m.typingFor == "" && !unsaved && (msg.String() == "up" || msg.String() == "down") {
+	if unsaved {
+		return m, nil // it left the confirmation, and that is all it does
+	}
+	if m.box.cut && m.typingFor == "" && (msg.String() == "up" || msg.String() == "down") {
 		m.readPanel(msg.String() == "down")
 		return m, nil
 	}
 	// What goes on to a reason or a note is no answer until Enter.
-	if text := m.typingFor != "" && (msg.Code != tea.KeyEnter || isNewlineKey(msg)); !text && !unsaved && m.asking() != "" && !m.mayAnswer() {
+	if text := m.typingFor != "" && (msg.Code != tea.KeyEnter || isNewlineKey(msg)); !text && m.asking() != "" && !m.mayAnswer() {
 		return m, m.tooEarly(msg)
 	}
 	if m.isPasteKey(msg) {
@@ -1316,9 +1320,6 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.questionKey(msg, q)
 	}
 	if p, _, ok := m.pending(); ok {
-		if unsaved {
-			return m, nil
-		}
 		return m.permissionKey(msg, p)
 	}
 	if isNewlineKey(msg) {

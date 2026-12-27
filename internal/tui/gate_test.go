@@ -267,3 +267,65 @@ func TestTheRestOfANoteGoesNowhereAfterAPause(t *testing.T) {
 	r.keys("then delete the rest\r")
 	r.none("the rest of the note went to the agent")
 }
+
+// The key that leaves the confirmation of a saved rule, as a question comes back
+// that the controller refused the answer to, does not answer it.
+func TestTheKeyThatLeavesAConfirmationOnlyLeaves(t *testing.T) {
+	r := newRV(t, true, tui.WithGrantOffer(func(context.Context, view.Permission) client.GrantOffer {
+		return client.GrantOffer{Rule: "bash(*)", Saved: true}
+	}))
+	r.ctl.setRefuse(fmt.Errorf("not now"))
+	mod := view.Model{Questions: []agentturn.Question{*asksAbout("q1", "c9")}, Permissions: []view.Permission{perm("c1", `{}`)}}
+	_, cmd := r.m.Update(tui.ModelMsg{Model: mod})
+	r.run(cmd)
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	_, reply := r.m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"}) // the answer to q1, not yet refused
+	s := r.draw()
+	if !strings.Contains(s, "Permission requested") {
+		t.Fatalf("no permission after the answer:\n%s", s)
+	}
+	r.clock.Add(2 * time.Second)
+	r.keys("A")
+	if s = r.draw(); !strings.Contains(s, "Save bash(*)") {
+		t.Fatalf("no confirmation:\n%s", s)
+	}
+	r.clock.Add(2 * time.Second)
+	n := r.ctl.count()
+	r.run(reply) // the controller refuses the reply: q1 is asked again
+	r.keys("y")  // "any other key goes back"
+	if r.ctl.count() > n+1 {
+		t.Errorf("the key that left the confirmation answered the question that came back, not drawn: %+v", r.ctl.next(t, r.ctl.count()))
+	}
+	// Once it was drawn, and after a pause, a y answers it.
+	r.ctl.setRefuse(nil)
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	n = r.ctl.count()
+	r.keys("y")
+	if a, ok := r.ctl.next(t, n+1).(client.Reply); !ok || a.ID != "q1" {
+		t.Errorf("sent %+v", a)
+	}
+}
+
+// On the permission's own panel the key only leaves too, whatever it is there,
+// and does not go into the input's line.
+func TestLeavingAConfirmationChoosesNothing(t *testing.T) {
+	for _, key := range []string{"y", "a", "n", "s", "A", "x"} {
+		r := newRV(t, true, tui.WithGrantOffer(func(context.Context, view.Permission) client.GrantOffer {
+			return client.GrantOffer{Rule: "bash(*)", Saved: true}
+		}))
+		r.keys("draft")
+		r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{}`)}}})
+		r.draw()
+		r.clock.Add(2 * time.Second)
+		r.keys("A")
+		r.draw()
+		r.clock.Add(2 * time.Second)
+		r.keys(key)
+		r.none("leaving with " + key)
+		if s := r.draw(); !strings.Contains(s, "[y] approve") || strings.Contains(s, "Save bash(*)") || r.m.InputValue() != "draft" {
+			t.Errorf("after leaving with %s, the input %q:\n%s", key, r.m.InputValue(), s)
+		}
+	}
+}
