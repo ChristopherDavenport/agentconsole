@@ -3,6 +3,7 @@ package tui_test
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -464,6 +465,85 @@ func TestAllThatAPanelDrawsIsInItsName(t *testing.T) {
 			r.send(tui.ModelMsg{Model: m[1]})
 			r.keys("y")
 			r.none("another " + name + ", not drawn")
+		}
+	}
+}
+
+// Enter in the field of a reason or a note sends what was chosen on a panel that
+// had settled: it needs the field drawn, and no pause of its own.
+func TestEnterInAFieldNeedsNoPause(t *testing.T) {
+	q := view.Model{Questions: []agentturn.Question{*asksAbout("q1", "c1")}}
+	p := view.Model{Permissions: []view.Permission{perm("c1", `{}`)}}
+	for _, c := range []struct {
+		name string
+		mod  view.Model
+		key  string
+		text string
+		want client.Intent
+	}{
+		{"refuse", q, "n", "", client.Reply{ID: "q1", Answer: agenttool.Answer{Action: agenttool.ActionDecline, By: agenttool.ByHuman}}},
+		{"refuse, why", q, "n", "wrong place", client.Reply{ID: "q1", Answer: agenttool.Answer{Action: agenttool.ActionDecline, Note: "wrong place", By: agenttool.ByHuman}}},
+		{"a note", q, "a", "only there", client.Reply{ID: "q1", Answer: agenttool.Answer{Action: agenttool.ActionAccept, Note: "only there", By: agenttool.ByHuman}}},
+		{"refuse a permission", p, "n", "", client.Answer{Calls: []client.CallAnswer{{CallID: "c1", Verdict: client.VerdictRefuse}}}},
+		{"refuse a permission, why", p, "n", "wrong place", client.Answer{Calls: []client.CallAnswer{{CallID: "c1", Verdict: client.VerdictRefuse, Reason: "wrong place"}}}},
+		{"stop", p, "s", "enough", client.Answer{Calls: []client.CallAnswer{{CallID: "c1", Verdict: client.VerdictStop, Reason: "enough"}}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRV(t, true)
+			r.send(tui.ModelMsg{Model: c.mod})
+			r.draw()
+			r.keys(c.key)
+			r.none("the choice in haste")
+			r.clock.Add(2 * time.Second)
+			r.keys(c.key + "\r")
+			r.none("the field not drawn")
+			r.draw()
+			r.keys(c.text + "\r")
+			if !r.m.Answered() {
+				t.Fatalf("Enter at once was not taken:\n%s", r.draw())
+			}
+			if got := r.ctl.next(t, 1); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("sent %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// What has no such field keeps its pause: a saved rule's confirmation, and the
+// line that the question of a field went away, with another under it.
+func TestAFieldsEnterIsNoOthers(t *testing.T) {
+	r := newRV(t, true, tui.WithGrantOffer(func(context.Context, view.Permission) client.GrantOffer {
+		return client.GrantOffer{Rule: "bash(*)", Saved: true}
+	}))
+	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{}`)}}})
+	r.draw()
+	r.clock.Add(2 * time.Second)
+	r.keys("A\r")
+	r.none("A and Enter in a burst")
+	r.draw()
+	r.clock.Add(500 * time.Millisecond)
+	r.keys("\r")
+	r.none("Enter within the pause of the confirmation")
+
+	q1, q2 := *asksAbout("q1", "c1"), *asksAbout("q2", "c2")
+	for name, left := range map[string][]agentturn.Question{"another": {q2}, "none": nil} {
+		for _, drawn := range []bool{true, false} {
+			r := newRV(t, true)
+			r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q1, q2}}})
+			r.draw()
+			r.clock.Add(2 * time.Second)
+			r.keys("n")
+			r.draw()
+			r.keys("why")
+			r.send(tui.ModelMsg{Model: view.Model{Questions: left}})
+			if drawn {
+				r.draw()
+			}
+			r.keys("\r")
+			r.none("the field's question gone, " + name + " left")
+			r.draw()
+			r.keys("\r")
+			r.none("again, " + name + " left")
 		}
 	}
 }

@@ -2849,7 +2849,9 @@ list became; where the two differ, that one holds.
   notes the name of what it drew when its choices were on the screen, and
   nothing else of the model (`seen`); a key is an answer only to what has that
   name now, half a second after it was first drawn and after the last key that
-  was refused. So nothing is answered with no window size, a panel that comes
+  was refused. The Enter of a reason or a note needs only its field drawn, no
+  pause: it sends what was chosen past the gate, for the question still open
+  whose field it is. So nothing is answered with no window size, a panel that comes
   back opens anew, and a choice that has just come is none yet. A key refused
   goes on with the line in the input, if there is one, else nowhere.
 - **The choices of a panel are always drawn** (panel.go). The layout gives them

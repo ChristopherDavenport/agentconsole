@@ -38,7 +38,8 @@ versions may break the API.
   on an agent that waits for you, and Enter does nothing for a moment after it
   moved by itself.
 - A key answers a question or a permission only as the last frame drew it, its
-  choices included, and after a pause: not before the terminal has a size, not
+  choices included, and after a pause, which the Enter of a reason or a note
+  chosen there does not need: not before the terminal has a size, not
   under other arguments than were drawn, and not in the confirmation of a saved
   rule before that was drawn, each of which a key pressed ahead could do.
 - A reason or a note being typed is for the question or the permission it was

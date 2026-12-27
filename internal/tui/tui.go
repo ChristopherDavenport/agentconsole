@@ -641,10 +641,17 @@ func (m *Model) step() string {
 }
 
 // mayAnswer is the one gate of an answer: what is asked now is what the last
-// frame drew, whole, and there was a pause since.
+// frame drew, whole, and there was a pause since. The Enter of a reason or a note
+// needs no pause: it sends what was chosen, past this gate, on the panel whose
+// field it is, while that is open.
 func (m *Model) mayAnswer() bool {
 	key := m.asking()
-	return key != "" && key == m.seen.key && m.now().Sub(m.seen.at) >= m.panelSettle
+	if key == "" || key != m.seen.key {
+		return false
+	}
+	_, _, question := m.openQuestion(m.typingFor)
+	_, _, permission := m.openPermission(m.typingFor)
+	return (question || permission) && m.saving == "" || m.now().Sub(m.seen.at) >= m.panelSettle
 }
 
 // tooEarly takes a key that may not answer what is asked. The pause begins

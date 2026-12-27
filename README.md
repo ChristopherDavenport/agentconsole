@@ -201,7 +201,7 @@ approves it; n refuses it and lets the run go on, the model reading the
 refusal, and s refuses it and stops the run, each with an optional
 reason. What is typed is for that call alone: if it goes away by itself, a
 line says that nothing was sent, and takes every key until Enter or Esc. A
-key is an answer only to what is on the screen, half a second after it was
+key chooses only what is on the screen, half a second after it was
 drawn and after the last key pressed too early, so a program that types into the
 terminal without a pause cannot answer, on purpose: have it answer the agent's
 `Control` itself, in process or over `front/control` (`Reply` for a question,
