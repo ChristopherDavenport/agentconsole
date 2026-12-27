@@ -104,7 +104,7 @@ func TestBranchThenSwitchBetweenTheConversationAndTheTree(t *testing.T) {
 	a, _ := branched(t)
 
 	a.key("ctrl+t")
-	s := a.waitFor("the tree", has("branches of session", "agent: r2", "agent: r3", "tree: up/down"))
+	s := a.waitFor("the tree", has("branches of session", "agent: r2", "agent: r3", "tree: esc back, up/down"))
 	if l := lineWith(s, "agent: r3"); !strings.Contains(l, "* ") || !strings.Contains(l, "▶") {
 		t.Errorf("the head's branch is not marked and selected: %q", l)
 	}

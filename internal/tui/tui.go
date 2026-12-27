@@ -1835,7 +1835,7 @@ func (m *Model) frame() string {
 	parts = append(parts, m.completionLines()...)
 	switch {
 	case m.screen == screenTree:
-		parts = append(parts, dimStyle.Render(truncate("tree: up/down select, enter view the branch, c continue from here, esc back", m.width)))
+		parts = append(parts, dimStyle.Render(truncate("tree: esc back, up/down select, enter view the branch, c continue from here", m.width)))
 	case m.screen == screenKeys:
 		parts = append(parts, dimStyle.Render(truncate("keys: esc, q or ctrl+/ back; pgup/pgdn scroll", m.width)))
 	case m.screen == screenChildren:

@@ -408,3 +408,16 @@ func TestTheOpenRowsGiveWayToTheListOfWhatRuns(t *testing.T) {
 		}
 	}
 }
+
+// The way back stands where a narrow terminal does not cut it, on the tree and
+// on the list of what is running.
+func TestTheKeysSayTheWayBackAt60Columns(t *testing.T) {
+	m, draw := openModel(t, 60, 30)
+	draw(view.Model{})
+	for _, k := range []rune{'t', 'x'} {
+		m.Update(tea.KeyPressMsg{Code: k, Mod: tea.ModCtrl})
+		if s := ansi.Strip(m.View().Content); !strings.Contains(s, "esc back") {
+			t.Errorf("ctrl+%c does not say the way back:\n%s", k, s)
+		}
+	}
+}
