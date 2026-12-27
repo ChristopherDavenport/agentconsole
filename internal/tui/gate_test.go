@@ -67,7 +67,7 @@ func (r *rv) run(cmd tea.Cmd) {
 			}
 			r.send(msg)
 		}
-	case <-time.After(300 * time.Millisecond): // a tick or a wait: left
+	case <-time.After(30 * time.Millisecond): // a tick or a wait: left
 	}
 }
 
@@ -83,10 +83,10 @@ func (r *rv) keys(s string) {
 
 func (r *rv) draw() string { return ansi.Strip(r.m.View().Content) }
 
-// none fails the test when anything was sent.
+// none fails the test when anything was sent, or is on its way.
 func (r *rv) none(when string) {
 	r.t.Helper()
-	if n := r.ctl.count(); n != 0 {
+	if r.m.Answered() || r.ctl.count() != 0 {
 		r.t.Fatalf("%s: sent %+v", when, r.ctl.next(r.t, 1))
 	}
 }
@@ -179,9 +179,7 @@ func TestOtherArgumentsUnderOneIDAreAnotherPermission(t *testing.T) {
 	r.clock.Add(2 * time.Second)
 	r.send(tui.ModelMsg{Model: view.Model{Permissions: []view.Permission{perm("c1", `{"path":"/"}`)}}})
 	r.keys("y") // not drawn
-	if r.ctl.count() != 0 {
-		t.Errorf("a y for the first approved the second: %+v", r.ctl.next(t, 1))
-	}
+	r.none("a y for the first approved the second")
 }
 
 // An answer given is not that of a later permission of the ID.
@@ -228,9 +226,7 @@ func TestRedrawsNeitherRestartNorEndThePause(t *testing.T) {
 	r2.send(tea.WindowSizeMsg{Width: 80, Height: 20})
 	r2.draw()
 	r2.keys("y")
-	if r2.ctl.count() != 0 {
-		t.Errorf("a resize ended the settle")
-	}
+	r2.none("a resize ended the settle")
 }
 
 // A paste is no answer, as the panel comes or once it settled, and is not sent.
@@ -242,9 +238,7 @@ func TestAPasteIsNoAnswer(t *testing.T) {
 	r.clock.Add(2 * time.Second)
 	r.send(tea.PasteMsg{Content: "y\n"})
 	r.keys("\r")
-	if r.ctl.count() != 0 {
-		t.Errorf("a paste answered or was sent: %+v", r.ctl.next(t, 1))
-	}
+	r.none("a paste answered or was sent")
 }
 
 // A note typed for one question, a pause to think, and typing on.
@@ -260,9 +254,7 @@ func TestTheRestOfANoteGoesNowhereAfterAPause(t *testing.T) {
 	r.draw()
 	r.clock.Add(1100 * time.Millisecond) // the person thinks, eyes on the keys
 	r.keys("and say why\r")
-	if r.ctl.count() != 0 {
-		t.Errorf("the rest of the note answered the next question: %+v", r.ctl.next(t, 1))
-	}
+	r.none("the rest of the note answered the next question")
 	// And with no other question: the rest goes to the input, and Enter sends it.
 	r = newRV(t, true)
 	r.send(tui.ModelMsg{Model: view.Model{Questions: []agentturn.Question{q1}}})
@@ -273,7 +265,5 @@ func TestTheRestOfANoteGoesNowhereAfterAPause(t *testing.T) {
 	r.draw()
 	r.clock.Add(1100 * time.Millisecond)
 	r.keys("then delete the rest\r")
-	if r.ctl.count() != 0 {
-		t.Errorf("the rest of the note went to the agent: %+v", r.ctl.next(t, 1))
-	}
+	r.none("the rest of the note went to the agent")
 }
