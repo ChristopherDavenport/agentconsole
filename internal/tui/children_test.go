@@ -40,7 +40,7 @@ func TestTheListOfChildrenShowsStatesAndRefreshes(t *testing.T) {
 	t.Cleanup(func() { g.release("mid") })
 	a.exchange("one", "r1")
 	a.key("ctrl+x")
-	a.waitFor("an empty list", has("no agents or background work yet", "running: up/down select, enter watch an agent (read only) or go to a call, esc back"))
+	a.waitFor("an empty list", has("no agents or background work yet", "running: esc back, up/down select, enter watch an agent (read only) or go to a call"))
 	a.key("ctrl+x")
 	a.waitFor("closed", all(has("r1", "say something"), lacks("no agents or")))
 

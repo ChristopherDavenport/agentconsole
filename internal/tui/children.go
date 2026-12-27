@@ -974,13 +974,13 @@ func (m *Model) goToQuestion(pending []string) tea.Cmd {
 }
 
 // childrenHint is the line of keys under the list: what Enter does on the row
-// selected.
+// selected, after the way back, which a narrow terminal then does not cut.
 func (m *Model) childrenHint() string {
 	enter := "enter watch an agent (read only) or go to a call"
 	if list, _ := m.childList(); len(list) > 0 && m.answers(list[m.childCursor(list)]) {
 		enter = "enter answer"
 	}
-	return "running: up/down select, " + enter + ", esc back"
+	return "running: esc back, up/down select, " + enter
 }
 
 // clickChild is a click on line of the list's content.
