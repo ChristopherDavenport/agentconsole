@@ -5,6 +5,15 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- Dependencies: agentsession's release of format 0.28, up from v0.0.48, with
+  the siblings released beside it. An earlier version refuses a session a 0.28
+  writer touched. The request a compaction records of its summary, and the
+  link of any agent an event names, are read and have no view.
+
 ## v0.0.46 - 2026-12-18
 
 ### Changed
