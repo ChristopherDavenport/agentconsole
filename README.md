@@ -237,7 +237,9 @@ The tree and the record detail:
   it makes, else what it said last), and the work its calls left in the
   background. The agents that wait for your answer come first, and those that
   rest are under them, the newest three and a count of the others, which the
-  cursor goes on to. Enter or a second click watches an agent, read only;
+  cursor goes on to. Enter or a second click on one that waits for you goes to
+  its question in the live conversation, asked ahead of the others until it is
+  answered or left with Esc; on another it watches the agent, read only;
   there `ctrl+x` lists its own, and Esc goes back a level. On a call's work it
   goes to the call in the conversation.
 - `ctrl+p` and `ctrl+n` move a cursor over the conversation's rows, and

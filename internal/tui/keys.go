@@ -57,6 +57,7 @@ var keyGroups = []keyGroup{
 		{"a", "always: allow the host's rule this session; on a question, yes with a note"},
 		{"A", "always, the rule saved beyond the session: Enter confirms, other keys go back"},
 		{"n", "refuse it, and let the run go on; type an optional reason, Enter refuses, Esc goes back"},
+		{"Esc", "on a question gone to from what is running: leave it open, for the first one"},
 		{"s", "on a permission: refuse it and stop the run; type an optional reason as for n"},
 	}},
 	{"Tree (Ctrl-T)", [][2]string{
@@ -68,7 +69,7 @@ var keyGroups = []keyGroup{
 	}},
 	{"What is running (Ctrl-X)", [][2]string{
 		{"Up Down  k j", "select"},
-		{"Enter", "watch the agent, read only; on a call's work, go to the call"},
+		{"Enter", "on an agent that waits for you, go to its question; else watch the agent, read only; on a call's work, go to the call"},
 		{"click", "select the row; click it again to open it"},
 		{"Esc  q  Ctrl-X", "back to the conversation"},
 		{"Ctrl-C", "close the list; it cancels and quits nothing"},

@@ -183,6 +183,10 @@ type Model struct {
 	replied   map[string]bool
 	refusingQ bool
 	notingQ   bool
+	// askFirst is the question the person went to from the list of what is
+	// running, by ID, asked ahead of the ones before it until it has its
+	// answer, closes or is left with esc; "" for none.
+	askFirst string
 
 	rec  client.Record
 	insp *inspect.Inspector
@@ -266,11 +270,16 @@ type Model struct {
 	// took it over, given back once the answer is sent or dropped.
 	draft string
 	// panel names the permission or question panel on screen and
-	// panelAt when it opened; it takes no answer until settle has passed
-	// on now's clock, so a key the user was already typing (a y mid-word
-	// of a steer) is not taken as the answer.
+	// panelAt when it was first drawn (panelDrawn); it takes no answer until
+	// settle has passed since on now's clock, so a key the user was already
+	// typing (a y mid-word of a steer) is not taken as the answer. A panel
+	// that comes back from under another screen opens anew. panelGoneTo names
+	// the one the person went to from the list of what is running: they were
+	// not typing in the input, so it does not get the keys pressed too early.
 	panelOn     string
 	panelAt     time.Time
+	panelDrawn  bool
+	panelGoneTo string
 	panelSettle time.Duration
 	now         func() time.Time
 	// callTimeout is the host's limit on a call (WithCallTimeout).
@@ -539,11 +548,18 @@ func (m *Model) spin() tea.Cmd {
 }
 
 // question is the question being asked: the first a running call waits
-// on that has no reply yet. It is asked while the run goes, on the
-// conversation, ahead of any permission.
+// on that has no reply yet, or the one the person went to (askFirst). It is
+// asked while the run goes, on the conversation, ahead of any permission.
 func (m *Model) question() (agentturn.Question, int, bool) {
 	if m.frozen != nil || m.screen != screenConversation {
 		return agentturn.Question{}, 0, false
+	}
+	if m.askFirst != "" {
+		for i, q := range m.view.Questions {
+			if q.ID == m.askFirst && !m.replied[q.ID] {
+				return q, i, true
+			}
+		}
 	}
 	return m.unreplied()
 }
@@ -841,6 +857,9 @@ func (m *Model) syncQuestions() {
 		if !open[id] {
 			delete(m.replied, id)
 		}
+	}
+	if !open[m.askFirst] {
+		m.askFirst = ""
 	}
 	if _, _, ok := m.question(); !ok && (m.refusingQ || m.notingQ) {
 		m.refusingQ, m.notingQ = false, false
@@ -1270,6 +1289,10 @@ func (m *Model) questionKey(msg tea.KeyPressMsg, q agentturn.Question) (tea.Mode
 		return m, m.updateInput(msg)
 	}
 	switch msg.String() {
+	case "esc":
+		// Leaves the question gone to, open, for the first in order.
+		m.askFirst = ""
+		m.relayout()
 	case "y", "Y":
 		if !asksForForm(q) {
 			return m.reply(q, agenttool.Answer{Action: agenttool.ActionAccept, By: agenttool.ByHuman})
@@ -1296,6 +1319,7 @@ func asksForForm(q agentturn.Question) bool { return len(q.Elicitation.Schema) >
 // nothing waits on it here; the panel moves to the next question.
 func (m *Model) reply(q agentturn.Question, r agenttool.Answer) (tea.Model, tea.Cmd) {
 	m.replied[q.ID] = true
+	m.askFirst = ""
 	m.err = ""
 	m.relayout()
 	act, ctx := m.act, m.ctx
@@ -1365,6 +1389,9 @@ func (m *Model) resize() { m.layoutParts(false) }
 func (m *Model) layoutParts(fill bool) {
 	if !m.ready {
 		return
+	}
+	if m.screen != screenConversation {
+		m.panelOn = "" // it opens anew with the conversation
 	}
 	atBottom := m.vp.AtBottom() || m.drawn != m.screen
 	if m.drawn == screenConversation && m.screen != screenConversation {
@@ -1461,7 +1488,7 @@ func (m *Model) layoutParts(fill bool) {
 		on = "p:" + askedP.CallID
 	}
 	if on != m.panelOn {
-		m.panelOn, m.panelAt = on, m.now()
+		m.panelOn, m.panelAt, m.panelDrawn = on, m.now(), false
 	}
 	if (asking && !m.refusingQ && !m.notingQ) || (!asking && permitting && m.refusing == "") {
 		m.in.Blur()
@@ -1667,6 +1694,9 @@ func (m *Model) frame() string {
 	}
 	if p := m.panel(); p != "" {
 		parts = append(parts, p)
+		if !m.panelDrawn {
+			m.panelDrawn, m.panelAt = true, m.now()
+		}
 	}
 	if m.err != "" {
 		// An error's text is a provider's, a tool's or a controller's, on
@@ -1691,7 +1721,7 @@ func (m *Model) frame() string {
 	case m.screen == screenKeys:
 		parts = append(parts, dimStyle.Render(truncate("keys: esc, q or ctrl+/ back; pgup/pgdn scroll", m.width)))
 	case m.screen == screenChildren:
-		parts = append(parts, dimStyle.Render(truncate("running: up/down select, enter watch an agent (read only) or go to a call, esc back", m.width)))
+		parts = append(parts, dimStyle.Render(truncate(m.childrenHint(), m.width)))
 	case m.frozen != nil && m.frozen.other:
 		parts = append(parts, dimStyle.Render(truncate("read only: esc back, tab detail", m.width)))
 	case m.frozen != nil:
@@ -1856,20 +1886,21 @@ func (m *Model) endAnswerText() {
 const defaultPanelSettle = 500 * time.Millisecond
 
 // settling reports whether a permission or question panel is on screen,
-// waiting for y or n, and opened less than the settle ago. A reason or a
-// note being typed into the input is not a panel's key.
+// waiting for y or n, and drawn less than the settle ago, or not yet. A
+// reason or a note being typed into the input is not a panel's key.
 func (m *Model) settling() bool {
 	if m.panelOn == "" || m.panelSettle <= 0 || m.refusing != "" || m.refusingQ || m.notingQ {
 		return false
 	}
-	return m.now().Sub(m.panelAt) < m.panelSettle
+	return !m.panelDrawn || m.now().Sub(m.panelAt) < m.panelSettle
 }
 
 // keyBeforeSettle keeps a key pressed as a panel opens with the input
 // line, where the user was typing it; Enter sends nothing, so the line
-// waits for the panel's answer.
+// waits for the panel's answer. A person who came from the list of what is
+// running (panelGoneTo) was typing nothing: the key goes nowhere.
 func (m *Model) keyBeforeSettle(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.Code == tea.KeyEnter || isNewlineKey(msg) {
+	if msg.Code == tea.KeyEnter || isNewlineKey(msg) || m.panelGoneTo == m.panelOn {
 		return nil
 	}
 	m.in.Focus()

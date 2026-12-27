@@ -2824,6 +2824,15 @@ list became; where the two differ, that one holds.
   call with no output as the call's own row says it, else "quiet 3m", else
   what it said last in the run, quoted. All are read off the child's own
   entries as the follow brings them (`childFacts`), and no more is kept.
+- **Enter on one that waits goes to its question**, in the live conversation,
+  since a read-only view answers nothing. The child's last run end lists the
+  calls that wait (`Pending`); the open question whose `Call.CallID` is one of
+  them is asked first (`askFirst`) until it is answered, closes or is left with
+  Esc, and the others keep their order. Where none matches (a host that names a
+  remote agent's calls otherwise) the first open is asked; with no question open
+  the row opens the child as any other. Going there answers nothing: an answer
+  being typed is dropped, the panel settles from when it is first drawn, and a
+  key before that is no answer and does not go into the input either.
 - **A label names the conversation only where that tells rows apart.** A
   host's label "agent · conversation" (the last " · " parts it) is the agent
   alone, unless the list, its counted rows included, has another conversation

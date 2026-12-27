@@ -79,8 +79,9 @@ type childFacts struct {
 	// said is the first line of what the child said last in its run.
 	said string
 	// waits is set while its last run stopped for calls somebody is to
-	// allow.
-	waits bool
+	// allow, and pending are the calls, by ID.
+	waits   bool
+	pending []string
 	// err is why the child cannot be read, when nothing was.
 	err string
 	// starting is set while a child of this store has no session yet: its
@@ -136,12 +137,15 @@ func (f *childFacts) add(e agentsession.Entry) {
 	case *agentsession.RunEntry:
 		switch {
 		case e.IsStart():
-			f.run, f.open, f.said, f.waits = view.Run{ID: e.RunID, Started: at}, nil, "", false
+			f.run, f.open, f.said = view.Run{ID: e.RunID, Started: at}, nil, ""
+			f.waits, f.pending = false, nil
 		case e.IsEnd() && !f.run.Started.IsZero() && f.run.ID == e.RunID:
 			// An end of a run not started here (a fork closes the one its
 			// base left open) says nothing of the child's own.
 			f.run.Ended, f.open = at, nil
-			f.waits = e.Reason == agentsession.ReasonInputRequired && len(e.Pending) > 0
+			if f.waits = e.Reason == agentsession.ReasonInputRequired && len(e.Pending) > 0; f.waits {
+				f.pending = slices.Clone(e.Pending)
+			}
 		}
 	case *agentsession.ItemEntry:
 		f.item(e)
@@ -439,7 +443,8 @@ func (m *Model) childList() (list []childEntry, closed int) {
 			c.state, c.going = "starting", true
 		default:
 			c.about, c.started = f.asked, f.run.Started
-			if c.going, c.waits = f.busy(now), f.waits; c.going {
+			if c.going = f.busy(now); c.going {
+				c.waits = f.waits
 				c.took, c.state = max(now.Sub(f.run.Started), 0), m.childAt(f, now)
 			} else {
 				c.state = restsSince(f, now)
@@ -892,9 +897,10 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// openChild is Enter on the list, or a click on the row selected: a child
-// opens over what is shown, one level deeper, and one that could not be read
-// says why; for a call left running the list closes on it.
+// openChild is Enter on the list, or a click on the row selected: one that
+// waits for an answer brings the person to its question, while any is open;
+// another child opens over what is shown, one level deeper, and one that could
+// not be read says why; for a call left running the list closes on it.
 func (m *Model) openChild() tea.Cmd {
 	list, _ := m.childList()
 	if len(list) == 0 {
@@ -904,6 +910,9 @@ func (m *Model) openChild() tea.Cmd {
 	if at.call != nil {
 		back, id := m.closeChildren(), at.call.CallID
 		return tea.Batch(back, m.goToRow(func(r view.Row) bool { return r.Call != nil && r.Call.CallID == id }))
+	}
+	if m.answers(at) {
+		return m.goToQuestion(m.childFacts[at.link.Session].pending)
 	}
 	l := at.link
 	label := m.childLabel(l, callsOf(m.parentModel()))
@@ -921,6 +930,57 @@ func (m *Model) openChild() tea.Cmd {
 	// keeps the scroll the conversation had.
 	open := m.openDeeper(label, l.Session)
 	return tea.Batch(open, m.closeChildren())
+}
+
+// answers is whether Enter on the row goes to a question: it waits for an
+// answer and one is open.
+func (m *Model) answers(c childEntry) bool {
+	_, _, open := m.unreplied()
+	return c.waits && open
+}
+
+// goToQuestion leaves the list, and any view under it, for the followed
+// session's conversation, where questions are answered, and asks first the one
+// about a call of pending. With none of those (an agent whose calls the host
+// names otherwise) the first open is asked, as ever. It answers nothing: what
+// was being typed as an answer to a question or a permission is dropped, or the
+// next Enter would send it, and the panel opens anew, so it takes no key before
+// it was drawn and has settled.
+func (m *Model) goToQuestion(pending []string) tea.Cmd {
+	if m.refusingQ || m.notingQ || m.refusing != "" {
+		m.refusingQ, m.notingQ, m.refusing = false, false, ""
+		m.endAnswerText()
+	}
+	m.saving, m.askFirst = "", ""
+	for _, q := range m.view.Questions {
+		if q.Call != nil && !m.replied[q.ID] && slices.Contains(pending, q.Call.CallID) {
+			m.askFirst = q.ID
+			break
+		}
+	}
+	var next tea.Cmd
+	if m.frozen != nil {
+		m.back = m.back[:min(len(m.back), 1)] // the live level
+		m.screen = screenConversation
+		m.childGen++
+		next = m.up()
+	} else {
+		m.cancelOpening() // a view still opening would come over the question
+		m.openSeq++
+		next = m.closeChildren()
+	}
+	m.panelGoneTo = m.panelOn
+	return next
+}
+
+// childrenHint is the line of keys under the list: what Enter does on the row
+// selected.
+func (m *Model) childrenHint() string {
+	enter := "enter watch an agent (read only) or go to a call"
+	if list, _ := m.childList(); len(list) > 0 && m.answers(list[m.childCursor(list)]) {
+		enter = "enter answer"
+	}
+	return "running: up/down select, " + enter + ", esc back"
 }
 
 // clickChild is a click on line of the list's content.

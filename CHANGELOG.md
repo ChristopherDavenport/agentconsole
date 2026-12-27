@@ -18,6 +18,12 @@ versions may break the API.
   and a count of the others. A host's label "agent · conversation"
   (`console.WithChildLabel`) is the agent alone there, unless the list has two
   conversations of that agent.
+- Enter on an agent that waits for your answer goes from the list to its
+  question, in the live conversation, ahead of the other open ones (to the
+  first open one when none is known to be the agent's); Esc leaves it for the
+  first. The list's line of keys says so on such a row. A question or
+  permission takes no key before it was drawn, however late that is, and one
+  that comes back from under another screen settles again.
 - The run line counts an agent's work as an agent ("3 agents, 1 task"), and
   the rows under it say a call as the call's own row does, and give way to
   the Ctrl-X list while that is open. A call working in
