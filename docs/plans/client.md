@@ -2822,9 +2822,10 @@ list became; where the two differ, that one holds.
 - **A child's row** is its label, the first line of the last message it was
   given, how long its run has gone (nothing where that is not known, and at most
   5 columns: "9h59m", "73h", "12d") and what it is at: "waits for your answer"
-  while a question of its own is open, else its newest call with no output as the call's own row says it, else "quiet 3m", else
-  what it said last in the run, quoted. All are read off the child's own
-  entries as the follow brings them (`childFacts`), and no more is kept.
+  while a question of its own is open, else its newest call with no output as
+  the call's own row says it, else "quiet 3m", else what it said last in the run,
+  quoted. All are read off the child's own entries as the follow brings them
+  (`childFacts`), and no more is kept.
 - **A child waits for the person while a question of its own is open**
   (`childAsks`), and is then first of what runs. Its last run stopping for an
   answer is not enough, since the question may have gone to somebody else, or be
@@ -2875,6 +2876,11 @@ list became; where the two differ, that one holds.
   what the rows are about is cut to 8 columns for it, and where that is not
   enough that row alone leaves out what it is about, and the others are laid
   out as if it were not there.
+- **The selection stays on its row**, wherever the order moves it. When the row
+  goes, it is on the one that took its place, but never by itself on one that
+  waits for the person when it was not on one: then on the nearest that does
+  not, or on none. Enter does nothing for as long as a panel's settle after the
+  selection moved by itself, which it also does while the list first loads.
 - **What another wrote is one line of its row**: `view.CleanLine`, the first
   line that is not blank, cut by the columns it takes.
 

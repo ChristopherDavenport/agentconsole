@@ -24,6 +24,9 @@ versions may break the API.
   and "enter go to the questions" where which one is the agent's cannot be told.
   An agent waits only while a question of its own is open: one that stopped for
   an answer nobody is asked for any more rests, and says so.
+- The list's selection stays by its place when its row goes, but not by itself
+  on an agent that waits for you, and Enter does nothing for a moment after it
+  moved by itself.
 - A key answers a question or a permission only as the last frame drew it, its
   choices included, and after a pause: not before the terminal has a size, not
   under other arguments than were drawn, and not in the confirmation of a saved

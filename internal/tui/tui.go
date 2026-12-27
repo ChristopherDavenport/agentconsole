@@ -246,10 +246,19 @@ type Model struct {
 	childName  func(view.Link) string
 	childFacts map[string]childFacts
 	childCur   string
-	childLine  int
-	childLines []int
-	childGen   int
-	childEvery time.Duration
+	// childPos is the place of the selected row as last laid out and
+	// childWaits whether it waited for the person, for the row to take after it
+	// (childCursor); childOpening is set until the list has loaded, while the
+	// first row is the selected one, and childJump is when the selection last
+	// moved by itself.
+	childPos     int
+	childWaits   bool
+	childOpening bool
+	childJump    time.Time
+	childLine    int
+	childLines   []int
+	childGen     int
+	childEvery   time.Duration
 	// feed is the follows of the open list, childFollows the cancel of
 	// each child's, childSeen when each child was last linked as of the
 	// last look, and childTicking whether a tick is coming.

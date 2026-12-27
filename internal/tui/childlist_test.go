@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ChristopherDavenport/agentsession"
@@ -645,5 +646,46 @@ func TestATimeOnlyWhereOneIsKnown(t *testing.T) {
 		if got := briefly(d); got != want || len(got) > tookWidth {
 			t.Errorf("%v is %q, want %q", d, got, want)
 		}
+	}
+}
+
+// The selected row goes: the selection is on the one that took its place, not on
+// the one that waits for the person, which is first.
+func TestTheSelectionTakesTheNextRowNotTheOneThatWaits(t *testing.T) {
+	now := time.Now()
+	waits := childFacts{run: view.Run{ID: "r", Started: now.Add(-time.Hour), Ended: now.Add(-time.Minute)}, last: now.Add(-time.Minute), waits: true, pending: []string{"c1"}, asked: "review"}
+	runs := childFacts{run: view.Run{ID: "r", Started: now.Add(-time.Minute)}, last: now, asked: "work"}
+	mod := view.Model{
+		Questions: []agentturn.Question{{ID: "q", Call: &agentturn.AskedCall{CallID: "c1"}}},
+		Links:     []view.Link{rvLink("waiter", now), rvLink("worker", now)},
+		Rows:      []view.Row{{EntryID: "e", Call: &view.Call{CallID: "x1", Name: "bash", Args: `{"command":"make"}`}}},
+		Open:      []view.Open{{Kind: "task", CallID: "x1", Tool: "bash", Started: now.Add(-time.Second)}},
+	}
+	m := &Model{view: mod, now: func() time.Time { return now }, childFacts: map[string]childFacts{"waiter": waits, "worker": runs}, childCur: "call x1"}
+	drawn(m, 80)
+	m.view.Open = nil // the command ended
+	list, _ := m.childList()
+	at := list[m.childCursor(list)]
+	if at.key != "worker" {
+		t.Errorf("the cursor was on the last row (the command); it ended, and the cursor is on %q, waits=%v", at.key, at.waits)
+	}
+	// It was drawn there by itself: an Enter pressed for the row that went does
+	// nothing.
+	m.panelSettle = time.Second
+	drawn(m, 80)
+	if m.openChild(); m.childCur != "worker" || m.askFirst != "" || m.screen != screenConversation {
+		t.Errorf("an Enter at once did something, on %q", m.childCur)
+	}
+	if !m.childJump.Equal(now) {
+		t.Error("the jump is not noted")
+	}
+	// With nothing else left there is no selection, until the person makes one.
+	m.view.Links = m.view.Links[:1]
+	if s := drawn(m, 80); strings.Contains(s, "▶") || !strings.Contains(s, "waits for your answer") {
+		t.Errorf("the selection went to the one that waits:\n%s", s)
+	}
+	m.childrenKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	if s := drawn(m, 80); !strings.Contains(s, "▶ waiter") {
+		t.Errorf("down does not select it:\n%s", s)
 	}
 }

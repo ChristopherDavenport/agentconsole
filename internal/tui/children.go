@@ -612,9 +612,43 @@ func (m *Model) callText(c view.Call) string {
 }
 
 // childCursor is the row of list the cursor is on: the one it was put on,
-// wherever the order has moved it, else the first.
+// wherever the order has moved it, else the one that took its place. One that
+// waits for the person does not when the row that went did not wait, since the
+// person looked at no question: then it is the nearest that does not wait, the
+// waiting ones being first, and -1 for none.
 func (m *Model) childCursor(list []childEntry) int {
-	return max(slices.IndexFunc(list, func(c childEntry) bool { return c.key == m.childCur }), 0)
+	i := slices.IndexFunc(list, func(c childEntry) bool { return c.key == m.childCur })
+	if i >= 0 || len(list) == 0 {
+		return i
+	}
+	if i = min(m.childPos, len(list)-1); list[i].waits && !m.childWaits && m.childCur != "" {
+		return slices.IndexFunc(list, func(c childEntry) bool { return !c.waits })
+	}
+	return i
+}
+
+// followCursor puts the cursor on the row that took the place of its own, as the
+// list is laid out, and on the first for as long as the list loads.
+func (m *Model) followCursor(list []childEntry) int {
+	at := m.childCursor(list)
+	if m.childOpening {
+		at = min(0, len(list)-1)
+	}
+	if at < 0 {
+		return at
+	}
+	if m.childCur != list[at].key && m.childCur != "" {
+		m.childJump = m.now()
+	}
+	m.childCur, m.childPos, m.childWaits = list[at].key, at, list[at].waits
+	return at
+}
+
+// putCursor is the person putting the cursor on row i of list.
+func (m *Model) putCursor(list []childEntry, i int) {
+	if len(list) > 0 {
+		m.childCur, m.childOpening, m.childJump = list[min(max(i, 0), len(list)-1)].key, false, time.Time{}
+	}
 }
 
 // childLabel is a child's name: the host's, else the call that made it,
@@ -862,10 +896,8 @@ func (m *Model) childrenRead(msg childrenMsg) tea.Cmd {
 	}
 	// The cursor starts on the top row once every child has loaded, failed
 	// or been given up waiting for, and then stays on that session.
-	if list, _ := m.childList(); m.childCur == "" && len(list) > 0 && m.childrenSettled() {
-		m.childCur = list[0].key
-	}
 	m.relayout()
+	m.childOpening = m.childOpening && !m.childrenSettled()
 	var next tea.Cmd
 	if m.feed != nil {
 		next = m.feed.wait()
@@ -908,17 +940,21 @@ func (m *Model) openChildren() tea.Cmd {
 	m.screen = screenChildren
 	m.childGen++
 	m.childCur, m.childLine, m.childTicking = "", -1, false
+	m.childOpening, m.childJump = true, time.Time{}
 	m.childFacts, m.childSeen = map[string]childFacts{}, map[string]time.Time{}
 	m.childSlow = map[string]bool{}
 	m.childFollows = map[string]context.CancelFunc{}
 	m.relayout()
 	if _, ok := m.rec.(client.SessionFollower); !ok {
-		return m.readChildren()
+		cmd := m.readChildren()
+		m.childOpening = !m.childrenSettled()
+		return cmd
 	}
 	ctx, cancel := context.WithCancel(m.followCtx)
 	m.feed = &childFeed{gen: m.childGen, ctx: ctx, cancel: cancel, retry: m.childEvery, loadFor: m.childLoad,
 		loads: make(chan struct{}, childLoads), signal: make(chan struct{}, 1), pending: map[string]childFacts{}}
 	m.syncChildren()
+	m.childOpening = !m.childrenSettled()
 	return m.feed.wait()
 }
 
@@ -939,13 +975,9 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	list, _ := m.childList()
 	switch msg.String() {
 	case "up", "k":
-		if len(list) > 0 {
-			m.childCur = list[max(m.childCursor(list)-1, 0)].key
-		}
+		m.putCursor(list, m.childCursor(list)-1)
 	case "down", "j":
-		if len(list) > 0 {
-			m.childCur = list[min(m.childCursor(list)+1, len(list)-1)].key
-		}
+		m.putCursor(list, m.childCursor(list)+1)
 	case "esc", "q":
 		return m, m.closeChildren()
 	case "enter":
@@ -960,10 +992,11 @@ func (m *Model) childrenKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // not be read says why; for a call left running the list closes on it.
 func (m *Model) openChild() tea.Cmd {
 	list, _ := m.childList()
-	if len(list) == 0 {
-		return nil
+	i := m.childCursor(list)
+	if i < 0 || !m.childJump.IsZero() && m.now().Sub(m.childJump) < m.panelSettle {
+		return nil // no row, or one the person did not go to and may not have seen
 	}
-	at := list[m.childCursor(list)]
+	at := list[i]
 	if at.call != nil {
 		back, id := m.closeChildren(), at.call.CallID
 		return tea.Batch(back, m.goToRow(func(r view.Row) bool { return r.Call != nil && r.Call.CallID == id }))
@@ -1016,8 +1049,9 @@ func (m *Model) goToQuestion(key string) tea.Cmd {
 // selected, after the way back, which a narrow terminal then does not cut.
 func (m *Model) childrenHint() string {
 	enter := "enter watch an agent (read only) or go to a call"
-	if list, _ := m.childList(); len(list) > 0 {
-		if at := list[m.childCursor(list)]; at.asks != "" {
+	list, _ := m.childList()
+	if i := m.childCursor(list); i >= 0 {
+		if at := list[i]; at.asks != "" {
 			enter = "enter answer"
 		} else if at.waits {
 			enter = "enter go to the questions"
@@ -1034,7 +1068,7 @@ func (m *Model) clickChild(line int) tea.Cmd {
 		return nil
 	}
 	if i != m.childCursor(list) {
-		m.childCur = list[i].key
+		m.putCursor(list, i)
 		m.relayout()
 		return nil
 	}
@@ -1045,7 +1079,7 @@ func (m *Model) clickChild(line int) tea.Cmd {
 // the line of each row for a click.
 func (m *Model) renderChildren() (string, int) {
 	list, closed := m.childList()
-	cur, line := m.childCursor(list), 0
+	cur, line := m.followCursor(list), 0
 	pal, labels := m.pal.or(), m.rowLabels(list)
 	going := len(slices.DeleteFunc(slices.Clone(list), func(c childEntry) bool { return !c.going }))
 	heading := "running now"
