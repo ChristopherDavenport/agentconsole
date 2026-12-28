@@ -34,16 +34,15 @@ func TestStreamingTextUpdatesInPlaceThenCommitsOnce(t *testing.T) {
 
 	a.submit("hi")
 	g.arrive(t, "one")
-	s := a.waitFor("the first chunk streaming", has("hel"+cursor, "(streaming)", "writing", "turn 1", "scripted"))
-	if !strings.Contains(s, "user") || !strings.Contains(s, "hi") {
-		t.Errorf("the prompt is not shown:\n%s", s)
-	}
+	// The live text can be drawn before the follower has read the prompt's
+	// entry; wait for both.
+	a.waitFor("the first chunk streaming under the prompt", all(has("hel"+cursor, "(streaming)", "writing", "turn 1", "scripted"), prompted("hi")))
 
 	g.release("one")
 	g.arrive(t, "two")
 	// The reply is markdown, and a paragraph's trailing space is not
 	// drawn.
-	s = a.waitFor("the text grown in place", has("hello"+cursor))
+	s := a.waitFor("the text grown in place", has("hello"+cursor))
 	if n := strings.Count(s, "● hello"+cursor); n != 1 {
 		t.Errorf("agent message shown %d times while streaming, want 1:\n%s", n, s)
 	}
