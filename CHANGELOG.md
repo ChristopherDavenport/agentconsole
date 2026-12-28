@@ -56,9 +56,10 @@ versions may break the API.
   the background no longer names its task's id.
 - `view.CleanLine` makes a space of the line and paragraph separators U+2028
   and U+2029 too.
-- Dependencies: agentsession's release of format 0.28, up from v0.0.48, with
-  the siblings released beside it. An earlier version refuses a session a 0.28
-  writer touched. The request a compaction records of its summary, and the
+- Dependencies: agentsession v0.0.49, up from v0.0.48, which writes format 0.28,
+  agentturn v0.0.66, agentkit v0.0.34, agenttool v0.0.51, agentmemory v0.0.16
+  and agentpolicy v0.0.23. An earlier version refuses a session a 0.28 writer
+  touched. The request a compaction records of its summary, and the
   link of any agent an event names, are read and have no view.
 
 ## v0.0.46 - 2026-12-18
