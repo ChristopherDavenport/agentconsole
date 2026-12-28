@@ -38,7 +38,7 @@ var keyGroups = []keyGroup{
 		{"Ctrl-O", "show tool arguments and output in full: the selected row's, or every row's"},
 		{"Ctrl-S", "show what the model was sent in place of a late result or event: the selected row's, or every row's"},
 		{"Tab", "with the host's completions listed over the input: put the chosen one in; Up Down choose, Esc closes the list"},
-		{"Ctrl-X", "the list of peers and sub-agents, to watch one"},
+		{"Ctrl-X", "what is running: the agents, to watch one, and the work calls left running"},
 		{"Shift-Tab", "ask the host for its next mode, shown on the status line; a host without modes refuses"},
 		{"Ctrl-/  F1", "this list"},
 	}},
@@ -57,6 +57,8 @@ var keyGroups = []keyGroup{
 		{"a", "always: allow the host's rule this session; on a question, yes with a note"},
 		{"A", "always, the rule saved beyond the session: Enter confirms, other keys go back"},
 		{"n", "refuse it, and let the run go on; type an optional reason, Enter refuses, Esc goes back"},
+		{"Up Down", "on a panel that shows a part of its text: read the rest, a page at a time"},
+		{"Esc", "on a question gone to from what is running: leave it open, for the first one"},
 		{"s", "on a permission: refuse it and stop the run; type an optional reason as for n"},
 	}},
 	{"Tree (Ctrl-T)", [][2]string{
@@ -66,9 +68,9 @@ var keyGroups = []keyGroup{
 		{"c", "continue from the branch"},
 		{"Esc  q  Ctrl-T", "back to the conversation"},
 	}},
-	{"Children (Ctrl-X)", [][2]string{
+	{"What is running (Ctrl-X)", [][2]string{
 		{"Up Down  k j", "select"},
-		{"Enter", "watch it, read only"},
+		{"Enter", "on an agent that waits for you, go to its question; else watch the agent, read only; on a call's work, go to the call"},
 		{"click", "select the row; click it again to open it"},
 		{"Esc  q  Ctrl-X", "back to the conversation"},
 		{"Ctrl-C", "close the list; it cancels and quits nothing"},

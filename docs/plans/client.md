@@ -1417,7 +1417,8 @@ v0.0.36 brought facts the record now carries; the view keeps each.
   ID, a permission's call ID) and, inside the settle, puts a key in the
   input line where it was being typed, and drops Enter so the line is
   not sent beside the question. A reason or a note being typed is not
-  held back. The settle and the clock are internal options of the
+  held back. (Since the list of what is running, one gate at the moment of the
+  key says all of this: below.) The settle and the clock are internal options of the
   model, 0 in the tests that press keys as soon as a panel shows.
 
 ## Decided in implementation, provenance
@@ -2768,7 +2769,8 @@ word by word, and the client needs no events of the child's.
 ## Decided in implementation, the list of children
 
 The tree is about this session's lines and links; watching what the agent
-has set going is its own screen.
+has set going is its own screen. The section after this one says what the
+list became; where the two differ, that one holds.
 
 - **Ctrl-X** opens and closes it, from the conversation (live or a view),
   the tree and the keys screen, whatever is pending; the input keeps its
@@ -2806,6 +2808,101 @@ has set going is its own screen.
 - **`console.WithChildLabel(fn)`** is the host's name for a link's child,
   used by the list, the tree and the banner. Without one: the call that
   made it (name and renderer's head), else its spawn ID, else its session.
+
+## Decided in implementation, the list of what is running
+
+- **Ctrl-X is the one place for what runs.** Its rows are the children and
+  the open work of the session's calls (`Model.Open`), one a call, but for the
+  calls whose work is a child's (`childCalls`: the call's link names the
+  child's session, or has its spawn ID as context). Enter on a child opens it
+  as before; on a call the list closes and the row cursor goes to the call.
+  While it is shown the rows of open work under the run line are not, since
+  they are the same work; the run line's count stays. What a source or
+  other work of no call holds open is only counted there.
+- **A child's row** is its label, the first line of the last message it was
+  given, how long its run has gone (nothing where that is not known, and at most
+  5 columns: "9h59m", "73h", "12d") and what it is at: "waits for your answer"
+  while a question of its own is open, else its newest call with no output as
+  the call's own row says it, else "quiet 3m", else what it said last in the run,
+  quoted. All are read off the child's own entries as the follow brings them
+  (`childFacts`), and no more is kept.
+- **A child waits for the person while a question of its own is open**
+  (`childAsks`), and is then first of what runs. Its last run stopping for an
+  answer is not enough, since the question may have gone to somebody else, or be
+  of a session long left: that child rests, "stopped: it waited for an answer". A
+  question is a child's by its call, which that run's end lists (`Pending`), with
+  the agent's name in front of the ID where the host puts it (another machine's
+  agent), or by that name alone; a question that names another callee is never
+  its own, and one two children fit alike, or no child is known for, is not told
+  apart. A question a tool asks for itself, with no call, is no child's.
+- **Enter on one that waits goes to its question**, in the live conversation,
+  since a read-only view answers nothing. That question is asked first
+  (`askFirst`) until it is answered, closes or is left with Esc, and the others
+  keep their order. The line of keys says "enter answer" there; where whose it is
+  cannot be told it says "enter go to the questions", and the first open is
+  asked. Going there answers nothing: an answer being typed is dropped, and the
+  question has to be drawn like any other.
+- **One gate of an answer** (`mayAnswer`), asked as the key comes. What is asked
+  has a name (`asking`): the question or permission with its content (an ID used
+  again, or other arguments under one, is another), its step (choosing, typing a
+  note, typing a refusal, confirming a saved grant) and the rule offered. A frame
+  notes the name of what it drew when its choices were on the screen, and
+  nothing else of the model (`seen`); a key is an answer only to what has that
+  name now, half a second after it was first drawn and after the last key that
+  was refused. The Enter of a reason or a note needs only its field drawn, no
+  pause: it sends what was chosen past the gate, for the question still open
+  whose field it is. So nothing is answered with no window size, a panel that comes
+  back opens anew, and a choice that has just come is none yet. A key refused
+  goes on with the line in the input, if there is one, else nowhere.
+- **The choices of a panel are always drawn** (panel.go). The layout gives them
+  their rows first and cuts the text above them, with "… n more lines (down to
+  read)"; Down and Up page through all of it, up to 20,000 characters a field,
+  and are no key pressed too early. Where fewer than four rows are left for the
+  text the panel is tight: the pane, the open and queued rows, the completions
+  and the input (but for the row of a reason being typed) give it theirs, and
+  each field has one row, so who asks and why is there beside a long command.
+  Under 10 columns, or with no row for the text, it takes no answer, and says
+  that the window is too small where a row is left for that. At 40x10 a question has three rows of text.
+- **An answer being typed is for one question or permission** (`typingFor`, its
+  key). That one stays asked until the text is sent or left, so a question that
+  comes meanwhile waits. When it is no longer open the text is dropped and the
+  input's draft comes back, and a line says "enter to go on: what you typed was
+  not sent, the question went away" (`gone`; Esc does too), on as many rows as it
+  takes, or "enter: not sent" where those are too few. With no room for that
+  either it does not hold the keyboard. The person may be typing
+  on, with any pause, so nothing is taken until Enter or Esc, which the same gate
+  holds and which does only that; what is asked next then has its own pause. The
+  confirmation of a saved grant ends when a question comes.
+- **A label names the conversation only where that tells rows apart.** A
+  host's label "agent · conversation" (the last " · " parts it) is the agent
+  alone, unless the list, its counted rows included, has another conversation
+  of the agent: then the first 8 runes of each conversation, or as many as
+  differ, and a narrow column cuts the agent before them. The tree and the
+  banner keep the host's whole label.
+- **The order**: what goes before what rests; of what goes, those that wait
+  for an answer first, then the longest going; of what rests, the newest
+  activity first, three shown and the others counted, with the cursor
+  bringing in the ones it goes on to.
+- **A narrow terminal**: the label (24 columns at most) and the time stay.
+  What a row is at gives way first, to a third of the room, then what it is
+  about; under 8 columns either goes. "waits for your answer" is never cut:
+  what the rows are about is cut to 8 columns for it, and where that is not
+  enough that row alone leaves out what it is about, and the others are laid
+  out as if it were not there.
+- **The selection stays on its row**, wherever the order moves it. When the row
+  goes, it is on the one that took its place, but never by itself on one that
+  waits for the person when it was not on one: then on the nearest that does
+  not, or on none. Enter does nothing for as long as a panel's settle after the
+  selection moved by itself, which it also does while the list first loads.
+- **What another wrote is one line of its row** (`column`): the first line that
+  is not blank, cut by the columns it takes, with no way to look like the row's
+  own columns. Each run of white space is one space, letters drawn blank
+  included; characters of no width go, tag characters and soft hyphens too, but
+  for a joiner between two letters of a script that spells with it or two parts
+  of an emoji (a flag made of tags is its plain flag); a character keeps four
+  combining marks. `view.Clean` and `view.CleanLine` do none of this, since code
+  and output are drawn with them and what is hidden there is for the reader to
+  find or copy.
 
 ## Decided in implementation, late outputs, events and what was sent
 
@@ -2862,7 +2959,7 @@ longer a framed user message but record members of their own. The framed
   collapsed to the line count hint, expanded as plain text under it, when
   no renderer draws it (next bullet). `hiddenOutputs`
   hides only an output that is not late. The call's own row says
-  "[background] · task <id>" while it works and "→ result below" once its late
+  "[background]" while it works and "→ result below" once its late
   output exists. An event is `⚡ <name> from <tool> (call above) task <id> ·
   <time>` with the payload as compact JSON on a line under it (cut at 120
   runes with `... (ctrl+o)` as `clipLine` does); a watched source is "from

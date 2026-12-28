@@ -88,7 +88,7 @@ func (m *Model) cacheBusy() bool {
 		return false
 	}
 	for _, q := range m.view.Questions {
-		if !m.replied[q.ID] {
+		if !m.replied[questionKeyOf(q)] {
 			return false
 		}
 	}

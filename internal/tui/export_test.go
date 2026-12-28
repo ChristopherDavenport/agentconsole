@@ -73,3 +73,11 @@ func WithChildLoad(d time.Duration) Option { return func(m *Model) { m.childLoad
 // wait before a child's session is tried again, for a test that does not
 // wait for the real one.
 func WithChildRefresh(d time.Duration) Option { return func(m *Model) { m.childEvery = d } }
+
+// Answered is whether an answer or a prompt has left the model that the view has
+// not caught up with. An intent is sent in a command, so a test that looks for
+// none has to look here too.
+func (m *Model) Answered() bool { return len(m.replied) > 0 || len(m.decided) > 0 || m.sent }
+
+// Questions is how many questions the view holds open, drawn or not.
+func (m *Model) Questions() int { return len(m.view.Questions) }

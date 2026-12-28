@@ -5,6 +5,63 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- Ctrl-X lists what is running, agents and background work together, in place
+  of the peers and sub-agents alone. An agent's row says what it was asked, how
+  long it has gone and what it is at: that it waits for your answer (these come
+  first), the call it makes, that it is quiet, or what it said last, quoted.
+  Work a call left in the background has a row too, and Enter on it goes to the
+  call. The agents that rest are under a heading of their own, the newest three
+  and a count of the others. A host's label "agent · conversation"
+  (`console.WithChildLabel`) is the agent alone there, unless the list has two
+  conversations of that agent.
+- Enter on an agent that waits for your answer goes from the list to its
+  question, in the live conversation, ahead of the other open ones; Esc leaves
+  it for the first. The list's line of keys says "enter answer" on such a row,
+  and "enter go to the questions" where which one is the agent's cannot be told.
+  An agent waits while a question is open that is its own, or may be, since
+  whose it is cannot be told: one that stopped for an answer, with no such
+  question open, rests and says so.
+- The choices of a question or a permission are on the screen in every window
+  they fit in: its text is cut above them, with "… n more lines (down to read)"
+  and Up and Down to read all of it, and in a small window the open rows, the
+  input and the pane give way to it. A window too small for the choices takes no
+  answer, and says so where it has a row for that; before, the choices could be under the last line and take
+  keys all the same. Arguments that take more rows are indented.
+- What others wrote cannot look like the columns of a row in the list or under
+  the run line: each run of white space is one space, characters of no width go
+  (the joiners real words and emoji need stay), and a character keeps four
+  combining marks. Code and output are shown as they were.
+- The list's selection stays by its place when its row goes, but not by itself
+  on an agent that waits for you, and Enter does nothing for a moment after it
+  moved by itself.
+- A key answers a question or a permission only as the last frame drew it, its
+  choices included, and after a pause, which the Enter of a reason or a note
+  chosen there does not need: not before the terminal has a size, not
+  under other arguments than were drawn, and not in the confirmation of a saved
+  rule before that was drawn, each of which a key pressed ahead could do.
+- A reason or a note being typed is for the question or the permission it was
+  begun for. When that one goes away by itself (answered elsewhere, its call
+  gave up, a run began) the text goes with it and a line says that it was not
+  sent, which takes every key until Enter or Esc ends it, as it says first, in
+  any window with room to say so; before, Enter sent
+  the text to the next question, or to the agent as a prompt. A question that
+  comes while a permission's reason is typed waits for it.
+- The run line counts an agent's work as an agent ("3 agents, 1 task"), and
+  the rows under it say a call as the call's own row does, and give way to
+  the Ctrl-X list while that is open. A call working in
+  the background no longer names its task's id.
+- `view.CleanLine` makes a space of the line and paragraph separators U+2028
+  and U+2029 too.
+- Dependencies: agentsession v0.0.49, up from v0.0.48, which writes format 0.28,
+  agentturn v0.0.66, agentkit v0.0.34, agenttool v0.0.51, agentmemory v0.0.16
+  and agentpolicy v0.0.23. An earlier version refuses a session a 0.28 writer
+  touched. The request a compaction records of its summary, and the
+  link of any agent an event names, are read and have no view.
+
 ## v0.0.46 - 2026-12-18
 
 ### Changed

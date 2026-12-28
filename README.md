@@ -199,7 +199,13 @@ makes no claim about, as every message of a session recorded before
 format 0.21 is. When a tool call needs permission, y
 approves it; n refuses it and lets the run go on, the model reading the
 refusal, and s refuses it and stops the run, each with an optional
-reason. A host that offers a rule for the call (`console.WithGrantOffer`)
+reason. What is typed is for that call alone: if it goes away by itself, a
+line says that nothing was sent, and takes every key until Enter or Esc. A
+key chooses only what is on the screen, half a second after it was
+drawn and after the last key pressed too early, so a program that types into the
+terminal without a pause cannot answer, on purpose: have it answer the agent's
+`Control` itself, in process or over `front/control` (`Reply` for a question,
+`Resume` for a permission), or let the policy decide the call. A host that offers a rule for the call (`console.WithGrantOffer`)
 adds a, approve and allow the rule for the session, and A, the same
 kept beyond it, which asks to confirm (Enter saves it, any other key
 goes back); the grant is the host's to make. A host that completes
@@ -231,10 +237,17 @@ The tree and the record detail:
   as it lands, and the banner says whether its run goes, when it ended,
   and when the main session waits for your answer. There Esc goes back,
   and ctrl+c copies a selection or goes back; it cancels nothing.
-- `ctrl+x` lists the peers and sub-agents of the session shown: each with
-  its name (`console.WithChildLabel`), and how long it has run or when it
-  ended, running ones first. Enter or a second click watches one, read
-  only; there `ctrl+x` lists its own children, and Esc goes back a level.
+- `ctrl+x` lists what is running in the session shown, the longest going
+  first: its agents, each with its name (`console.WithChildLabel`), the first
+  line of what it was asked, how long it has gone and what it is at (the call
+  it makes, else what it said last), and the work its calls left in the
+  background. The agents that wait for your answer come first, and those that
+  rest are under them, the newest three and a count of the others, which the
+  cursor goes on to. Enter or a second click on one that waits for you goes to
+  its question in the live conversation, asked ahead of the others until it is
+  answered or left with Esc; on another it watches the agent, read only;
+  there `ctrl+x` lists its own, and Esc goes back a level. On a call's work it
+  goes to the call in the conversation.
 - `ctrl+p` and `ctrl+n` move a cursor over the conversation's rows, and
   `ctrl+b` continues from the selected row. Esc clears the cursor. A left
   click selects the row under it; a click on the row already selected

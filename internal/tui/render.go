@@ -459,11 +459,11 @@ type asks struct {
 // asksOf is what m's panels ask, with the host's rules offered so far.
 func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
 	a := asks{perms: map[string]view.Permission{}, questions: map[string][]agentturn.Question{}, rules: map[string]string{}}
-	for id, o := range offers {
-		a.rules[id] = o.Rule
-	}
 	for _, p := range m.Permissions {
 		a.perms[p.CallID] = p
+		if o, ok := offers[permissionKeyOf(p)]; ok {
+			a.rules[p.CallID] = o.Rule
+		}
 	}
 	for _, q := range m.Questions {
 		a.questions[q.CallID] = append(a.questions[q.CallID], q)
@@ -885,7 +885,7 @@ func renderCall(c view.Call, o opts, tools toolview.Renderers, tag string, depth
 	case moving(c):
 		dotCh, state = dot(spin), style.Render(state)
 	case bg:
-		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)+backgroundTask(c)
+		dotCh, state = dot(spin), style.Render(" [background]")+backgroundClock(raw, ask)
 	case c.State == view.CallDeferred && !c.HeldBeside:
 		dotCh = "◆"
 	}
@@ -1675,16 +1675,6 @@ func backgroundClock(c view.Call, a asks) string {
 		return ""
 	}
 	return a.toolStyle(c.Name).Render(" · " + elapsed(max(a.now.Sub(c.Background.Started), 0)))
-}
-
-// backgroundTask is the task a call's work in the background is, dim:
-// " · task t1"; "" for work that is no task or names none.
-func backgroundTask(c view.Call) string {
-	b := c.Background
-	if b == nil || b.Kind != "task" || b.ID == "" {
-		return ""
-	}
-	return dimStyle.Render(" · task " + shortID(b.ID))
 }
 
 // backgroundNote is what a call whose background work ended says of it,

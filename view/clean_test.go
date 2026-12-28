@@ -36,6 +36,7 @@ func TestCleanLine(t *testing.T) {
 		"rm -rf ~\n  about: ls\tx":     "rm -rf ~   about: ls x",
 		"err:\r\n\x1b[1mbody\x1b[0m\n": "err: [1mbody[0m ",
 		"\u202eabc\n漢字":                "abc 漢字",
+		"six\u2028seven\u2029eight":    "six seven eight",
 	} {
 		if got := view.CleanLine(in); got != want {
 			t.Errorf("CleanLine(%q) = %q, want %q", in, got, want)
