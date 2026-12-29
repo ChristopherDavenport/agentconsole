@@ -7,9 +7,12 @@ versions may break the API.
 
 ## Unreleased
 
-- Dependencies: agentkit v0.0.35, up from v0.0.34, agentpolicy v0.0.24, up
-  from v0.0.23, which decides a waiting call again when the rules have
-  changed, and agentturn and agentturn/session v0.0.67, up from v0.0.66.
+- Dependencies: agentkit v0.0.36, up from v0.0.34; agentmemory v0.0.17, up
+  from v0.0.16; agentpolicy v0.0.25, up from v0.0.23; agentsession v0.0.50,
+  up from v0.0.49; agenttool v0.0.52, up from v0.0.51; agentturn and
+  agentturn/session v0.0.68, up from v0.0.66; openresponses v0.0.28, up from
+  v0.0.27. agentpolicy v0.0.24 decides a waiting call again when the rules
+  have changed.
 
 ## v0.0.47 - 2026-12-27
 
