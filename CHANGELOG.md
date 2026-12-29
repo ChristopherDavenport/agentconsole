@@ -5,6 +5,12 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Dependencies: agentkit v0.0.35, up from v0.0.34, agentpolicy v0.0.24, up
+  from v0.0.23, which decides a waiting call again when the rules have
+  changed, and agentturn and agentturn/session v0.0.67, up from v0.0.66.
+
 ## v0.0.47 - 2026-12-27
 
 ### Changed

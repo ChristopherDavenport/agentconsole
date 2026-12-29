@@ -7,13 +7,13 @@ require (
 	charm.land/bubbletea/v2 v2.0.10
 	charm.land/glamour/v2 v2.0.1
 	charm.land/lipgloss/v2 v2.0.6
-	github.com/ChristopherDavenport/agentkit v0.0.34
+	github.com/ChristopherDavenport/agentkit v0.0.35
 	github.com/ChristopherDavenport/agentmemory v0.0.16
-	github.com/ChristopherDavenport/agentpolicy v0.0.23
+	github.com/ChristopherDavenport/agentpolicy v0.0.24
 	github.com/ChristopherDavenport/agentsession v0.0.49
 	github.com/ChristopherDavenport/agenttool v0.0.51
-	github.com/ChristopherDavenport/agentturn v0.0.66
-	github.com/ChristopherDavenport/agentturn/session v0.0.66
+	github.com/ChristopherDavenport/agentturn v0.0.67
+	github.com/ChristopherDavenport/agentturn/session v0.0.67
 	github.com/ChristopherDavenport/openresponses v0.0.27
 	github.com/alecthomas/chroma/v2 v2.14.0
 	github.com/atotto/clipboard v0.1.4
