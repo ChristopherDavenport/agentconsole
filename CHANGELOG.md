@@ -5,7 +5,7 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.48 - 2026-12-28
 
 - Dependencies: agentkit v0.0.36, up from v0.0.34; agentmemory v0.0.17, up
   from v0.0.16; agentpolicy v0.0.25, up from v0.0.23; agentsession v0.0.50,
