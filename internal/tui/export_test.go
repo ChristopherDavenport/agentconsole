@@ -5,6 +5,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/ChristopherDavenport/agentturn"
+
+	"github.com/ChristopherDavenport/agentconsole/client"
 	"github.com/ChristopherDavenport/agentconsole/view"
 )
 
@@ -81,3 +84,10 @@ func (m *Model) Answered() bool { return len(m.replied) > 0 || len(m.decided) > 
 
 // Questions is how many questions the view holds open, drawn or not.
 func (m *Model) Questions() int { return len(m.view.Questions) }
+
+// PutQuestionOffer keeps o as the host's offer for q, which askOffers may
+// never have asked about, for a test of what the key does by itself.
+func (m *Model) PutQuestionOffer(q agentturn.Question, o client.GrantOffer) {
+	m.offers[questionKeyOf(q)] = o
+	m.relayout() // so the next frame is of what is asked with it
+}

@@ -175,11 +175,14 @@ type Model struct {
 	// for the person to confirm it with Enter (A asks), empty when none.
 	saving string
 	// offer asks the host for the grant it offers for a permission
-	// (WithGrantOffer); offers are its answers so far, by the permission's
-	// key, and offering the ones it has been asked about.
-	offer    func(context.Context, view.Permission) client.GrantOffer
-	offers   map[string]client.GrantOffer
-	offering map[string]bool
+	// (WithGrantOffer), and questionOffer for a question about a call
+	// (WithQuestionOffer); offers are their answers so far, by the
+	// permission's or the question's key, and offering the ones they have
+	// been asked about.
+	offer         func(context.Context, view.Permission) client.GrantOffer
+	questionOffer func(context.Context, agentturn.Question) client.GrantOffer
+	offers        map[string]client.GrantOffer
+	offering      map[string]bool
 	// replied are the questions answered whose close the view has not
 	// shown yet, by their key (questionKeyOf); refusingQ is set while a
 	// question's refusal reason is typed, and notingQ while the note an allow
@@ -385,6 +388,17 @@ func WithArmedFor(d time.Duration) Option { return func(m *Model) { m.armedFor =
 // answers with a rule the panel offers only "once".
 func WithGrantOffer(fn func(context.Context, view.Permission) client.GrantOffer) Option {
 	return func(m *Model) { m.offer = fn }
+}
+
+// WithQuestionOffer asks fn, for each open question about a call, what
+// grant the host offers with an accept, as WithGrantOffer does for a
+// permission. A question with no call, or that asks for a form, is not
+// asked about. fn runs off the program's goroutine, once per question,
+// under a context that ends after offerTimeout; until it answers with a
+// rule the panel is as without it. The grant offered is for the session
+// alone.
+func WithQuestionOffer(fn func(context.Context, agentturn.Question) client.GrantOffer) Option {
+	return func(m *Model) { m.questionOffer = fn }
 }
 
 // WithHidden has the views the model builds itself, of other sessions and
@@ -596,17 +610,31 @@ func (m *Model) openQuestion(key string) (agentturn.Question, int, bool) {
 	return agentturn.Question{}, 0, false
 }
 
+// questionKeyMark begins a question's key, and no permission's.
+const questionKeyMark = "q\x00"
+
 // questionKeyOf names a question: by its ID and all its panel draws of it, since
 // an ID used again is another question.
 func questionKeyOf(q agentturn.Question) string {
-	parts := []string{"q", q.ID, q.RunID, q.CallID, q.Elicitation.Message, q.Elicitation.URL, string(q.Elicitation.Schema)}
+	parts := []string{q.ID, q.RunID, q.CallID, q.Elicitation.Message, q.Elicitation.URL, string(q.Elicitation.Schema)}
 	if c := q.Call; c != nil {
 		parts = append(parts, c.Parent, c.CallID, c.Name, string(c.Args), c.Callee)
 		if c.Decision != nil {
 			parts = append(parts, c.Decision.Subject)
 		}
 	}
-	return strings.Join(parts, "\x00")
+	return questionKeyMark + strings.Join(parts, "\x00")
+}
+
+// offerText is what a panel shows of the grant o offers: its label, or its
+// rule without one, cleaned. "" is no grant offered: the rule or the label
+// draws as nothing, and a key the panel does not show grants nothing.
+func offerText(o client.GrantOffer) string {
+	rule := panelText(o.Rule)
+	if rule == "" || o.Label == "" {
+		return rule
+	}
+	return panelText(o.Label)
 }
 
 // permissionKeyOf names a permission, as questionKeyOf does a question.
@@ -626,7 +654,7 @@ func (m *Model) asking() string {
 		return "gone"
 	}
 	if q, _, ok := m.question(); ok {
-		return questionKeyOf(q) + m.step()
+		return fmt.Sprint(questionKeyOf(q), m.offers[questionKeyOf(q)], m.step())
 	}
 	if p, _, ok := m.pending(); ok {
 		return fmt.Sprint(permissionKeyOf(p), m.offers[permissionKeyOf(p)], m.step())
@@ -837,8 +865,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.wantPane()
 	case replyDoneMsg:
 		if msg.err != nil {
-			delete(m.replied, msg.key)
-			m.saving = "" // the question is asked again, over the confirmation
+			// A refusal asks the question again. An answer given without the
+			// grant asked for (client.ErrNoGrant) is given, and stays so.
+			if !errors.Is(msg.err, client.ErrNoGrant) {
+				delete(m.replied, msg.key)
+				m.saving = "" // the question is asked again, over the confirmation
+			}
 			m.err = "reply: " + msg.err.Error()
 		}
 		m.relayout()
@@ -966,10 +998,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.updateInput(msg)
 }
 
-// syncQuestions forgets replies to questions the view no longer lists, and the
-// question gone to once it is not listed.
+// syncQuestions forgets replies and offers for questions the view no longer
+// lists, and the question gone to once it is not listed.
 func (m *Model) syncQuestions() {
-	if len(m.replied) == 0 && m.askFirst == "" {
+	if len(m.replied) == 0 && len(m.offering) == 0 && m.askFirst == "" {
 		return
 	}
 	open := map[string]bool{}
@@ -979,6 +1011,12 @@ func (m *Model) syncQuestions() {
 	for key := range m.replied {
 		if !open[key] {
 			delete(m.replied, key)
+		}
+	}
+	for key := range m.offering {
+		if strings.HasPrefix(key, questionKeyMark) && !open[key] {
+			delete(m.offering, key)
+			delete(m.offers, key)
 		}
 	}
 	if !open[m.askFirst] {
@@ -1062,7 +1100,8 @@ func (m *Model) errRows() []string {
 }
 
 // syncPermissions forgets answers and offers for calls no longer out:
-// the permission came back, or the run moved on.
+// the permission came back, or the run moved on. A question's offer is
+// syncQuestions' to forget.
 func (m *Model) syncPermissions() {
 	if len(m.decided) == 0 && len(m.offering) == 0 {
 		return
@@ -1077,7 +1116,7 @@ func (m *Model) syncPermissions() {
 		}
 	}
 	for key := range m.offering {
-		if !out[key] {
+		if !strings.HasPrefix(key, questionKeyMark) && !out[key] {
 			delete(m.offering, key)
 			delete(m.offers, key)
 		}
@@ -1088,35 +1127,46 @@ func (m *Model) syncPermissions() {
 }
 
 // offerTimeout bounds the host's answer to what grant it offers for a
-// permission: past it, the panel offers only "once".
+// permission or a question: past it, the panel offers only "once".
 const offerTimeout = 2 * time.Second
 
-// offerMsg is the grant the host offers for the permission of this key.
+// offerMsg is the grant the host offers for the permission or the question
+// of this key.
 type offerMsg struct {
 	key   string
 	offer client.GrantOffer
 }
 
 // askOffers asks the host, off the program's goroutine, for the grant it
-// offers for each permission out that it has not been asked about. The
-// panel shows a and A once an answer with a rule is in.
+// offers for each permission out, and each open question about a call,
+// that it has not been asked about. The panel shows the keys of a grant
+// once an answer with a rule is in.
 func (m *Model) askOffers() tea.Cmd {
-	if m.offer == nil {
-		return nil
-	}
 	var cmds []tea.Cmd
-	for _, p := range m.view.Permissions {
-		key := permissionKeyOf(p)
+	ask := func(key string, offer func(context.Context) client.GrantOffer) {
 		if m.offering[key] {
-			continue
+			return
 		}
 		m.offering[key] = true
-		fn, ctx := m.offer, m.ctx
+		ctx := m.ctx
 		cmds = append(cmds, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(ctx, offerTimeout)
 			defer cancel()
-			return offerMsg{key: key, offer: fn(ctx, p)}
+			return offerMsg{key: key, offer: offer(ctx)}
 		})
+	}
+	if fn := m.offer; fn != nil {
+		for _, p := range m.view.Permissions {
+			ask(permissionKeyOf(p), func(ctx context.Context) client.GrantOffer { return fn(ctx, p) })
+		}
+	}
+	if fn := m.questionOffer; fn != nil {
+		for _, q := range m.view.Questions {
+			// A form cannot be accepted here, so there is no yes to add to.
+			if q.Call != nil && !asksForForm(q) {
+				ask(questionKeyOf(q), func(ctx context.Context) client.GrantOffer { return fn(ctx, q) })
+			}
+		}
 	}
 	return tea.Batch(cmds...)
 }
@@ -1438,7 +1488,7 @@ func (m *Model) permissionKey(msg tea.KeyPressMsg, p view.Permission) (tea.Model
 		// The confirmation of a saved grant: Enter makes it, any other
 		// key goes back to the panel, answering nothing.
 		m.saving = ""
-		if msg.Code == tea.KeyEnter && offer.Rule != "" && offer.Saved {
+		if msg.Code == tea.KeyEnter && offerText(offer) != "" && offer.Saved {
 			return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove, Grant: client.GrantSaved, Rule: offer.Rule})
 		}
 		m.relayout()
@@ -1448,11 +1498,11 @@ func (m *Model) permissionKey(msg tea.KeyPressMsg, p view.Permission) (tea.Model
 	case "y", "Y":
 		return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove})
 	case "a":
-		if offer.Rule != "" {
+		if offerText(offer) != "" {
 			return m.decide(p, client.CallAnswer{Verdict: client.VerdictApprove, Grant: client.GrantSession, Rule: offer.Rule})
 		}
 	case "A":
-		if offer.Rule != "" && offer.Saved {
+		if offerText(offer) != "" && offer.Saved {
 			m.saving = key
 			m.relayout()
 		}
@@ -1469,9 +1519,11 @@ func (m *Model) permissionKey(msg tea.KeyPressMsg, p view.Permission) (tea.Model
 }
 
 // questionKey handles a key while a question is asked, as permissionKey
-// does a permission's: y allows, a starts an allow with a note, n starts
-// a refusal whose optional reason is typed, Enter sends either and Esc
-// goes back. The note, either way, is the answer's Note: the user's
+// does a permission's: y allows, f, when the host offers a rule for the
+// question, allows with a grant of it for the session, a starts an allow
+// with a note, n starts a refusal whose optional reason is typed, Enter
+// sends either and Esc goes back. a is not the grant's key here, since it
+// is the note's. The note, either way, is the answer's Note: the user's
 // words, which reach the model with a call's answer and the record. A
 // question with a form to fill ([agenttool.Elicitation]'s Schema) can
 // only be refused here: the client has no form to fill it with.
@@ -1489,7 +1541,7 @@ func (m *Model) questionKey(msg tea.KeyPressMsg, q agentturn.Question) (tea.Mode
 			}
 			m.endAnswerText()
 			m.refusingQ, m.notingQ = false, false
-			return m.reply(q, agenttool.Answer{Action: action, Note: note, By: agenttool.ByHuman})
+			return m.reply(q, client.Reply{Answer: agenttool.Answer{Action: action, Note: note, By: agenttool.ByHuman}})
 		case tea.KeyEscape:
 			m.endAnswerText()
 			m.refusingQ, m.notingQ = false, false
@@ -1505,7 +1557,12 @@ func (m *Model) questionKey(msg tea.KeyPressMsg, q agentturn.Question) (tea.Mode
 		m.relayout()
 	case "y", "Y":
 		if !asksForForm(q) {
-			return m.reply(q, agenttool.Answer{Action: agenttool.ActionAccept, By: agenttool.ByHuman})
+			return m.reply(q, client.Reply{Answer: agenttool.Answer{Action: agenttool.ActionAccept, By: agenttool.ByHuman}})
+		}
+	case "f":
+		// The panel's own condition for showing the key (questionChoices).
+		if o := m.offers[questionKeyOf(q)]; q.Call != nil && !asksForForm(q) && offerText(o) != "" {
+			return m.reply(q, client.Reply{Answer: agenttool.Answer{Action: agenttool.ActionAccept, By: agenttool.ByHuman}, Grant: client.GrantSession, Rule: o.Rule})
 		}
 	case "a", "A":
 		if !asksForForm(q) {
@@ -1525,9 +1582,10 @@ func (m *Model) questionKey(msg tea.KeyPressMsg, q agentturn.Question) (tea.Mode
 // fill.
 func asksForForm(q agentturn.Question) bool { return len(q.Elicitation.Schema) > 0 }
 
-// reply sends the answer to q. The call that asked goes on at once, so
+// reply sends the reply in to q. The call that asked goes on at once, so
 // nothing waits on it here; the panel moves to the next question.
-func (m *Model) reply(q agentturn.Question, r agenttool.Answer) (tea.Model, tea.Cmd) {
+func (m *Model) reply(q agentturn.Question, in client.Reply) (tea.Model, tea.Cmd) {
+	in.ID = q.ID
 	key := questionKeyOf(q)
 	m.replied[key] = true
 	m.askFirst = ""
@@ -1539,7 +1597,7 @@ func (m *Model) reply(q agentturn.Question, r agenttool.Answer) (tea.Model, tea.
 			return nil
 		}
 		defer m.inflight.end()
-		return replyDoneMsg{key: key, err: act(ctx, client.Reply{ID: q.ID, Answer: r})}
+		return replyDoneMsg{key: key, err: act(ctx, in)}
 	}
 }
 

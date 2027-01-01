@@ -3,6 +3,7 @@ package console_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"strings"
 	"sync"
@@ -401,6 +402,55 @@ func TestRunApprovesAPolicysQuestionFromTheTerminal(t *testing.T) {
 	r.waitScreen("tool said ok")
 	if ran.Load() != 1 {
 		t.Fatalf("tool ran %d times", ran.Load())
+	}
+	r.waitIdle()
+	r.type_("\x03")
+	if err := r.waitEnd(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+// TestWithQuestionOfferOffersAGrantOnAQuestion: a tool asks about a call of
+// another, the host offers a rule for it, f answers, and the controller
+// gets the grant while Direct answers the question once, and the screen says
+// that it made no grant.
+func TestWithQuestionOfferOffersAGrantOnAQuestion(t *testing.T) {
+	decided := make(chan agentturn.ToolAction, 1)
+	spawn := agenttool.New("spawn", "asks about a call", func(ctx context.Context, _ struct{}) (string, error) {
+		d, ok := agentturn.Ask(ctx, agentturn.AskedCall{CallID: "child-1", Name: "rm", Args: json.RawMessage(`{}`),
+			Decision: &agentturn.ToolDecision{Action: agentturn.Defer, Reason: "approval required"}})
+		if !ok {
+			return "not asked", nil
+		}
+		decided <- d.Action
+		return "done", nil
+	})
+	replies := make(chan client.Reply, 1)
+	r := startWrapped(t, []agentkit.Option{
+		agentkit.WithModel(scripted.New(scripted.Call("c1", "spawn", `{}`), scripted.Say("tool said ok")), "scripted"),
+		agentkit.WithTools(spawn),
+	}, func(_ *rig, act client.Controller) client.Controller {
+		return func(ctx context.Context, in client.Intent) error {
+			if reply, ok := in.(client.Reply); ok {
+				replies <- reply
+			}
+			return act(ctx, in)
+		}
+	}, console.WithQuestionOffer(func(_ context.Context, q agentturn.Question) client.GrantOffer {
+		return client.GrantOffer{Rule: q.Call.Name + "(build)"}
+	}))
+	r.type_("run it\r")
+	r.waitScreen("[f] allow, and rm(build) this session")
+	// A panel takes no answer until it has settled, as a person reads it.
+	time.Sleep(700 * time.Millisecond)
+	r.type_("f")
+	r.waitScreen("tool said ok")
+	r.waitScreen("no grant was made")
+	if got := <-replies; got.Grant != client.GrantSession || got.Rule != "rm(build)" || got.Answer.Action != agenttool.ActionAccept {
+		t.Errorf("reply %+v", got)
+	}
+	if got := <-decided; got != agentturn.Allow {
+		t.Errorf("the asked call was decided %v", got)
 	}
 	r.waitIdle()
 	r.type_("\x03")

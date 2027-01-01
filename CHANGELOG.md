@@ -5,6 +5,38 @@ All user-visible changes to this library and binary. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+### Added
+
+- A host can offer a grant on a question about a call, as it can on a
+  permission, so that one yes covers what another agent asks next.
+  `console.WithQuestionOffer` gives the client a
+  `func(ctx, agentturn.Question) client.GrantOffer`, asked once for each open
+  question about a call that asks for no form. With a rule, the panel reads
+  "[y] allow   [f] allow, and <rule> this session   [a] allow with a note
+  [n] refuse", and f answers with an accept. `client.Reply` has two new fields,
+  `Grant` (`client.GrantSession` here) and `Rule`; the grant is the
+  controller's to make. `client.Direct`, which has none to make, answers the
+  question once and then returns the new `client.ErrNoGrant`, which the
+  client shows without asking the question again; so a controller that makes
+  the grant and passes the reply on to `Direct` clears `Grant` and `Rule`
+  first. The grant is offered for the session alone, whatever
+  `GrantOffer.Saved` says. The other keys answer as before, and a stays
+  "allow with a note". Without the option, or with no rule, the panel and the
+  keys are unchanged.
+- `client.GrantOffer.Label`: what a permission's panel and a question's show
+  in place of `Rule`, for a host whose rule is not fit to read. It is cleaned
+  and cut as a rule is, ctrl+o shows it with the rule beside it, and what is
+  sent back is the rule.
+
+### Fixed
+
+- An offered rule that is nothing but control and bidi characters or space
+  showed no key on the permission panel, and a still granted it (A still
+  asked to save it). An offer whose shown text cleans to nothing now offers
+  no key.
+
 ## v0.0.48 - 2026-12-28
 
 - Dependencies: agentkit v0.0.36, up from v0.0.34; agentmemory v0.0.17, up

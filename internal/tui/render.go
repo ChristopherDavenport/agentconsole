@@ -436,9 +436,11 @@ func wrap(s string, width int) string {
 type asks struct {
 	perms     map[string]view.Permission
 	questions map[string][]agentturn.Question
-	// rules are the rules the host offers to grant, by call
-	// (WithGrantOffer).
-	rules map[string]string
+	// rules are the grants the host offers, by call (WithGrantOffer), and
+	// questionRules those it offers for a question, by the question's key
+	// (WithQuestionOffer).
+	rules         map[string]client.GrantOffer
+	questionRules map[string]client.GrantOffer
 	// now is the time a running call's elapsed is drawn against, zero
 	// to draw none; timeout is the host's limit on a call
 	// (WithCallTimeout), nil for none. They ride here because they reach
@@ -458,15 +460,18 @@ type asks struct {
 
 // asksOf is what m's panels ask, with the host's rules offered so far.
 func asksOf(m view.Model, offers map[string]client.GrantOffer) asks {
-	a := asks{perms: map[string]view.Permission{}, questions: map[string][]agentturn.Question{}, rules: map[string]string{}}
+	a := asks{perms: map[string]view.Permission{}, questions: map[string][]agentturn.Question{}, rules: map[string]client.GrantOffer{}, questionRules: map[string]client.GrantOffer{}}
 	for _, p := range m.Permissions {
 		a.perms[p.CallID] = p
 		if o, ok := offers[permissionKeyOf(p)]; ok {
-			a.rules[p.CallID] = o.Rule
+			a.rules[p.CallID] = o
 		}
 	}
 	for _, q := range m.Questions {
 		a.questions[q.CallID] = append(a.questions[q.CallID], q)
+		if o, ok := offers[questionKeyOf(q)]; ok {
+			a.questionRules[questionKeyOf(q)] = o
+		}
 	}
 	a.calls, a.results = map[string]view.Call{}, map[string]bool{}
 	for _, row := range m.Rows {
@@ -493,9 +498,7 @@ func (a asks) asked(c view.Call) []string {
 		if s := view.CleanLine(p.Subject); s != "" {
 			ls = append(ls, "about: "+s)
 		}
-		if r := view.CleanLine(a.rules[c.CallID]); r != "" {
-			ls = append(ls, "rule offered: "+r)
-		}
+		ls = appendOffer(ls, a.rules[c.CallID])
 	}
 	for _, q := range a.questions[c.CallID] {
 		if ac := q.Call; ac != nil {
@@ -512,8 +515,22 @@ func (a asks) asked(c view.Call) []string {
 		if s := view.CleanLine(q.Elicitation.URL); s != "" {
 			ls = append(ls, "address: "+s)
 		}
+		ls = appendOffer(ls, a.questionRules[questionKeyOf(q)])
 	}
 	return ls
+}
+
+// appendOffer adds the line of the grant o offers, if it offers one: what the
+// panel shows, whole, and beside a label the rule that would be granted.
+func appendOffer(ls []string, o client.GrantOffer) []string {
+	if offerText(o) == "" {
+		return ls
+	}
+	s := view.CleanLine(o.Rule)
+	if o.Label != "" {
+		s = view.CleanLine(o.Label) + " (rule: " + s + ")"
+	}
+	return append(ls, "rule offered: "+s)
 }
 
 func renderRow(row view.Row, o opts, tools toolview.Renderers, spin string, width int, md *markdown, ask asks) string {

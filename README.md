@@ -208,7 +208,15 @@ terminal without a pause cannot answer, on purpose: have it answer the agent's
 `Resume` for a permission), or let the policy decide the call. A host that offers a rule for the call (`console.WithGrantOffer`)
 adds a, approve and allow the rule for the session, and A, the same
 kept beyond it, which asks to confirm (Enter saves it, any other key
-goes back); the grant is the host's to make. A host that completes
+goes back); the grant is the host's to make. A question about a call, as
+another agent's call asks one, takes y to allow it, a to allow it with a
+note and n to refuse it; where the host offers a rule for it
+(`console.WithQuestionOffer`) f allows it and the rule for the session,
+and there is no saved grant there. An offer may carry a label
+(`client.GrantOffer.Label`), shown in place of a rule that is not fit to
+read; Ctrl-O shows the label and the rule, and the rule is what the host
+is sent. Where the controller makes no grant (`client.Direct`), the call is
+still allowed and a line says that no grant was made. A host that completes
 the input (`console.WithCompletion`: its slash commands, its workspace's
 paths for an `@path`) lists what it offers for the word being typed
 over the input; Up and Down choose, Tab puts it in, Esc closes the list,

@@ -84,13 +84,21 @@ const (
 	GrantSaved Grant = "saved"
 )
 
-// GrantOffer is the grant a host offers for one permission: Rule, the
-// rule an approval would grant, in the host's spelling (agentpolicy's
-// "bash(go test:*)", say), and Saved, whether the host can keep it
-// beyond the session. An empty Rule offers none, and the panel offers
-// only "once".
+// GrantOffer is the grant a host offers for one permission, or for one
+// question about a call: Rule, the rule an approval would grant, in the
+// host's spelling (agentpolicy's "bash(go test:*)", say), and Saved,
+// whether the host can keep it beyond the session. An empty Rule offers
+// none, and the panel offers only "once". A question's panel offers a
+// grant for the session alone, whatever Saved says.
+//
+// Label is what the panels show in place of Rule, for a host whose rule is
+// not fit to read; empty shows Rule. It is only shown: what is sent back
+// ([CallAnswer], [Reply]) is Rule. An offer whose shown text, the label or
+// else the rule, is nothing once the control and bidi characters and the
+// space are gone offers none.
 type GrantOffer struct {
 	Rule  string
+	Label string
 	Saved bool
 }
 
@@ -99,6 +107,14 @@ type GrantOffer struct {
 type Reply struct {
 	ID     string
 	Answer agenttool.Answer
+	// Grant, for an accept of a question about a call, is how far it
+	// reaches beyond that call, and Rule the rule the host offered for it
+	// ([GrantOffer]), as on a [CallAnswer]. GrantOnce, the zero value,
+	// has no rule. Neither is part of Answer: the grant is the
+	// controller's to make, and one that passes on ID and Answer alone
+	// answers the question once ([Direct] then returns [ErrNoGrant]).
+	Grant Grant
+	Rule  string
 }
 
 // ContinueFrom asks to move the agent's head to EntryID: the next prompt
@@ -124,12 +140,13 @@ func (ContinueFrom) intent() {}
 func (NextMode) intent()     {}
 
 // Controller acts on an intent. It returns promptly: nil says the intent
-// was taken, and an error is a refusal, which the client shows. What
-// happens after (a run starting, going, ending, a question closing, the
-// head moving) reaches the client as events and record entries, never as
-// a return value. A product writes its own: one that answers some
-// questions by rule, records an answer as a person's, or forwards to an
-// agent elsewhere.
+// was taken, and an error is a refusal, which the client shows. The one
+// error that is no refusal is one that is [ErrNoGrant]. What happens
+// after (a run starting, going, ending, a question closing, the head
+// moving) reaches the client as events and record entries, never as a
+// return value. A product writes its own: one that answers some questions
+// by rule, records an answer as a person's, or forwards to an agent
+// elsewhere.
 type Controller func(ctx context.Context, in Intent) error
 
 // ErrNoHeadMove refuses a [ContinueFrom] to a control that cannot move
@@ -139,6 +156,13 @@ var ErrNoHeadMove = errors.New("client: moving the head is not offered by this a
 // ErrNoModes refuses a [NextMode] in [Direct]: an [agentturn.Control]
 // has no modes, which are the host's.
 var ErrNoModes = errors.New("client: this agent's control has no modes to switch")
+
+// ErrNoGrant says of a [Reply] that its answer was given and the grant it
+// asked for was not made. [Direct] returns it, having no grant to make, and
+// a controller that answers and then cannot make the grant may return an
+// error that wraps it. The client shows the error and, unlike a refusal,
+// does not ask the question again.
+var ErrNoGrant = errors.New("client: the answer was given; no grant was made")
 
 // headMover is a control that moves the agent's head, which
 // [agentturn.Control] does not: agentkit's Control does.
@@ -228,6 +252,12 @@ func AnswerOf(a CallAnswer) agentturn.Answer {
 //     [agentturn.ContextWithAnswerer]: the view holds no identity, so
 //     an embedder that knows the person wraps the Controller and adds
 //     it to a Reply's context. Without it the answer is unattributed.
+//     Reply sends c the ID and the Answer alone, since a control has no
+//     grant to make. A Reply that asks for one (Grant) is answered, and
+//     then returns [ErrNoGrant], so the person learns that the yes covered
+//     this call only; c's own refusal is returned as it is. A product's
+//     controller that makes the grant hands the Reply on with Grant and
+//     Rule cleared.
 //   - ContinueFrom goes to c when c has a ContinueFrom(ctx, entryID)
 //     method (agentkit's Control has), and is refused with
 //     [ErrNoHeadMove] otherwise.
@@ -290,7 +320,13 @@ func Direct(c agentturn.Control, opts ...DirectOption) Controller {
 			}
 			return nil
 		case Reply:
-			return c.Reply(ctx, in.ID, in.Answer)
+			if err := c.Reply(ctx, in.ID, in.Answer); err != nil {
+				return err
+			}
+			if in.Grant != GrantOnce {
+				return ErrNoGrant
+			}
+			return nil
 		case ContinueFrom:
 			if h, ok := c.(headMover); ok {
 				return h.ContinueFrom(ctx, in.EntryID)

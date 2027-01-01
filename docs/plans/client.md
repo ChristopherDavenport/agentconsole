@@ -1895,6 +1895,52 @@ answer's `Terminate`, `StopRefused`). Implementation, no RFC rule.
   the conversation, takes one. The confirmation is forgotten when the
   permission goes.
 
+## Decided in implementation, a grant on a question
+
+A host that makes agents is asked about their calls as questions, not
+permissions, so a yes there could not cover the next one. Implementation, no
+RFC rule.
+
+- **`console.WithQuestionOffer(fn)`** (and `tui.WithQuestionOffer`):
+  `fn(ctx, agentturn.Question) client.GrantOffer`, beside `WithGrantOffer`
+  and asked as it is: off the program's goroutine, once per question about a
+  call, under a context that ends after two seconds. A question with no call,
+  or that asks for a form, is not asked about. The answer is kept by the
+  question's key and forgotten with the question, never with a permission.
+- **`client.Reply` carries the grant.** `Grant` and `Rule`, as `CallAnswer`
+  has; zero means what a Reply meant before. They are not part of
+  `agenttool.Answer`, which is all a control takes: `Direct`, and a control
+  over a wire, answer the question once, so a server that knows nothing of
+  grants reads a plain accept. The grant is the controller's to make, and one
+  that makes it hands `Direct` the Reply with `Grant` and `Rule` cleared.
+- **`client.ErrNoGrant`.** `Direct` given a Reply with a grant answers the
+  question and then returns it: the person said yes to the call and to a
+  rule, and must learn that only the first holds. It is no refusal, so the
+  TUI shows it and leaves the question answered (`errors.Is`), where any
+  other error of a Reply asks the question again. A controller that answers
+  and then fails to make the grant wraps it. A refusal by the control is
+  returned as it is. `CallAnswer`'s grant is still dropped without a word.
+- **`client.GrantOffer.Label`** is shown in place of `Rule`, on both panels,
+  cleaned and cut as a rule is; ctrl+o shows "label (rule: rule)". It is
+  never sent back: `CallAnswer.Rule` and `Reply.Rule` are the rule.
+- **No key without its text.** An offer with no rule, or whose shown text
+  (the label, else the rule) cleans to nothing, offers no key on either
+  panel: a key the panel does not show must grant nothing.
+- **A client attached to a session elsewhere** shows an offer only where the
+  program running the client sets the option; without it the panel is the
+  plain one.
+- **f, for the session only.** a is a question's "allow with a note" and
+  stays it, so the grant has f, lower case alone. There is no saved grant
+  here, whatever `Saved` says: what another agent asks is not a rule to keep
+  for the project from one key.
+- **The offer is part of what is asked** (`asking`), as a permission's is, so
+  one that arrives late starts the panel's pause again and no key already on
+  its way chooses on the new panel. An empty one changes nothing.
+- **The choices break between one another** when the row is too narrow, a
+  choice wider than the row going on indented, so no row of the host's rule
+  reads as a choice. The rule is cleaned and cut as a permission's is, and
+  ctrl+o on the call's row shows it whole.
+
 ## Decided in implementation, completion from the host
 
 agentconsole#45. Implementation, no RFC rule.
