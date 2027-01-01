@@ -450,6 +450,7 @@ func TestAnOfferThatShowsNothingHasNoKey(t *testing.T) {
 		"a label of no character": {Rule: "bash(*)", Label: "\u202e\u0007", Saved: true},
 		"a label of white space":  {Rule: "bash(*)", Label: " \n ", Saved: true},
 		"a label with no rule":    {Label: "everything", Saved: true},
+		"a label over no rule":    {Rule: "\u202e\u0007", Label: "everything", Saved: true},
 	} {
 		for panel, model := range map[string]tui.ModelMsg{"question": question, "permission": permission} {
 			r := newRV(t, true, labelled(o)...)

@@ -627,16 +627,14 @@ func questionKeyOf(q agentturn.Question) string {
 }
 
 // offerText is what a panel shows of the grant o offers: its label, or its
-// rule without one, cleaned. "" is no grant offered: there is no rule, or the
-// text draws as nothing, and a key the panel does not show grants nothing.
+// rule without one, cleaned. "" is no grant offered: the rule or the label
+// draws as nothing, and a key the panel does not show grants nothing.
 func offerText(o client.GrantOffer) string {
-	switch {
-	case o.Rule == "":
-		return ""
-	case o.Label != "":
-		return panelText(o.Label)
+	rule := panelText(o.Rule)
+	if rule == "" || o.Label == "" {
+		return rule
 	}
-	return panelText(o.Rule)
+	return panelText(o.Label)
 }
 
 // permissionKeyOf names a permission, as questionKeyOf does a question.
