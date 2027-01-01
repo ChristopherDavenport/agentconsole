@@ -42,6 +42,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/ChristopherDavenport/agentturn"
 	"github.com/ChristopherDavenport/openresponses"
 
 	"github.com/ChristopherDavenport/agentconsole/client"
@@ -76,9 +77,11 @@ type config struct {
 	record  func(string)
 	history bool
 	offer   func(context.Context, view.Permission) client.GrantOffer
-	comp    func(context.Context, Completing) []Completion
-	hidden  bool
-	think   bool
+	// questionOffer is offer for a question (WithQuestionOffer).
+	questionOffer func(context.Context, agentturn.Question) client.GrantOffer
+	comp          func(context.Context, Completing) []Completion
+	hidden        bool
+	think         bool
 	// copyKeys and pasteKeys are the copy and paste chords; none is the
 	// OS's.
 	copyKeys, pasteKeys []string
@@ -171,9 +174,28 @@ func WithToolSummarizers(ss toolview.Summarizers) Option {
 // carries the grant and the rule, and the controller makes the grant
 // ([client.Direct] makes none). fn runs off the program's goroutine,
 // once per call, under a context that ends after two seconds; until it
-// answers with a rule, the panel offers only "once".
+// answers with a rule, the panel offers only "once". The panel shows the
+// offer's Label in place of the rule, when it has one.
 func WithGrantOffer(fn func(ctx context.Context, p view.Permission) client.GrantOffer) Option {
 	return func(c *config) { c.offer = fn }
+}
+
+// WithQuestionOffer is [WithGrantOffer] for a question about a call, as
+// one a call of another agent asks: fn says, for a question, the rule an
+// accept would grant for the session. With a rule, f accepts with a
+// grant of it: the [client.Reply] carries [client.GrantSession] and the
+// rule, and the controller makes the grant ([client.Direct] makes none: it
+// answers and returns [client.ErrNoGrant], which the client shows).
+// y and the other keys answer as without it, and a stays "allow with a
+// note". The grant is offered for the session alone: Saved is not read.
+// fn is not asked about a question with no call, or one that asks for a
+// form. It runs off the program's goroutine, once per question, under a
+// context that ends after two seconds; until it answers with a rule, and
+// when it answers with none, the panel is as without it. A client
+// attached to a session elsewhere shows an offer only where the program
+// running it sets this.
+func WithQuestionOffer(fn func(ctx context.Context, q agentturn.Question) client.GrantOffer) Option {
+	return func(c *config) { c.questionOffer = fn }
 }
 
 // Completing is the input as the host is asked to complete it: Before,
@@ -419,6 +441,9 @@ func Run(ctx context.Context, rec client.Record, src client.Source, act client.C
 	}
 	if cfg.offer != nil {
 		topts = append(topts, tui.WithGrantOffer(cfg.offer))
+	}
+	if cfg.questionOffer != nil {
+		topts = append(topts, tui.WithQuestionOffer(cfg.questionOffer))
 	}
 	if fn := cfg.comp; fn != nil {
 		topts = append(topts, tui.WithCompletion(func(ctx context.Context, c tui.Completing) []tui.Completion {

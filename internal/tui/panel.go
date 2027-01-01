@@ -96,7 +96,7 @@ func (m *Model) panelParts(most int) (text, choices []string, cut bool) {
 			field("about: ", subject)
 		}
 		field("", panelText(q.Elicitation.URL))
-		return strings.Split(b.String(), "\n"), rows(m.questionChoices(q)), cut
+		return strings.Split(b.String(), "\n"), rows(m.questionChoices(q, w)), cut
 	}
 	p, i, ok := m.pending()
 	if !ok {
@@ -117,7 +117,8 @@ func (m *Model) panelParts(most int) (text, choices []string, cut bool) {
 }
 
 // questionChoices is what may be done with q, in the step it is in.
-func (m *Model) questionChoices(q agentturn.Question) string {
+func (m *Model) questionChoices(q agentturn.Question, w int) string {
+	rule := cutField(offerText(m.offers[questionKeyOf(q)]), w)
 	switch {
 	case m.refusingQ:
 		return "Reason for refusing (optional), Enter to refuse, Esc to go back"
@@ -125,25 +126,58 @@ func (m *Model) questionChoices(q agentturn.Question) string {
 		return "A note with the answer, Enter to allow, Esc to go back"
 	case asksForForm(q):
 		return "It asks for a form this client cannot fill.   [n] refuse"
+	case q.Call != nil && rule != "":
+		return choiceRows(w-2, "[y] allow", "[f] allow, and "+rule+" this session", "[a] allow with a note", "[n] refuse")
 	case q.Call != nil:
 		return "[y] allow   [a] allow with a note   [n] refuse"
 	}
 	return "[y] yes   [a] yes with a note   [n] no"
 }
 
+// choiceRows joins choices on rows of width, breaking between them and not
+// within one. A choice wider than a row has its own, the rows it goes on
+// indented, so that none of a host's text reads as a choice of the panel's.
+func choiceRows(width int, choices ...string) string {
+	const gap = "   "
+	var b strings.Builder
+	used := 0
+	for i, c := range choices {
+		n := lipgloss.Width(c)
+		switch {
+		case i == 0:
+		case used+len(gap)+n > width:
+			b.WriteString("\n")
+			used = 0
+		default:
+			b.WriteString(gap)
+			used += len(gap)
+		}
+		if n > width {
+			ls := strings.Split(wrap(c, max(width-4, 1)), "\n")
+			for j := range ls {
+				ls[j] = strings.TrimRight(ls[j], " ")
+			}
+			c = strings.Join(ls, "\n    ")
+		}
+		b.WriteString(c)
+		used += n
+	}
+	return b.String()
+}
+
 // permissionChoices is what may be done with p, in the step it is in.
 func (m *Model) permissionChoices(p view.Permission, w int) string {
 	o := m.offers[permissionKeyOf(p)]
-	o.Rule = cutField(panelText(o.Rule), w)
+	rule := cutField(offerText(o), w)
 	switch {
 	case m.refusing == client.VerdictRefuse:
 		return "Reason for refusing (optional), Enter to refuse, Esc to go back"
 	case m.refusing == client.VerdictStop:
 		return "Reason for refusing and stopping the run (optional), Enter to refuse, Esc to go back"
 	case m.saving == permissionKeyOf(p):
-		return warnStyle.Render("Save "+o.Rule+" beyond this session?") +
+		return warnStyle.Render("Save "+rule+" beyond this session?") +
 			"\nEnter saves it and approves the call; any other key goes back"
-	case o.Rule == "":
+	case rule == "":
 		return "[y] approve   [n] refuse   [s] refuse and stop"
 	}
 	// The grant's rule may be long: the refusals go on a line of their own.
@@ -151,7 +185,7 @@ func (m *Model) permissionChoices(p view.Permission, w int) string {
 	if o.Saved {
 		saved = "   [A] and save it"
 	}
-	return "[y] approve   [a] always " + o.Rule + " this session" + saved + "\n[n] refuse   [s] refuse and stop"
+	return "[y] approve   [a] always " + rule + " this session" + saved + "\n[n] refuse   [s] refuse and stop"
 }
 
 // fitPanel lays the panel out in room rows, or, where those are too few, in the

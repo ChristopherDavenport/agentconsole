@@ -50,7 +50,8 @@ committed, and live events carry only what is not committed yet.
     `WithStatus` makes up the status line, the host's segments included,
     `WithCompletion` completes the input's word from the host,
     `WithChildLabel` names the peers and sub-agents it lists, and
-    `WithGrantOffer` has the permission panel offer the host's rule.
+    `WithGrantOffer` has the permission panel offer the host's rule, and
+    `WithQuestionOffer` a question's.
   - `internal/inspect`: the record-detail panes, computed on demand from
     a snapshot of the session (`Record.Read`), never from the follower's
     session. It decodes the records other products write (policy
